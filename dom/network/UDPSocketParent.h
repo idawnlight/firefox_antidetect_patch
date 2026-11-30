@@ -5,7 +5,9 @@
 #ifndef mozilla_dom_UDPSocketParent_h_
 #define mozilla_dom_UDPSocketParent_h_
 
+#include "mozilla/Maybe.h"
 #include "mozilla/dom/PermissionMessageUtils.h"
+#include "mozilla/net/NeckoChannelParams.h"
 #include "mozilla/net/PUDPSocketParent.h"
 #include "nsCOMPtr.h"
 #include "nsISocketFilter.h"
@@ -29,6 +31,8 @@ class UDPSocketParent : public mozilla::net::PUDPSocketParent,
 
   bool Init(nsIPrincipal* aPrincipal, const nsACString& aFilter);
 
+  mozilla::ipc::IPCResult RecvSetStealthProxyLoadInfo(
+      const Maybe<mozilla::net::LoadInfoArgs>& aLoadInfo) override;
   mozilla::ipc::IPCResult RecvBind(const UDPAddressInfo& aAddressInfo,
                                    const bool& aAddressReuse,
                                    const bool& aLoopback,
@@ -78,6 +82,7 @@ class UDPSocketParent : public mozilla::net::PUDPSocketParent,
   nsCOMPtr<nsISocketFilter> mFilter;
   nsCOMPtr<nsIPrincipal> mPrincipal;
   UDPAddressInfo mAddress;
+  Maybe<mozilla::net::LoadInfoArgs> mStealthProxyLoadInfo;
 };
 
 }  // namespace dom

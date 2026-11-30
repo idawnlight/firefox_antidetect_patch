@@ -34,6 +34,7 @@
 #include "private/pprio.h"
 #include "prnetdb.h"
 
+#include "StealthPcUdpProxy.h"  // STEALTH-HOOK(network/proxy-udp)
 #include "nsSOCKSUDPIOLayer.h"  // STEALTH-HOOK(network/proxy-udp)
 
 #if defined(FUZZING)
@@ -621,6 +622,7 @@ nsUDPSocket::InitWithAddress(const NetAddr* aAddr, nsIPrincipal* aPrincipal,
   }
 
   if (StealthSocksUdpLayerFailed(mFD, mSocksProxy)) goto fail;  // STEALTH-HOOK(network/proxy-udp)
+  if (mPcUdpProxy && NS_FAILED(nsSOCKSUDPIOLayerPushOnUnbornSocket(mFD, mPcUdpProxy))) goto fail;  // STEALTH-HOOK(network/proxy-udp)
 
 #ifdef FUZZING
   if (StaticPrefs::fuzzing_necko_enabled()) {
@@ -660,7 +662,14 @@ nsUDPSocket::InitWithAddress(const NetAddr* aAddr, nsIPrincipal* aPrincipal,
   NetAddrToPRNetAddr(aAddr, &addr);
 
   if (PR_Bind(mFD, &addr) != PR_SUCCESS) {
+    PRErrorCode bindErr = PR_GetError();
     NS_WARNING("failed to bind socket");
+    if (bindErr == PR_ADDRESS_IN_USE_ERROR ||
+        bindErr == PR_ADDRESS_NOT_AVAILABLE_ERROR ||
+        bindErr == PR_NO_ACCESS_RIGHTS_ERROR) {
+      Close();
+      return NS_ERROR_SOCKET_ADDRESS_IN_USE;
+    }
     goto fail;
   }
   StealthSocksUdpBorn(mFD);  // STEALTH-HOOK(network/proxy-udp)

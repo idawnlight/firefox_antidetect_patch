@@ -151,4 +151,16 @@ NS_IMETHODIMP nsUDPSocket::SetSocksProxy(nsIProxyInfo* aProxyInfo) {
   return NS_OK;
 }
 
+void nsUDPSocket::SetPcUdpProxy(PcUdpProxy* aProxy) {
+  if (!mFD) {
+    mPcUdpProxy = aProxy;
+  }
+}
+
+void StealthSetUdpSocketPcProxy(nsIUDPSocket* aSocket, PcUdpProxy* aProxy) {
+  if (aSocket) {
+    static_cast<nsUDPSocket*>(aSocket)->SetPcUdpProxy(aProxy);
+  }
+}
+
 }  // namespace mozilla::net

@@ -18,6 +18,7 @@
 #include "nsNetCID.h"
 #include "nsProxyRelease.h"
 #include "nsThreadUtils.h"
+#include "StealthPcUdpProxy.h"  // STEALTH-HOOK(network/proxy-udp)
 #include "transport/runnable_utils.h"
 
 namespace mozilla {
@@ -73,6 +74,12 @@ bool UDPSocketParent::Init(nsIPrincipal* aPrincipal,
 
 // PUDPSocketParent methods
 
+mozilla::ipc::IPCResult UDPSocketParent::RecvSetStealthProxyLoadInfo(
+    const Maybe<mozilla::net::LoadInfoArgs>& aLoadInfo) {
+  mStealthProxyLoadInfo = aLoadInfo;
+  return IPC_OK();
+}
+
 mozilla::ipc::IPCResult UDPSocketParent::RecvBind(
     const UDPAddressInfo& aAddressInfo, const bool& aAddressReuse,
     const bool& aLoopback, const uint32_t& recvBufferSize,
@@ -80,10 +87,16 @@ mozilla::ipc::IPCResult UDPSocketParent::RecvBind(
   UDPSOCKET_LOG(("%s: %s:%u", __FUNCTION__, aAddressInfo.addr().get(),
                  aAddressInfo.port()));
 
-  if (NS_FAILED(BindInternal(aAddressInfo.addr(), aAddressInfo.port(),
-                             aAddressReuse, aLoopback, recvBufferSize,
-                             sendBufferSize))) {
-    FireInternalError(__LINE__);
+  nsresult bindRv = BindInternal(aAddressInfo.addr(), aAddressInfo.port(),
+                                 aAddressReuse, aLoopback, recvBufferSize,
+                                 sendBufferSize);
+  if (NS_FAILED(bindRv)) {
+    if (bindRv == NS_ERROR_SOCKET_ADDRESS_IN_USE) {
+      (void)SendCallbackError("NS_ERROR_SOCKET_ADDRESS_IN_USE"_ns, ""_ns,
+                              __LINE__);
+    } else {
+      FireInternalError(__LINE__);
+    }
     return IPC_OK();
   }
 
@@ -129,6 +142,12 @@ nsresult UDPSocketParent::BindInternal(const nsCString& aHost,
 
   if (NS_WARN_IF(NS_FAILED(rv))) {
     return rv;
+  }
+
+  if (mStealthProxyLoadInfo.isSome()) {
+    RefPtr<net::PcUdpProxy> pcProxy =
+        net::PcUdpProxy::Lookup(mStealthProxyLoadInfo.ref());
+    net::StealthSetUdpSocketPcProxy(sock, pcProxy);
   }
 
   if (aHost.IsEmpty()) {

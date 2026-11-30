@@ -13,6 +13,7 @@
 #include "nsTArray.h"
 
 class nsIProxyInfo;
+class nsIUDPSocket;
 
 namespace mozilla::net {
 
@@ -82,6 +83,8 @@ class PcUdpProxy final {
  * is made (NrSocketBase::CreateSocket refuses it), and aProxy stays null. Read back by NrSocketProxyConfig::UdpProxy.
  */
 void StealthPcUdpProxyLookup(RefPtr<PcUdpProxy>& aProxy, const WebrtcProxyConfig& aConfig);
+
+void StealthSetUdpSocketPcProxy(nsIUDPSocket* aSocket, PcUdpProxy* aProxy);
 
 /**
  * The same, as the expression of NrSocketProxyConfig's constructor that makes its Private: aPrivate is the new Private (mStealthUdpProxy is its

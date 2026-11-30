@@ -5,6 +5,8 @@
 #ifndef mozilla_dom_UDPSocketChild_h_
 #define mozilla_dom_UDPSocketChild_h_
 
+#include "mozilla/Maybe.h"
+#include "mozilla/net/NeckoChannelParams.h"
 #include "mozilla/net/PUDPSocketChild.h"
 #include "nsCOMPtr.h"
 
@@ -24,6 +26,9 @@ class UDPSocketChild : public mozilla::net::PUDPSocketChild {
   const nsACString& LocalAddress() const { return mLocalAddress; }
 
   nsresult SetFilterName(const nsACString& aFilterName);
+  void SetStealthProxyLoadInfo(const Maybe<mozilla::net::LoadInfoArgs>& aLoadInfo) {
+    mStealthProxyLoadInfo = aLoadInfo;
+  }
 
   // Tell the chrome process to bind the UDP socket to a given local host and
   // port
@@ -73,6 +78,7 @@ class UDPSocketChild : public mozilla::net::PUDPSocketChild {
   uint16_t mLocalPort;
   nsCString mLocalAddress;
   nsCString mFilterName;
+  Maybe<mozilla::net::LoadInfoArgs> mStealthProxyLoadInfo;
 };
 
 }  // namespace mozilla::dom

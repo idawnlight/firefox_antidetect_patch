@@ -245,7 +245,8 @@ class NrUdpSocketIpc : public NrSocketIpc {
   NS_IMETHODIMP CallListenerConnected();
   NS_IMETHODIMP CallListenerClosed();
 
-  NrUdpSocketIpc();
+  explicit NrUdpSocketIpc(
+      const std::shared_ptr<NrSocketProxyConfig>& aConfig = nullptr);
 
   // Implementations of the NrSocketBase APIs
   virtual int create(nr_transport_addr* addr) override;
@@ -283,6 +284,9 @@ class NrUdpSocketIpc : public NrSocketIpc {
 
   ReentrantMonitor monitor_ MOZ_UNANNOTATED;  // protects err_and state_
   bool err_;
+  bool addr_in_use_ = false;
+  uint16_t stealth_own_port_ = 0;
+  std::shared_ptr<NrSocketProxyConfig> proxy_config_;
   NrSocketIpcState state_;
 
   std::queue<RefPtr<nr_udp_message>> received_msgs_;
