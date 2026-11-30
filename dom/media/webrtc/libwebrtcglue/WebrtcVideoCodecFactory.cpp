@@ -7,7 +7,6 @@
 #include "GmpVideoCodec.h"
 #include "MediaDataCodec.h"
 #include "MediaMIMETypes.h"
-#include "StealthMediaDeclaration.h"  // STEALTH-HOOK(fingerprint/media/decode-declaration)
 #include "VideoConduit.h"
 #include "WebrtcGmpVideoCodec.h"
 #include "WebrtcMediaDataDecoderCodec.h"
@@ -23,6 +22,8 @@
 #include "modules/video_coding/codecs/av1/libaom_av1_encoder.h"
 #include "modules/video_coding/codecs/vp8/include/vp8.h"
 #include "modules/video_coding/codecs/vp9/include/vp9.h"
+
+#include "StealthMediaDeclaration.h"  // STEALTH-HOOK(fingerprint/media/decode-declaration)
 
 namespace mozilla {
 
@@ -119,8 +120,7 @@ PlatformEncodeSupportOrNone(const EncoderConfig& aConfig) {
 /* static */
 RefPtr<PlatformEncoderModule::SupportsEncoderPromise>
 WebrtcVideoEncoderFactory::SupportsCodec(const EncoderConfig& aConfig) {
-  // STEALTH-HOOK(fingerprint/media/decode-declaration)
-  if (auto declared = StealthDeclaredWebrtcEncodeSupport(aConfig)) return declared;
+  if (auto declared = StealthDeclaredWebrtcEncodeSupport(aConfig)) return declared;  // STEALTH-HOOK(fingerprint/media/decode-declaration)
   const auto strategy = static_cast<EncoderCreationStrategy>(
       StaticPrefs::media_webrtc_encoder_creation_strategy());
   const media::EncodeSupportSet libwebrtcSupport =

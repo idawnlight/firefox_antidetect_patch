@@ -15,8 +15,6 @@
 #include "mozilla/intl/FluentBindings.h"
 #include "mozilla/intl/OSPreferences.h"
 #include "mozilla/intl/RegistryBindings.h"
-// STEALTH-HOOK(fingerprint/locale-time/language)
-#include "mozilla/intl/StealthSessionPrefs.h"
 #include "mozilla/intl/locale_service_glue_generated.h"
 #include "nsContentUtils.h"
 #include "nsDirectoryService.h"
@@ -33,6 +31,8 @@
 #ifdef MOZ_WIDGET_GTK
 #  include "mozilla/WidgetUtilsGtk.h"
 #endif
+
+#include "mozilla/intl/StealthSessionPrefs.h"  // STEALTH-HOOK(fingerprint/locale-time/language)
 
 #define INTL_SYSTEM_LOCALES_CHANGED "intl:system-locales-changed"
 
@@ -501,8 +501,9 @@ LocaleService::GetRegionalPrefsLocales(nsTArray<nsCString>& aRetVal) {
   // If the user specified that they want to use OS Regional Preferences
   // locales, try to retrieve them and use.
   if (useOSLocales) {
-    // STEALTH-HOOK(fingerprint/locale-time/language)
-    if (NS_SUCCEEDED(MachineRegionalPrefsLocales(aRetVal))) {
+    if (StealthDeclaredRegionalPrefsLocales(aRetVal)) return NS_OK;  // STEALTH-HOOK(fingerprint/locale-time/language)
+    if (NS_SUCCEEDED(
+            OSPreferences::GetInstance()->GetRegionalPrefsLocales(aRetVal))) {
       return NS_OK;
     }
 
@@ -521,8 +522,9 @@ LocaleService::GetRegionalPrefsLocales(nsTArray<nsCString>& aRetVal) {
   AutoTArray<nsCString, 10> regionalPrefsLocales;
   LocaleService::GetInstance()->GetAppLocaleAsBCP47(appLocale);
 
-  // STEALTH-HOOK(fingerprint/locale-time/language)
-  if (NS_FAILED(MachineRegionalPrefsLocales(regionalPrefsLocales))) {
+  if (!StealthDeclaredRegionalPrefsLocales(regionalPrefsLocales))  // STEALTH-HOOK(fingerprint/locale-time/language)
+  if (NS_FAILED(OSPreferences::GetInstance()->GetRegionalPrefsLocales(
+          regionalPrefsLocales))) {
     GetAppLocalesAsBCP47(aRetVal);
     return NS_OK;
   }

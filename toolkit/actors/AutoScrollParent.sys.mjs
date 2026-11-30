@@ -2,6 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { StealthContextScreenToReal } from "resource://gre/modules/StealthScreenMap.sys.mjs";  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+
 export class AutoScrollParent extends JSWindowActorParent {
   receiveMessage(msg) {
     let browser = this.manager.browsingContext.top.embedderElement;
@@ -28,7 +30,7 @@ export class AutoScrollParent extends JSWindowActorParent {
         }
         return Promise.resolve(
           browser.startScroll({
-            ...data,
+            ...StealthContextScreenToReal(this.browsingContext, data),  // STEALTH-HOOK(fingerprint/screen-window/geometry)
             browsingContext: this.browsingContext,
           })
         );

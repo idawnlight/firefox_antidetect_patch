@@ -5,7 +5,6 @@
 #include "SpeechSynthesis.h"
 
 #include "AutoplayPolicy.h"
-#include "StealthSpeechVoices.h"  // STEALTH-HOOK(fingerprint/media/speech-voices)
 #include "mozilla/Logging.h"
 #include "mozilla/dom/Document.h"
 #include "mozilla/dom/Element.h"
@@ -18,6 +17,8 @@
 #include "nsPIDOMWindowInlines.h"
 #include "nsSpeechTask.h"
 #include "nsSynthVoiceRegistry.h"
+
+#include "StealthSpeechVoices.h"  // STEALTH-HOOK(fingerprint/media/speech-voices)
 
 #undef LOG
 mozilla::LogModule* GetSpeechSynthLog() {
@@ -245,10 +246,7 @@ void SpeechSynthesis::GetVoices(
                                                  RFPTarget::SpeechSynthesis)) {
     return;
   }
-  // STEALTH-HOOK(fingerprint/media/speech-voices)
-  if (StealthGetVoices(this, aResult, mVoiceCache)) {
-    return;
-  }
+  if (StealthGetVoices(this, aResult, mVoiceCache)) return;  // STEALTH-HOOK(fingerprint/media/speech-voices)
 
   nsresult rv = nsSynthVoiceRegistry::GetInstance()->GetVoiceCount(&voiceCount);
   if (NS_WARN_IF(NS_FAILED(rv))) {

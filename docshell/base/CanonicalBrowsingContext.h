@@ -25,6 +25,7 @@
 #include "nsHashKeys.h"
 #include "nsISecureBrowserUI.h"
 
+#include "StealthDeclaredPopup.h"  // STEALTH-HOOK(fingerprint/screen-window/popup-position)
 class nsIBrowserDOMWindow;
 class nsISHistory;
 class nsIWidget;
@@ -52,6 +53,7 @@ namespace dom {
 
 class BrowserParent;
 class BrowserBridgeParent;
+class DOMRectReadOnly;  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 class PermissionsPolicy;
 struct LoadURIOptions;
 class MediaController;
@@ -175,14 +177,12 @@ class CanonicalBrowsingContext final : public BrowsingContext {
 
   // Calls the session history listeners' OnHistoryReload, storing the result in
   // aCanReload. If aCanReload is set to true and we have an active or a loading
-  // entry then aLoadState will be initialized from that entry, and
-  // aReloadActiveEntry will be true if we have an active entry. If aCanReload
-  // is true and aLoadState and aReloadActiveEntry are not set then we should
-  // attempt to reload based on the current document in the docshell.
+  // entry then aLoadState will be initialized from that entry. If aCanReload
+  // is true and aLoadState is not set then we should attempt to reload based
+  // on the current document in the docshell.
   void NotifyOnHistoryReload(
       uint32_t aReloadFlags, bool& aCanReload,
-      Maybe<NotNull<RefPtr<nsDocShellLoadState>>>& aLoadState,
-      Maybe<bool>& aReloadActiveEntry);
+      Maybe<NotNull<RefPtr<nsDocShellLoadState>>>& aLoadState);
 
   // See BrowsingContext::SetActiveSessionHistoryEntry. If
   // aKeepSharedState is true, aInfo's shared state is used even if the
@@ -255,6 +255,9 @@ class CanonicalBrowsingContext final : public BrowsingContext {
   // are related with the canonical browsing content tree to start delayed
   // autoplay media.
   void NotifyStartDelayedAutoplayMedia();
+  already_AddRefed<DOMRectReadOnly> StealthScreenRectToReal(DOMRectReadOnly& aRect);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+  double StealthScreenXDevPxToReal(double aXDevPx);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+  double StealthScreenYDevPxToReal(double aYDevPx);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 
   // Return the number of unique site origins by iterating all given BCs,
   // including their subtrees.
@@ -384,6 +387,7 @@ class CanonicalBrowsingContext final : public BrowsingContext {
   void SynchronizeNavigationAPIState(nsIStructuredCloneContainer* aState);
 
   void ResetScalingZoom();
+  gfx::StealthDeclaredPopup& StealthPopup() { return mStealthPopup; }  // STEALTH-HOOK(fingerprint/screen-window/popup-position)
 
   void SetContainerPermissionsPolicy(
       Maybe<PermissionsPolicyInfo>&& aContainerPermissionsPolicyInfo);
@@ -713,6 +717,7 @@ class CanonicalBrowsingContext final : public BrowsingContext {
   RefPtr<PendingRemotenessChange> mPendingRemotenessChange;
 
   RefPtr<nsSHistory> mSessionHistory;
+  gfx::StealthDeclaredPopup mStealthPopup;  // STEALTH-HOOK(fingerprint/screen-window/popup-position)
 
   // Tab media controller is used to control all media existing in the same
   // browsing context tree, so it would only exist in the top level browsing

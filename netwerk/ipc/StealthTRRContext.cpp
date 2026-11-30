@@ -11,6 +11,7 @@
 #include "nsIPrincipal.h"
 #include "nsISocketTransport.h"
 #include "nsString.h"
+#include "nsThreadUtils.h"
 
 namespace mozilla::net {
 
@@ -46,6 +47,11 @@ Maybe<OriginAttributes> StealthTRRContextOfLoadInfo(nsILoadInfo* aLoadInfo) {
   return StealthContextOfAttributes(attrs);
 }
 
+Maybe<OriginAttributes> StealthTRRContextOf(nsIChannel* aChannel) {
+  nsCOMPtr<nsILoadInfo> loadInfo = aChannel->LoadInfo();
+  return StealthTRRContextOfLoadInfo(loadInfo);
+}
+
 nsresult StealthApplyTRRContext(nsILoadInfo* aLoadInfo,
                                 const Maybe<OriginAttributes>& aContext) {
   if (aContext.isNothing()) {
@@ -65,17 +71,99 @@ nsresult StealthApplyTRRContextToChannel(
   return StealthApplyTRRContext(loadInfo, aContext);
 }
 
+namespace {
+
+// Main thread only (the header says why). Never freed: it holds nothing between two lookups.
+struct TRRLookupContextState {
+  Maybe<OriginAttributes> mPending;
+  Maybe<OriginAttributes> mActive;
+  const void* mParkedOwner = nullptr;
+  Maybe<OriginAttributes> mParked;
+};
+
+TRRLookupContextState* TRRLookupState() {
+  if (!NS_IsMainThread()) {
+    return nullptr;
+  }
+  static TRRLookupContextState* sState = new TRRLookupContextState();
+  return sState;
+}
+
+}  // namespace
+
+void StealthSetTRRLookupContext(const Maybe<OriginAttributes>& aContext) {
+  if (TRRLookupContextState* state = TRRLookupState()) {
+    state->mPending = aContext;
+  }
+}
+
+void StealthSetTRRLookupContext(nsIChannel* aChannel) {
+  StealthSetTRRLookupContext(StealthTRRContextOf(aChannel));
+}
+
+void StealthEnterTRRLookupContext() {
+  if (TRRLookupContextState* state = TRRLookupState()) {
+    state->mActive = std::move(state->mPending);
+    state->mPending.reset();
+  }
+}
+
+Maybe<OriginAttributes> StealthActiveTRRLookupContext() {
+  TRRLookupContextState* state = TRRLookupState();
+  return state ? state->mActive : Maybe<OriginAttributes>();
+}
+
+bool StealthApplyTRRLookupContext(nsIChannel* aChannel, nsresult* aRv) {
+  nsresult rv = StealthApplyTRRContextToChannel(aChannel,
+                                                StealthActiveTRRLookupContext());
+  if (NS_FAILED(rv)) {
+    *aRv = rv;
+    return true;
+  }
+  return false;
+}
+
+void StealthParkTRRLookupContext(const void* aOwner,
+                                 const Maybe<OriginAttributes>& aContext) {
+  if (TRRLookupContextState* state = TRRLookupState()) {
+    state->mParkedOwner = aOwner;
+    state->mParked = aContext;
+  }
+}
+
+void StealthTakeParkedTRRLookupContext(const void* aOwner) {
+  if (TRRLookupContextState* state = TRRLookupState()) {
+    state->mPending.reset();
+    if (state->mParkedOwner == aOwner) {
+      state->mPending = std::move(state->mParked);
+    }
+    state->mParked.reset();
+    state->mParkedOwner = nullptr;
+  }
+}
+
 void StealthKeepRequestContext(const OriginAttributes& aPage,
                                OriginAttributes& aRequest) {
   aRequest.mUserContextId = aPage.mUserContextId;
 }
 
 OriginAttributes StealthTransportContext(nsISocketTransport* aTransport) {
-  OriginAttributes attrs;
+  return StealthTransportContext(aTransport, OriginAttributes());
+}
+
+OriginAttributes StealthTransportContext(nsISocketTransport* aTransport,
+                                         const OriginAttributes& aUpstream) {
+  OriginAttributes attrs = aUpstream;
   if (aTransport) {
     (void)aTransport->GetOriginAttributes(&attrs);
   }
   return attrs;
+}
+
+OriginAttributes StealthTRRConnectionAttributes(
+    nsIChannel* aChannel, const OriginAttributes& aUpstream) {
+  nsCOMPtr<nsILoadInfo> loadInfo = aChannel->LoadInfo();
+  return StealthTRRContextOfLoadInfo(loadInfo).valueOr(aUpstream);
 }
 
 nsresult StealthTRRProxyFailure(nsresult aProxyStatus) {

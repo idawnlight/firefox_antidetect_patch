@@ -4,7 +4,6 @@
 
 #include "TRRServiceChannel.h"
 
-#include "AltServiceChild.h"
 #include "HttpLog.h"
 #include "ProxyConfigLookup.h"
 #include "ReferrerInfo.h"
@@ -15,7 +14,6 @@
 #include "mozilla/StaticPrefs_network.h"
 #include "mozilla/glean/NetwerkMetrics.h"
 #include "mozilla/glean/NetwerkProtocolHttpMetrics.h"
-#include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/doh)
 #include "nsDNSPrefetch.h"
 #include "nsEscape.h"
 #include "nsHttpConnectionMgr.h"
@@ -29,6 +27,8 @@
 #include "nsSocketTransportService2.h"
 #include "nsThreadUtils.h"
 #include "nsURLHelper.h"
+
+#include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/doh)
 
 namespace mozilla::net {
 
@@ -247,14 +247,12 @@ nsresult TRRServiceChannel::MaybeResolveProxyAndBeginConnect() {
   // settings if we are never going to make a network connection.
   // If mConnectionInfo is already supplied, we don't need to do proxy
   // resolution again.
-  nsresult proxyRv = NS_OK;  // STEALTH-HOOK(network/doh)
   if (!mProxyInfo && !mConnectionInfo &&
       !(mLoadFlags & (nsICachingChannel::LOAD_ONLY_FROM_CACHE |
                       nsICachingChannel::LOAD_NO_NETWORK_IO)) &&
-      NS_SUCCEEDED(proxyRv = ResolveProxy())) {  // STEALTH-HOOK(network/doh)
+      NS_SUCCEEDED(StealthTRRServiceProxyLookup(this, ResolveProxy()))) {  // STEALTH-HOOK(network/doh)
     return NS_OK;
   }
-  if (StealthTRRServiceFailClosed(this, proxyRv, false)) { return NS_OK; }  // STEALTH-HOOK(network/doh)
 
   rv = BeginConnect();
   if (NS_FAILED(rv)) {
@@ -275,15 +273,15 @@ nsresult TRRServiceChannel::ResolveProxy() {
 
   MOZ_ASSERT(NS_IsMainThread());
 
-  // TODO: bug 1625171. Consider moving proxy resolution to socket process.
   RefPtr<TRRServiceChannel> self = this;
   nsCOMPtr<nsICancelable> proxyRequest;
+  StealthSetTRRLookupContext(this);  // STEALTH-HOOK(network/doh)
   nsresult rv = ProxyConfigLookup::Create(
       [self](nsIProxyInfo* aProxyInfo, nsresult aStatus) {
         self->OnProxyAvailable(nullptr, nullptr, aProxyInfo, aStatus);
       },
       mURI, mProxyResolveFlags, LoadIsTRRServiceChannel(),
-      getter_AddRefs(proxyRequest), Nothing(), StealthTRRContextOfLoadInfo(mLoadInfo));  // STEALTH-HOOK(network/doh)
+      getter_AddRefs(proxyRequest));
 
   if (NS_FAILED(rv)) {
     if (!mCurrentEventTarget->IsOnCurrentThread()) {
@@ -342,12 +340,12 @@ TRRServiceChannel::OnProxyAvailable(nsICancelable* request, nsIChannel* channel,
   }
 
   nsresult rv;
+  if (StealthTRRServiceOnProxyAnswer(this, status, pi)) return NS_OK;  // STEALTH-HOOK(network/doh)
 
   // If status is a failure code, then it means that we failed to resolve
   // proxy info.  That is a non-fatal error assuming it wasn't because the
   // request was canceled.  We just failover to DIRECT when proxy resolution
   // fails (failure can mean that the PAC URL could not be loaded).
-  if (StealthTRRServiceFailClosed(this, StealthTRRProxyAnswer(status, pi, true), mCanceled)) { return NS_OK; }  // STEALTH-HOOK(network/doh)
 
   if (NS_SUCCEEDED(status)) mProxyInfo = pi;
 
@@ -409,11 +407,8 @@ nsresult TRRServiceChannel::BeginConnect() {
   gHttpHandler->MaybeAddAltSvcForTesting(mURI, mUsername, mPrivateBrowsing,
                                          mCallbacks, OriginAttributes());
 
-  OriginAttributes stealthAttrs = StealthTRRContextOfLoadInfo(mLoadInfo).valueOr(OriginAttributes());  // STEALTH-HOOK(network/doh)
   RefPtr<nsHttpConnectionInfo> connInfo = new nsHttpConnectionInfo(
-      host, port, ""_ns, mUsername, proxyInfo, stealthAttrs, isHttps);  // STEALTH-HOOK(network/doh)
-  // TODO: Bug 1622778 for using AltService in socket process.
-  StoreAllowAltSvc(XRE_IsParentProcess() && LoadAllowAltSvc());
+      host, port, ""_ns, mUsername, proxyInfo, StealthTRRConnectionAttributes(this, OriginAttributes()), isHttps);  // STEALTH-HOOK(network/doh)
   bool http2Allowed = !gHttpHandler->IsHttp2Excluded(connInfo);
   bool http3Allowed = Http3Allowed();
   if (!http3Allowed) {
@@ -451,7 +446,7 @@ nsresult TRRServiceChannel::BeginConnect() {
     LOG(("TRRServiceChannel %p Using connection info from altsvc mapping",
          this));
     mapping->GetConnectionInfo(getter_AddRefs(mConnectionInfo), proxyInfo,
-                               stealthAttrs);  // STEALTH-HOOK(network/doh)
+                               StealthTRRConnectionAttributes(this, OriginAttributes()));  // STEALTH-HOOK(network/doh)
     glean::http::transaction_use_altsvc
         .EnumGet(glean::http::TransactionUseAltsvcLabel::eTrue)
         .Add();
@@ -712,7 +707,7 @@ nsresult TRRServiceChannel::SetupTransaction() {
                           mReqContentLength, mCurrentEventTarget, callbacks,
                           this, mBrowserId, HttpTrafficCategory::eInvalid,
                           mRequestContext, mClassOfService, mInitialRwin,
-                          LoadResponseTimeoutEnabled(), mChannelId, nullptr,
+                          LoadResponseTimeoutEnabled(), mChannelId,
                           nsILoadInfo::IPAddressSpace::Unknown, perms);
 
   if (NS_FAILED(rv)) {
@@ -949,14 +944,6 @@ void TRRServiceChannel::ProcessAltService(
        privateBrowsing(mPrivateBrowsing), callbacks = std::move(callbacks),
        proxyInfo = std::move(proxyInfo), caps(mCaps),
        connectionInfo = std::move(connectionInfo)]() {
-        if (XRE_IsSocketProcess()) {
-          AltServiceChild::ProcessHeader(
-              altSvc, scheme, originHost, originPort, userName, privateBrowsing,
-              callbacks, proxyInfo, caps & NS_HTTP_DISALLOW_SPDY,
-              OriginAttributes(), connectionInfo);
-          return;
-        }
-
         AltSvcMapping::ProcessHeader(altSvc, scheme, originHost, originPort,
                                      userName, privateBrowsing, callbacks,
                                      proxyInfo, caps & NS_HTTP_DISALLOW_SPDY,

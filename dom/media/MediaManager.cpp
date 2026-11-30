@@ -13,8 +13,6 @@
 #include "MediaTrackConstraints.h"
 #include "MediaTrackGraph.h"
 #include "MediaTrackListener.h"
-// STEALTH-HOOK(fingerprint/media/enumeration)
-#include "StealthMediaEnumeration.h"
 #include "Tracing.h"
 #include "VideoStreamTrack.h"
 #include "VideoUtils.h"
@@ -77,6 +75,8 @@
 #if defined(XP_WIN)
 #  include <objbase.h>
 #endif
+
+#include "StealthMediaEnumeration.h"  // STEALTH-HOOK(fingerprint/media/enumeration)
 
 // A specialization of nsMainThreadPtrHolder for
 // mozilla::dom::CallbackObjectHolder.  See documentation for
@@ -2153,9 +2153,7 @@ bool MediaManager::EnumerationParams::RealDeviceRequested() const {
   auto isReal = [](const auto& aDev) { return aDev.mType == DeviceType::Real; };
   return mVideo.map(isReal).valueOr(false) ||
          mAudio.map(isReal).valueOr(false) ||
-         // STEALTH-HOOK(fingerprint/media/enumeration)
-         StealthHostSpeakersRequested(
-             mFlags.contains(EnumerationFlag::EnumerateAudioOutputs));
+         StealthHostSpeakersRequested(mFlags.contains(EnumerationFlag::EnumerateAudioOutputs));  // STEALTH-HOOK(fingerprint/media/enumeration)
 }
 
 MediaSourceEnum MediaManager::EnumerationParams::VideoInputType() const {
@@ -2265,9 +2263,8 @@ MediaManager::MaybeRequestPermissionAndEnumerateRawDevices(
 
   const bool hasVideo = aParams.mVideo.isSome();
   const bool hasAudio = aParams.mAudio.isSome();
-  // STEALTH-HOOK(fingerprint/media/enumeration)
-  const bool hasAudioOutput = StealthHostSpeakersRequested(
-      aParams.mFlags.contains(EnumerationFlag::EnumerateAudioOutputs));
+  const bool hasAudioOutput =
+      StealthHostSpeakersRequested(aParams.mFlags.contains(EnumerationFlag::EnumerateAudioOutputs));  // STEALTH-HOOK(fingerprint/media/enumeration)
   const bool hasFakeCams = aParams.HasFakeCams();
   const bool hasFakeMics = aParams.HasFakeMics();
   // True if at least one of video input or audio input is a real device
@@ -2415,9 +2412,7 @@ MediaManager::EnumerateRawDevices(EnumerationParams aParams) {
                     video->mForcedDeviceName.get());
     devices->AppendElements(std::move(videos));
   }
-  // STEALTH-HOOK(fingerprint/media/enumeration)
-  if (StealthHostSpeakersRequested(
-          aParams.mFlags.contains(EnumerationFlag::EnumerateAudioOutputs))) {
+  if (StealthHostSpeakersRequested(aParams.mFlags.contains(EnumerationFlag::EnumerateAudioOutputs))) {  // STEALTH-HOOK(fingerprint/media/enumeration)
     MediaDeviceSet outputs;
     MOZ_ASSERT(realBackend);
     realBackend->EnumerateDevices(MediaSourceEnum::Other,
@@ -2445,8 +2440,7 @@ MediaManager::EnumerateRawDevices(EnumerationParams aParams) {
       GetMediaDevices(videoBackend, MediaSourceEnum::Microphone, audios,
                       aParams.mVideo->mForcedMicrophoneName.get());
     }
-    // STEALTH-HOOK(fingerprint/media/enumeration)
-    if (videoBackend == realBackend && StealthHostSpeakersMayBeAsked()) {
+    if (StealthHostSpeakersForCorrelation(videoBackend == realBackend)) {  // STEALTH-HOOK(fingerprint/media/enumeration)
       // When using the real backend for video, there could also be
       // speakers to correlate with. There are no fake speakers.
       if (speakers.isSome()) {
@@ -2480,23 +2474,18 @@ RefPtr<ConstDeviceSetPromise> MediaManager::GetPhysicalDevices() {
                               EnumerationFlag::EnumerateAudioOutputs))
       ->Then(
           GetCurrentSerialEventTarget(), __func__,
+          StealthDeclaredEnumeration(  // STEALTH-HOOK(fingerprint/media/enumeration)
           [self = RefPtr(this), this, promises = mPendingDevicesPromises](
               RefPtr<MediaDeviceSetRefCnt> aDevices) mutable {
-            auto resolve = [self, this, promises,
-                            aDevices = std::move(aDevices)]() mutable {
-              for (auto& promiseHolder : *promises) {
-                promiseHolder.Resolve(aDevices, __func__);
-              }
-              // mPendingDevicesPromises may have changed if devices have
-              // changed.
-              if (promises == mPendingDevicesPromises) {
-                mPendingDevicesPromises = nullptr;
-                mPhysicalDevices = std::move(aDevices);
-              }
-            };
-            // STEALTH-HOOK(fingerprint/media/enumeration)
-            StealthDeclaredEnumeration(std::move(resolve));
-          },
+            for (auto& promiseHolder : *promises) {
+              promiseHolder.Resolve(aDevices, __func__);
+            }
+            // mPendingDevicesPromises may have changed if devices have changed.
+            if (promises == mPendingDevicesPromises) {
+              mPendingDevicesPromises = nullptr;
+              mPhysicalDevices = std::move(aDevices);
+            }
+          }),  // STEALTH-HOOK(fingerprint/media/enumeration)
           [](RefPtr<MediaMgrError>&& reason) {
             MOZ_ASSERT_UNREACHABLE(
                 "MaybeRequestPermissionAndEnumerateRawDevices does not reject");
@@ -4417,7 +4406,7 @@ void DeviceListener::Activate(RefPtr<LocalMediaDevice> aDevice,
                                            &DeviceListener::Stop);
   }
 
-  mDeviceState = MakeUnique<DeviceState>(
+  mDeviceState = std::make_unique<DeviceState>(
       std::move(aDevice), std::move(aTrackSource), offWhileDisabled);
   mDeviceState->mDeviceMuted = aStartMuted;
   mDeviceState->mAllocated = aIsAllocated;

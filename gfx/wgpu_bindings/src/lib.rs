@@ -29,7 +29,6 @@ use nsstring::{nsACString, nsCString};
 use crate::error::GPUError;
 
 type RawString = *const std::os::raw::c_char;
-pub mod stealth_external_texture; // STEALTH-HOOK(fingerprint/webgpu/external-texture-vulkan)
 
 fn cow_label(raw: &RawString) -> Option<Cow<'_, str>> {
     if raw.is_null() {
@@ -456,7 +455,11 @@ pub enum BufferMapResult<'a> {
 #[derive(serde::Serialize, serde::Deserialize)]
 enum ServerMessage<'a> {
     RequestAdapterResponse(id::AdapterId, Option<AdapterInformation<Cow<'a, str>>>),
-    RequestDeviceResponse(id::DeviceId, id::QueueId, Result<wgt::Limits, RequestDeviceError>),
+    RequestDeviceResponse(
+        id::DeviceId,
+        id::QueueId,
+        Result<wgt::Limits, RequestDeviceError>,
+    ),
     PopErrorScopeResponse(id::DeviceId, FfiPopErrorScopeResultType, Cow<'a, str>),
     CreateRenderPipelineResponse {
         pipeline_id: id::RenderPipelineId,

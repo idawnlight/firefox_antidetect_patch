@@ -50,6 +50,8 @@
 #include "ssl.h"
 #include "transport_addr.h"
 
+#include "nr_stealth_test_network.h"  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
+
 // Wait up to timeout seconds for expression to be true
 #define WAIT(expression, timeout)                                   \
   do {                                                              \
@@ -105,13 +107,7 @@ class MtransportTest : public ::testing::Test {
 
     NR_reg_init();
 
-    // STEALTH-HOOK(fingerprint/webrtc/declared-network): the interfaces are declared, never read from the host
-    // (nr_stealth_network.h). These tests gather on the declared adapter, as the browser does.
-    std::string declared;
-    GetEnvironment("STEALTHFOX_WEBRTC_NETWORK", declared);
-    if (declared.empty()) {
-      setenv("STEALTHFOX_WEBRTC_NETWORK", "v4=192.168.10.20;v6=0;p6=", 1);
-    }
+    StealthDeclareTestNetwork();  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
 
     // Attempt to load env vars used by tests.
     GetEnvironment("TURN_SERVER_ADDRESS", turn_server_);

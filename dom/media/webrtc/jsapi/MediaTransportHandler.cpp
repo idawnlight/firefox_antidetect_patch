@@ -4,12 +4,10 @@
 
 #include "MediaTransportHandler.h"
 
-#include "MediaTransportHandlerIPC.h"
 #include "nsITimer.h"
 #include "transport/dtlsidentity.h"
 #include "transport/nricemediastream.h"
 #include "transport/nriceresolver.h"
-#include "transport/StealthIceResolverContext.h"  // STEALTH-HOOK(network/doh)
 #include "transport/sigslot.h"
 #include "transport/transportflow.h"
 #include "transport/transportlayerdtls.h"
@@ -19,7 +17,6 @@
 // Config stuff
 #include "mozilla/IceServerParser.h"
 #include "mozilla/Preferences.h"
-#include "mozilla/StaticPrefs_network.h"
 #include "mozilla/dom/RTCConfigurationBinding.h"
 
 // Logging stuff
@@ -47,6 +44,9 @@
 #include "nss.h"  // For NSS_NoDB_Init
 #include "sdp/SdpAttribute.h"
 #include "transport/runnable_utils.h"
+
+#include "transport/StealthIceResolverContext.h"  // STEALTH-HOOK(network/doh)
+
 #define MEDIA_TRANSPORT_HANDLER_PACKET_RECEIVED(aPacket)              \
   PROFILER_MARKER_TEXT("WebRTC Packet Received", MEDIA_RT, {},        \
                        ProfilerString8View::WrapNullTerminatedString( \
@@ -378,7 +378,7 @@ class MediaTransportImplNicer final : public MediaTransportImpl,
 class MediaTransportHandlerLocal final : public MediaTransportHandler {
  public:
   MediaTransportHandlerLocal()
-      : mImpl(MakeUnique<MediaTransportImplNicer>(mEvents)),
+      : mImpl(std::make_unique<MediaTransportImplNicer>(mEvents)),
         mTarget(mImpl->Init()) {}
 
   RefPtr<IceLogPromise> GetIceLog(const nsCString& aPattern) override {
@@ -540,14 +540,8 @@ class MediaTransportHandlerLocal final : public MediaTransportHandler {
 
 /* static */
 already_AddRefed<MediaTransportHandler> MediaTransportHandler::Create() {
-  RefPtr<MediaTransportHandler> result;
-  if (XRE_IsContentProcess() &&
-      Preferences::GetBool("media.peerconnection.mtransport_process") &&
-      StaticPrefs::network_process_enabled()) {
-    result = MakeRefPtr<MediaTransportHandlerIPC>();
-  } else {
-    result = MakeRefPtr<MediaTransportHandlerLocal>();
-  }
+  RefPtr<MediaTransportHandler> result =
+      MakeRefPtr<MediaTransportHandlerLocal>();
   result->Initialize();
   return result.forget();
 }
@@ -947,7 +941,7 @@ void MediaTransportImplNicer::SetProxyConfig(
     return;  // Probably due to XPCOM shutdown
   }
 
-  mDNSResolver->SetOriginAttributes(StealthIceResolverAttributes(aProxyConfig));  // STEALTH-HOOK(network/doh)
+  StealthIceResolverSetContext(mDNSResolver, aProxyConfig);  // STEALTH-HOOK(network/doh)
   mIceCtx->SetProxyConfig(std::move(aProxyConfig));
 }
 
@@ -1342,12 +1336,10 @@ void MediaTransportEvents::OnPacketReceived(std::string&& aTransportId,
       break;
     case MediaPacket::RTP:
     case MediaPacket::RTCP:
-      mRtpPacketReceived.Notify(std::forward<std::string>(aTransportId),
-                                std::forward<MediaPacket>(aPacket));
+      mRtpPacketReceived.Notify(std::move(aTransportId), std::move(aPacket));
       break;
     case MediaPacket::SCTP:
-      mSctpPacketReceived.Notify(std::forward<std::string>(aTransportId),
-                                 std::forward<MediaPacket>(aPacket));
+      mSctpPacketReceived.Notify(std::move(aTransportId), std::move(aPacket));
       break;
   }
 }
@@ -1445,7 +1437,7 @@ static nsString BuildCertificateStats(const nsTArray<uint8_t>& aDerCert,
 RefPtr<dom::RTCStatsPromise> MediaTransportImplNicer::GetIceStats(
     const std::string& aTransportId, DOMHighResTimeStamp aNow) {
   MOZ_ASSERT(mStsThread->IsOnCurrentThread());
-  auto stats = MakeUnique<dom::RTCStatsCollection>();
+  auto stats = std::make_unique<dom::RTCStatsCollection>();
   if (mIceCtx) {
     dom::RTCIceRole iceRole =
         mIceCtx->GetControlling() == NrIceCtx::ICE_CONTROLLING
@@ -1947,9 +1939,9 @@ RefPtr<TransportFlow> MediaTransportImplNicer::CreateTransportFlow(
   RefPtr flow = MakeRefPtr<TransportFlow>(aTransportId);
 
   // The media streams are made on STS so we need to defer setup.
-  auto ice = MakeUnique<TransportLayerIce>();
-  auto dtls = MakeUnique<TransportLayerDtls>();
-  auto srtp = MakeUnique<TransportLayerSrtp>(*dtls);
+  auto ice = std::make_unique<TransportLayerIce>();
+  auto dtls = std::make_unique<TransportLayerDtls>();
+  auto srtp = std::make_unique<TransportLayerSrtp>(*dtls);
   dtls->SetRole(aDtlsClient ? TransportLayerDtls::CLIENT
                             : TransportLayerDtls::SERVER);
 
@@ -2062,8 +2054,8 @@ void MediaTransportImplNicer::OnConnectionStateChange(
   // surfacing a separate pair for RTCP when rtcp-mux is not in use.
   if (NS_SUCCEEDED(
           aIceStream->GetActivePairAsAttributes(1, &localAttr, &remoteAttr))) {
-    selectedPair = Some(dom::IceCandidateAttributePair(nsCString(localAttr),
-                                                       nsCString(remoteAttr)));
+    selectedPair = Some(dom::IceCandidateAttributePair{nsCString(localAttr),
+                                                       nsCString(remoteAttr)});
   }
   if (auto it = mTransports.find(aIceStream->GetId());
       it != mTransports.end()) {
@@ -2158,7 +2150,8 @@ Maybe<dom::RTCErrorParams> GetErrorInfo(const TransportLayerDtls& aDtlsLayer) {
     return Nothing();
   }
 
-  return Some(dom::RTCErrorParams{error, aDtlsLayer.GetErrorDescription()});
+  return Some(
+      dom::RTCErrorParams{std::move(error), aDtlsLayer.GetErrorDescription()});
 }
 
 void MediaTransportImplNicer::OnStateChange(TransportLayer* aLayer,

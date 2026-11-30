@@ -155,11 +155,12 @@ nrappkit copyright:
 #include "nr_socket_proxy_config.h"
 #include "nr_socket_prsock.h"
 #include "nr_socket_tcp.h"
-#include "nr_stealth_network.h"    // STEALTH-HOOK(fingerprint/webrtc/declared-network)
-#include "nr_stealth_proxy_udp.h"  // STEALTH-HOOK(network/proxy-udp)
 #include "simpletokenbucket.h"
 #include "stun_hint.h"
 #include "test_nr_socket.h"
+
+#include "nr_stealth_network.h"    // STEALTH-HOOK(fingerprint/webrtc/declared-network)
+#include "nr_stealth_proxy_udp.h"  // STEALTH-HOOK(network/proxy-udp)
 
 // Implement the nsISupports ref counting
 namespace mozilla {
@@ -552,13 +553,6 @@ abort:
 }
 
 // nr_socket APIs (as member functions)
-// STEALTH-HOOK(fingerprint/webrtc/declared-network): the declared host sockets of this process (R3). Every NrSocket
-// lives on the socket transport thread, so no lock.
-static mozilla::StealthOwnPorts& StealthOwnPortsOfThisProcess() {
-  static mozilla::StealthOwnPorts sOwn;
-  return sOwn;
-}
-
 int NrSocket::create(nr_transport_addr* addr) {
   int r, _status;
 
@@ -574,6 +568,7 @@ int NrSocket::create(nr_transport_addr* addr) {
   }
 
   if ((r = nr_transport_addr_to_praddr(addr, &naddr))) ABORT(r);
+  if (StealthBindAddress(addr, &naddr)) ABORT(R_INTERNAL);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
 
   switch (addr->protocol) {
     case IPPROTO_UDP:
@@ -635,24 +630,9 @@ int NrSocket::create(nr_transport_addr* addr) {
       ABORT(R_INTERNAL);
   }
 
-  // STEALTH-HOOK(fingerprint/webrtc/declared-network): R3. The address of a candidate is declared, not the host's: the
-  // kernel socket is bound to the wildcard of the candidate's family on the candidate's port, and the socket reports
-  // the declared address with the port it is bound to. Nothing the host owns reaches the page.
-  {
-    uint16_t port = 0;
-    PRNetAddr bindaddr = naddr;
-    if (!nr_stealth_addr_is_wildcard_ip(addr) && !nr_transport_addr_is_loopback(addr)) {
-      if (nr_transport_addr_get_port(addr, &port) ||
-          PR_SetNetAddr(PR_IpAddrAny, naddr.raw.family, port, &bindaddr) != PR_SUCCESS) {
-        ABORT(R_INTERNAL);
-      }
-    }
-    status = StealthBindAndBear(fd_, &bindaddr) ? PR_SUCCESS : PR_FAILURE;  // STEALTH-HOOK(network/proxy-udp)
-  }
+  status = StealthPRBind(fd_, &naddr);  // STEALTH-HOOK(network/proxy-udp)
   if (status != PR_SUCCESS) {
-    // A port that is not available: another socket holds it, or the system keeps it (Windows reserves ranges of the dynamic
-    // range and answers "access denied"). The caller takes the next one (nr_socket_local_create), as the kernel would.
-    if (PR_GetError() == PR_ADDRESS_IN_USE_ERROR || PR_GetError() == PR_NO_ACCESS_RIGHTS_ERROR) ABORT(R_ALREADY);
+    if (StealthBindPortNotAvailable()) ABORT(R_ALREADY);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
     r_log(LOG_GENERIC, LOG_CRIT, "Couldn't bind socket to address %s",
           addr->as_string);
     ABORT(R_INTERNAL);
@@ -670,13 +650,8 @@ int NrSocket::create(nr_transport_addr* addr) {
       ABORT(R_INTERNAL);
     }
 
-    if (nr_stealth_addr_is_wildcard_ip(addr)) {
-      if ((r = nr_praddr_to_transport_addr(&naddr, &my_addr_, addr->protocol, 1)))
-        ABORT(r);
-    } else if ((r = nr_transport_addr_set_port(&my_addr_, PR_ntohs(PR_NetAddrInetPort(&naddr))))) {
-      // STEALTH-HOOK(fingerprint/webrtc/declared-network): the declared address keeps, the kernel's port is taken.
+    if ((r = StealthDeclaredAddressKept(&my_addr_, addr, nr_praddr_to_transport_addr(&naddr, &my_addr_, addr->protocol, 1))))  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
       ABORT(r);
-    }
   }
 
   // Set nonblocking
@@ -694,7 +669,7 @@ int NrSocket::create(nr_transport_addr* addr) {
   if (!NS_SUCCEEDED(rv)) ABORT(R_INTERNAL);
 
   // Finally, register with the STS
-  if (addr->protocol == IPPROTO_UDP && StealthTakeFailNextSocketAttachForTests()) ABORT(R_INTERNAL);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
+  if (StealthSocketAttachRefusedForTests(addr)) ABORT(R_INTERNAL);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
   rv = stservice->AttachSocket(fd_, this);
   if (!NS_SUCCEEDED(rv)) {
     r_log(LOG_GENERIC, LOG_CRIT, "Couldn't attach socket to STS, rv=%u",
@@ -702,14 +677,7 @@ int NrSocket::create(nr_transport_addr* addr) {
     ABORT(R_INTERNAL);
   }
 
-  // STEALTH-HOOK(fingerprint/webrtc/declared-network): a declared UDP host socket is one of ours (R3). Registered as the last
-  // step: a create() that aborts above leaves nothing in the set (the destructor of a socket that was never closed does not
-  // remove it).
-  if (addr->protocol == IPPROTO_UDP && !nr_stealth_addr_is_wildcard_ip(&my_addr_) &&
-      !nr_transport_addr_is_loopback(&my_addr_) &&
-      !nr_transport_addr_get_port(&my_addr_, &stealth_own_port_)) {
-    StealthOwnPortsOfThisProcess().Add(my_addr_.ip_version, stealth_own_port_);
-  }
+  StealthSocketAttached(&my_addr_, &stealth_own_port_, addr, rv);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
 
   _status = 0;
 
@@ -735,14 +703,13 @@ static int ShouldDrop(size_t len) {
 #endif
 
 // Bug 1013007
-#if !EARLY_BETA_OR_EARLIER
-    return R_WOULDBLOCK;
-#else
+#ifdef NIGHTLY_BUILD
     MOZ_ASSERT(false,
                "Short term global rate limit for STUN requests exceeded. Go "
                "bug bcampen@mozilla.com if you weren't intentionally "
                "spamming ICE candidates, or don't know what that means.");
 #endif
+    return R_WOULDBLOCK;
   }
 
   if (sustained.getTokens(UINT32_MAX) < len) {
@@ -752,14 +719,13 @@ static int ShouldDrop(size_t len) {
     nr_socket_long_term_violation_time = TimeStamp::Now();
 #endif
 // Bug 1013007
-#if !EARLY_BETA_OR_EARLIER
-    return R_WOULDBLOCK;
-#else
+#ifdef NIGHTLY_BUILD
     MOZ_ASSERT(false,
                "Long term global rate limit for STUN requests exceeded. Go "
                "bug bcampen@mozilla.com if you weren't intentionally "
                "spamming ICE candidates, or don't know what that means.");
 #endif
+    return R_WOULDBLOCK;
   }
 
   // Take len tokens from both buckets.
@@ -777,13 +743,7 @@ int NrSocket::sendto(const void* msg, size_t len, int flags,
   PRNetAddr naddr;
   int32_t status;
 
-  // STEALTH-HOOK(fingerprint/webrtc/declared-network): to another socket of this browser at our declared address,
-  // the datagram goes on the kernel's loopback (R3).
-  nr_transport_addr own_peer;
-  if (!nr_transport_addr_copy(&own_peer, to) &&
-      nr_stealth_own_peer_to_kernel(&my_addr_, StealthOwnPortsOfThisProcess(), &own_peer)) {
-    to = &own_peer;
-  }
+  to = StealthOwnPeerToKernel(&my_addr_, to);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
 
   if ((r = nr_transport_addr_to_praddr(to, &naddr))) ABORT(r);
 
@@ -794,8 +754,7 @@ int NrSocket::sendto(const void* msg, size_t len, int flags,
   }
 
   // Block outgoing packets to ports that are not allowed for webrtc. This runs
-  // in whatever process opened the socket -- the socket process (socket-process
-  // mtransport) or the parent process -- never the content process, which uses
+  // in the parent process, never the content process, which uses
   // NrUdpSocketIpc/NrTcpSocket (gated in NrUdpSocketIpc::sendto and enforced by
   // STUNUDPSocketFilter in the parent process).
   if (IsForbiddenAddress(to)) {
@@ -837,8 +796,7 @@ int NrSocket::recvfrom(void* buf, size_t maxlen, size_t* len, int flags,
 
   if ((r = nr_praddr_to_transport_addr(&nfrom, from, my_addr_.protocol, 0)))
     ABORT(r);
-  // STEALTH-HOOK(fingerprint/webrtc/declared-network): from another socket of this browser, the peer is our declared address (R3).
-  (void)nr_stealth_own_peer_from_kernel(&my_addr_, StealthOwnPortsOfThisProcess(), from);
+  StealthOwnPeerFromKernel(&my_addr_, from);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
 
   // r_log(LOG_GENERIC,LOG_DEBUG,"Read %d bytes from %s",*len,addr->as_string);
   mozilla::profiler_count_bandwidth_read_bytes(status);
@@ -855,11 +813,8 @@ int NrSocket::getaddr(nr_transport_addr* addrp) {
 
 // Close the socket so that the STS will detach and then kill it
 void NrSocket::close() {
+  StealthOwnPortReleased(&my_addr_, &stealth_own_port_);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
   ASSERT_ON_THREAD(ststhread_);
-  if (stealth_own_port_) {  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
-    StealthOwnPortsOfThisProcess().Remove(my_addr_.ip_version, stealth_own_port_);
-    stealth_own_port_ = 0;
-  }
   mCondition = NS_BASE_STREAM_CLOSED;
   cancel(NR_ASYNC_WAIT_READ);
   cancel(NR_ASYNC_WAIT_WRITE);
@@ -1167,7 +1122,7 @@ NS_IMETHODIMP NrUdpSocketIpc::CallListenerReceivedData(
     }
   }
 
-  auto buf = MakeUnique<MediaPacket>();
+  auto buf = std::make_unique<MediaPacket>();
   buf->Copy(data.Elements(), data.Length());
   RefPtr msg = MakeRefPtr<nr_udp_message>(addr, std::move(buf));
 
@@ -1356,7 +1311,7 @@ int NrUdpSocketIpc::sendto(const void* msg, size_t len, int flags,
     return R_WOULDBLOCK;
   }
 
-  auto buf = MakeUnique<MediaPacket>();
+  auto buf = std::make_unique<MediaPacket>();
   buf->Copy(static_cast<const uint8_t*>(msg), len);
 
   RUN_ON_THREAD(
@@ -1654,19 +1609,11 @@ int NrSocketBase::CreateSocket(
   // create IPC bridge for content process
   if (XRE_IsParentProcess()) {
     // TODO: Make NrTcpSocket work on the parent process
-    *sock = new NrSocket(config);  // STEALTH-HOOK(network/proxy-udp)
-  } else if (XRE_IsSocketProcess()) {
-    if (addr->protocol == IPPROTO_TCP) {
-      *sock = new NrTcpSocket(config);
-    } else {
-      *sock = new NrSocket(config);  // STEALTH-HOOK(network/proxy-udp)
-    }
+    *sock = StealthNrSocketOf(config, new NrSocket());  // STEALTH-HOOK(network/proxy-udp)
   } else {
     if (addr->protocol == IPPROTO_TCP) {
       *sock = new NrTcpSocket(config);
     } else {
-      // The UDP sockets of a PeerConnection are made in the socket process, where the proxy of the PeerConnection is
-      // known and the layer is put on them; here (the content process) they would go out direct, around any proxy.
       if (config) ABORT(R_REJECTED);  // STEALTH-HOOK(network/proxy-udp)
       *sock = new NrUdpSocketIpc();
     }

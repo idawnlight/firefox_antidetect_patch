@@ -7,13 +7,13 @@
 
 #include <memory>
 
-#include "mozilla/RefPtr.h"
+#include "mozilla/RefPtr.h"  // STEALTH-HOOK(network/proxy-udp)
 
 namespace mozilla {
 namespace net {
 class WebrtcProxyConfig;
-class PcUdpProxy;
-}  // namespace net
+}
+namespace net { class PcUdpProxy; }  // STEALTH-HOOK(network/proxy-udp)
 
 class NrSocketProxyConfig {
  public:
@@ -28,10 +28,7 @@ class NrSocketProxyConfig {
 
   const net::WebrtcProxyConfig& GetConfig() const;
   bool GetForceProxy() const;
-
-  // The proxy the UDP of this PeerConnection leaves by (what Firefox answers for its document), asked when the config
-  // is made; null where no UDP socket of the PeerConnection is made (a content process).
-  RefPtr<net::PcUdpProxy> UdpProxy() const;
+  RefPtr<net::PcUdpProxy> UdpProxy() const;  // STEALTH-HOOK(network/proxy-udp)
 
  private:
   // dom::ProxyConfig includes stuff that conflicts with nICEr includes.

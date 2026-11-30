@@ -57,6 +57,7 @@ h_and_cpp = [
     "ValidationError",
 ]
 EXPORTS.mozilla.webgpu += [x + ".h" for x in h_and_cpp]
+EXPORTS.mozilla.webgpu += ["FrontBufferSnapshot.h"]
 UNIFIED_SOURCES += [x + ".cpp" for x in h_and_cpp]
 EXPORTS.mozilla.webgpu += ["StealthWebGPUDeclaration.h"]  # STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
 SOURCES += ["StealthWebGPUDeclaration.cpp"]  # STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)

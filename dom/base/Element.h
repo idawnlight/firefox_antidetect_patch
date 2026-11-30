@@ -472,6 +472,15 @@ class Element : public FragmentOrElement {
     return mAttrs.IsPendingMappedAttributeEvaluation();
   }
 
+  void ScheduleForPresAttrEvaluationIfNeeded() {
+    if (IsPendingMappedAttributeEvaluation() ||
+        !mAttrs.MarkAsPendingPresAttributeEvaluation() || !IsInComposedDoc()) {
+      return;
+    }
+    DoScheduleForPresAttrEvaluation();
+  }
+  void DoScheduleForPresAttrEvaluation();
+
   void SetMappedDeclarationBlock(already_AddRefed<StyleLockedDeclarationBlock>);
 
   /**
@@ -1167,8 +1176,10 @@ class Element : public FragmentOrElement {
    * @param aName the name of the attribute to unset
    * @param aNotify specifies whether or not the document should be
    * notified of the attribute change
+   * @param aHadValue if non-null, receives whether the attribute was found
    */
-  nsresult UnsetAttr(int32_t aNameSpaceID, nsAtom* aName, bool aNotify);
+  nsresult UnsetAttr(int32_t aNameSpaceID, nsAtom* aName, bool aNotify,
+                     bool* aHadValue = nullptr);
 
   /**
    * Swap an attribute value. This is a public wrapper that ensures bloom
@@ -1821,8 +1832,7 @@ class Element : public FragmentOrElement {
   void SetSlot(const nsAString& aName, ErrorResult& aError);
   void GetSlot(nsAString& aName);
 
-  // STEALTH-HOOK(automation/shadow-root): the subject tells the sandbox apart
-  ShadowRoot* GetShadowRootForBindings(nsIPrincipal& aSubject) const;
+  ShadowRoot* GetShadowRootForBindings(nsIPrincipal& aSubject) const;  // STEALTH-HOOK(automation/shadow-root)
   ShadowRoot* GetOpenOrClosedShadowRoot(nsIPrincipal& aSubject) const;
   [[nodiscard]] ShadowRoot* GetShadowRoot() const {
     const nsExtendedDOMSlots* slots = GetExistingExtendedDOMSlots();

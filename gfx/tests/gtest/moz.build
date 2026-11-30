@@ -21,6 +21,7 @@ UNIFIED_SOURCES += [
     "TestImageAddressableSize.cpp",
     "TestMatrix.cpp",
     "TestMoz2D.cpp",
+    "TestNVImage.cpp",
     "TestPlanarYCbCrImage.cpp",
     "TestPoint.cpp",
     "TestPolygon.cpp",
@@ -35,7 +36,6 @@ UNIFIED_SOURCES += [
 ]
 UNIFIED_SOURCES += ["TestStealthCanvasProjection.cpp"]  # STEALTH-HOOK(fingerprint/canvas/noise-projection)
 UNIFIED_SOURCES += ["TestStealthWebGPUDeclaration.cpp"]  # STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
-UNIFIED_SOURCES += ["TestStealthWebGPUExternalTexture.cpp"]  # STEALTH-HOOK(fingerprint/webgpu/external-texture-vulkan)
 
 SOURCES += [
     "SwizzleGeneric.cpp",
@@ -46,15 +46,9 @@ if CONFIG["OS_TARGET"] != "Android":
         "TestRect.cpp",
     ]
 
-if CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk":  # STEALTH-HOOK(fingerprint/fonts/font-list)
-    UNIFIED_SOURCES += ["TestStealthFcFontList.cpp", "TestStealthFontMetrics.cpp"]
-    CXXFLAGS += CONFIG["CAIRO_FT_CFLAGS"]
-if CONFIG["OS_TARGET"] == "WINNT":
-    # gfxDWriteFonts' text quality and ClearType parameters, Windows only.
-    UNIFIED_SOURCES += [
-        "TestStealthBundledCollection.cpp",
-        "TestStealthTextQuality.cpp",
-    ]
+include("StealthFcFontListTests.mozbuild")  # STEALTH-HOOK(fingerprint/fonts/font-list)
+include("StealthBundleTests.mozbuild")  # STEALTH-HOOK(fingerprint/fonts/bundle)
+include("StealthFontMetricsTests.mozbuild")  # STEALTH-HOOK(fingerprint/fonts/metrics)
 
 if CONFIG["OS_TARGET"] == "Darwin":
     # Not in UNIFIED_SOURCES: MacIOSurface.h includes Carbon headers (MacTypes.h)
@@ -62,6 +56,11 @@ if CONFIG["OS_TARGET"] == "Darwin":
     SOURCES += [
         "TestMacIOSurfaceHelpers.cpp",
         "TestNativeLayerCA.mm",
+    ]
+
+if CONFIG["OS_ARCH"] == "WINNT":
+    SOURCES += [
+        "TestRenderD3D11TextureHost.cpp",
     ]
 
 UNIFIED_SOURCES += [

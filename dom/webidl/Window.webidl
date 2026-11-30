@@ -383,9 +383,6 @@ dictionary SynthesizeEventData {
 
 // Mozilla-specific stuff
 dictionary SynthesizeMouseEventData : SynthesizeEventData {
-  // STEALTH-HOOK(fingerprint/input/latency): members are ordered by name, not here.
-  unsigned long jugglerEventId = 0;
-  double latency = 0;
   // Indicates which mouse button is pressed/released when a mouse event is triggered.
   long button = 0;
   // Indicates which mouse buttons are pressed when a mouse event is triggered.
@@ -397,8 +394,10 @@ dictionary SynthesizeMouseEventData : SynthesizeEventData {
   long clickCount;
   // Input source, see MouseEvent for values. Defaults to MouseEvent.MOZ_SOURCE_MOUSE.
   short inputSource = 1;
+  double latency = 0;  // STEALTH-HOOK(fingerprint/input/latency)
   // Modifiers pressed, using constants defined as MODIFIER_* in nsIDOMWindowUtils.
   long modifiers = 0;
+  unsigned long jugglerEventId = 0;  // STEALTH-HOOK(fingerprint/input/latency)
   // Raw movement delta, standing in for the raw delta a platform widget
   // reports while the native pointer is locked. Must be specified together.
   long movementX;

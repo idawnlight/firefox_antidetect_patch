@@ -270,15 +270,8 @@ static bool GetFontFileName(RefPtr<IDWriteFontFace> aFontFace,
 
 bool UnscaledFontDWrite::GetFontDescriptor(FontDescriptorOutput aCb,
                                            void* aBaton) {
+  if (StealthGetSeededDescriptor(aCb, aBaton)) return true;  // STEALTH-HOOK(fingerprint/fonts/bundle)
   MOZ_ASSERT(NS_IsMainThread());
-
-  // STEALTH-HOOK(fingerprint/fonts/bundle)
-  if (!mPercorsoDichiarato.empty()) {
-    aCb(reinterpret_cast<const uint8_t*>(mPercorsoDichiarato.c_str()),
-        (mPercorsoDichiarato.size() + 1) * sizeof(WCHAR), mFontFace->GetIndex(),
-        aBaton);
-    return true;
-  }
 
   // We cache the font file name as it involves multiple DirectWrite calls.
   if (mFontFileName.empty()) {

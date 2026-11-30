@@ -4,11 +4,13 @@
 
 #include "RegistryMessageUtils.h"
 #include "nsChromeRegistryContent.h"
-#include "mozilla/net/StealthBranding.h"
 #include "nsISubstitutingProtocolHandler.h"
 #include "nsString.h"
 #include "nsNetUtil.h"
-#include "mozilla/UniquePtr.h"
+
+#include <memory>
+
+#include "mozilla/net/StealthBranding.h"  // STEALTH-HOOK(fingerprint/js-surface/branding)
 
 nsChromeRegistryContent::nsChromeRegistryContent() = default;
 
@@ -61,12 +63,9 @@ void nsChromeRegistryContent::RegisterPackage(const ChromePackage& aPackage) {
     if (NS_FAILED(rv)) return;
   }
 
-  // STEALTH-HOOK(fingerprint/js-surface/branding)
-  if (content) {
-    mozilla::net::StealthBrandingRegisterPackage(aPackage.package, content);
-  }
+  mozilla::net::StealthBrandingRegisterPackage(aPackage.package, content);  // STEALTH-HOOK(fingerprint/js-surface/branding)
 
-  mozilla::UniquePtr<PackageEntry> entry = mozilla::MakeUnique<PackageEntry>();
+  auto entry = std::make_unique<PackageEntry>();
   entry->flags = aPackage.flags;
   entry->contentBaseURI = std::move(content);
   entry->localeBaseURI = std::move(locale);

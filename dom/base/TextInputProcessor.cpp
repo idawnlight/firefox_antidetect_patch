@@ -4,7 +4,6 @@
 
 #include "mozilla/TextInputProcessor.h"
 
-#include "StealthInputEventBirth.h"  // STEALTH-HOOK(fingerprint/input/event-birth)
 #include "mozilla/AutoRestore.h"
 #include "mozilla/EventForwards.h"
 #include "mozilla/Maybe.h"
@@ -21,6 +20,8 @@
 #include "nsIWidget.h"
 #include "nsPIDOMWindow.h"
 #include "nsPresContext.h"
+
+#include "StealthInputEventBirth.h"  // STEALTH-HOOK(fingerprint/input/event-birth)
 
 using mozilla::dom::Event;
 using mozilla::dom::KeyboardEvent;
@@ -754,9 +755,9 @@ TextInputProcessor::CommitCompositionWith(const nsAString& aCommitString,
                                           uint32_t aKeyFlags,
                                           uint8_t aOptionalArgc,
                                           bool* aSucceeded) {
+  StealthKeyBirthScope stealthBirth(mStealthKeyBirth);  // STEALTH-HOOK(fingerprint/input/event-birth)
   MOZ_RELEASE_ASSERT(aSucceeded, "aSucceeded must not be nullptr");
   MOZ_RELEASE_ASSERT(nsContentUtils::IsCallerChrome());
-  StealthKeyBirthScope stealthBirth(mStealthKeyBirth);  // STEALTH-HOOK(fingerprint/input/event-birth)
 
   RefPtr<KeyboardEvent> keyEvent;
   if (aDOMKeyEvent) {
@@ -1064,13 +1065,12 @@ nsresult TextInputProcessor::InitEditCommands(
   return NS_OK;
 }
 
-NS_IMETHODIMP TextInputProcessor::SetNextKeyLatency(double aLatencyMs, uint64_t aPageId) { return StealthSetNextKeyLatency(mStealthKeyBirth, aLatencyMs, aPageId, nsContentUtils::IsCallerChrome()); }  // STEALTH-HOOK(fingerprint/input/event-birth)
 NS_IMETHODIMP
 TextInputProcessor::Keydown(Event* aDOMKeyEvent, uint32_t aKeyFlags,
                             uint8_t aOptionalArgc, uint32_t* aConsumedFlags) {
+  StealthKeyBirthScope stealthBirth(mStealthKeyBirth);  // STEALTH-HOOK(fingerprint/input/event-birth)
   MOZ_RELEASE_ASSERT(aConsumedFlags, "aConsumedFlags must not be nullptr");
   MOZ_RELEASE_ASSERT(nsContentUtils::IsCallerChrome());
-  StealthKeyBirthScope stealthBirth(mStealthKeyBirth);  // STEALTH-HOOK(fingerprint/input/event-birth)
   if (!aOptionalArgc) {
     aKeyFlags = 0;
   }
@@ -1185,9 +1185,9 @@ nsresult TextInputProcessor::KeydownInternal(
 NS_IMETHODIMP
 TextInputProcessor::Keyup(Event* aDOMKeyEvent, uint32_t aKeyFlags,
                           uint8_t aOptionalArgc, bool* aDoDefault) {
+  StealthKeyBirthScope stealthBirth(mStealthKeyBirth);  // STEALTH-HOOK(fingerprint/input/event-birth)
   MOZ_RELEASE_ASSERT(aDoDefault, "aDoDefault must not be nullptr");
   MOZ_RELEASE_ASSERT(nsContentUtils::IsCallerChrome());
-  StealthKeyBirthScope stealthBirth(mStealthKeyBirth);  // STEALTH-HOOK(fingerprint/input/event-birth)
   if (!aOptionalArgc) {
     aKeyFlags = 0;
   }

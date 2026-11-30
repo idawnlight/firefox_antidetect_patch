@@ -9,11 +9,12 @@
 #include "GeolocationSystem.h"
 #include "mozilla/Components.h"
 #include "mozilla/ScopeExit.h"
-#include "mozilla/StealthGeolocation.h"  // STEALTH-HOOK(fingerprint/geolocation/no-host-provider)
 #include "mozilla/dom/BrowsingContext.h"
 #include "nsIGeolocationUIUtils.h"
 #include "nsIWifiListener.h"
 #include "nsIWifiMonitor.h"
+
+#include "mozilla/StealthGeolocation.h"  // STEALTH-HOOK(fingerprint/geolocation/no-host-provider)
 
 namespace mozilla::dom::geolocation {
 
@@ -334,10 +335,7 @@ NS_IMPL_ISUPPORTS(LocationPermissionWifiScanListener, nsIWifiListener)
 //-----------------------------------------------------------------------------
 
 SystemGeolocationPermissionBehavior GetGeolocationPermissionBehavior() {
-  // STEALTH-HOOK(fingerprint/geolocation/no-host-provider): the OS location switch is declared on; the OS is not asked.
-  if (StealthSystemLocationDeclaredOn()) {
-    return SystemGeolocationPermissionBehavior::NoPrompt;
-  }
+  if (StealthSystemLocationDeclaredOn()) return SystemGeolocationPermissionBehavior::NoPrompt;  // STEALTH-HOOK(fingerprint/geolocation/no-host-provider)
   auto locationAccess = GetLocationAccess();
   if (SystemWillPromptForPermissionHint(locationAccess)) {
     return SystemGeolocationPermissionBehavior::SystemWillPromptUser;

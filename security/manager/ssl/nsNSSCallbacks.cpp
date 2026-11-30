@@ -22,7 +22,6 @@
 #include "mozilla/StaticPrefs_security.h"
 #include "mozilla/SyncRunnable.h"
 #include "mozilla/glean/SecurityManagerSslMetrics.h"
-#include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/doh)
 #include "mozpkix/pkixtypes.h"
 #include "nsComponentManagerUtils.h"
 #include "nsContentUtils.h"
@@ -45,6 +44,8 @@
 #include "nsStringStream.h"
 #include "ssl.h"
 #include "sslproto.h"
+
+#include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/doh)
 
 using namespace mozilla;
 using namespace mozilla::pkix;

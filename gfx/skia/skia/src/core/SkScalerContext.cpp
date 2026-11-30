@@ -42,14 +42,14 @@
 #include "src/core/SkWriteBuffer.h"
 #include "src/utils/SkFloatUtils.h"
 #include "src/utils/SkMatrix22.h"
-// STEALTH-HOOK(fingerprint/fonts/metrics)
-#include "mozilla/gfx/StealthGlyphCoverage.h"
 
 #include <algorithm>
 #include <cstring>
 #include <limits>
 #include <new>
 #include <utility>
+
+#include "mozilla/gfx/StealthGlyphCoverage.h"  // STEALTH-HOOK(fingerprint/fonts/metrics)
 
 ///////////////////////////////////////////////////////////////////////////////
 
@@ -655,13 +655,7 @@ void SkScalerContext::getImage(const SkGlyph& origGlyph) {
         }
     }
 
-    // STEALTH-HOOK(fingerprint/fonts/metrics)
-    if (unfilteredGlyph->maskFormat() == SkMask::kA8_Format) {
-        mozilla::gfx::StealthQuantiseGlyphCoverage(
-                static_cast<uint8_t*>(unfilteredGlyph->fImage),
-                unfilteredGlyph->width(), unfilteredGlyph->height(),
-                unfilteredGlyph->rowBytes());
-    }
+    mozilla::gfx::StealthQuantiseGlyphCoverage(*unfilteredGlyph);  // STEALTH-HOOK(fingerprint/fonts/metrics)
 
     if (fMaskFilter) {
         // k3D_Format should not be mask filtered.

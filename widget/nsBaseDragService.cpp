@@ -54,6 +54,8 @@
 #include "nsXULPopupManager.h"
 #include "nscore.h"
 
+#include "StealthChromeOffset.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+
 using namespace mozilla;
 using namespace mozilla::dom;
 using namespace mozilla::gfx;
@@ -777,7 +779,7 @@ nsresult nsBaseDragSession::EndDragSessionImpl(bool aDoneDrag,
     if (NS_WARN_IF(!bp)) {
       continue;
     }
-    (void)bp->SendEndDragSession(aDoneDrag, mUserCancelled, mEndDragPoint,
+    (void)bp->SendEndDragSession(aDoneDrag, mUserCancelled, StealthDragPoint(mSourceTopWindowContext, mEndDragPoint),  // STEALTH-HOOK(fingerprint/screen-window/geometry)
                                  aKeyModifiers, dropEffect);
     // Continue sending input events with input priority when stopping the dnd
     // session.
@@ -969,6 +971,7 @@ nsresult nsBaseDragSession::DrawDrag(nsINode* aDOMNode,
       *aSurface = mDragStartData->TakeVisualization(aScreenDragRect);
     }
 
+    StealthMapDragRect(mSourceTopWindowContext, aScreenDragRect);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
     mDragStartData = nullptr;
     return NS_OK;
   }
@@ -1111,20 +1114,12 @@ nsresult nsBaseDragSession::DrawDragForImage(
 
     aScreenDragRect->SizeTo(aPresContext->CSSPixelsToDevPixels(imageWidth),
                             aPresContext->CSSPixelsToDevPixels(imageHeight));
-  } else {
-    // Bug 1907668: The canvas size should be converted to dev pixels.
-    NS_ASSERTION(aCanvas, "both image and canvas are null");
-    CSSIntSize sz = aCanvas->GetSize();
-    aScreenDragRect->SizeTo(sz.width, sz.height);
-  }
 
-  nsIntSize destSize;
-  destSize.width = aScreenDragRect->Width();
-  destSize.height = aScreenDragRect->Height();
-  if (destSize.width == 0 || destSize.height == 0) return NS_ERROR_FAILURE;
+    nsIntSize destSize(aScreenDragRect->Width(), aScreenDragRect->Height());
+    if (destSize.IsEmpty()) {
+      return NS_ERROR_FAILURE;
+    }
 
-  nsresult result = NS_OK;
-  if (aImageLoader) {
     RefPtr<DrawTarget> dt =
         gfxPlatform::GetPlatform()->CreateOffscreenContentDrawTarget(
             destSize, SurfaceFormat::B8G8R8A8);
@@ -1142,12 +1137,25 @@ nsresult nsBaseDragSession::DrawDragForImage(
       return NS_ERROR_FAILURE;
     }
     *aSurface = dt->Snapshot();
-  } else {
-    // The drag image shows the canvas; a page never reads it back.
-    *aSurface = aCanvas->GetSurfaceSnapshotAsDrawn();
+    return NS_OK;
   }
 
-  return result;
+  NS_ASSERTION(aCanvas, "both image and canvas are null");
+  *aSurface = aCanvas->GetSurfaceSnapshotAsDrawn();  // STEALTH-HOOK(fingerprint/canvas/as-drawn)
+  if (!*aSurface) {
+    return NS_ERROR_FAILURE;
+  }
+
+  // The snapshot can differ from the canvas element's size.
+  const IntSize size = (*aSurface)->GetSize();
+  if (size.IsEmpty()) {
+    return NS_ERROR_FAILURE;
+  }
+
+  // Bug 1907668: The canvas size should be converted to dev pixels.
+  aScreenDragRect->SizeTo(size.width, size.height);
+
+  return NS_OK;
 }
 
 NS_IMETHODIMP
@@ -1385,7 +1393,7 @@ nsBaseDragSession::SendStoreDropTargetAndDelayEndDragSession(
     dropEffect = mDataTransfer->DropEffectInt();
   }
   (void)mDelayedDropBrowserParent->SendStoreDropTargetAndDelayEndDragSession(
-      aEvent->WidgetEventPtr()->mRefPoint, dropEffect, mDragAction,
+      StealthDragPoint(mDelayedDropBrowserParent, aEvent->WidgetEventPtr()->mRefPoint), dropEffect, mDragAction,  // STEALTH-HOOK(fingerprint/screen-window/geometry)
       mTriggeringPrincipal, mPolicyContainer);
   return NS_OK;
 }
@@ -1501,7 +1509,7 @@ nsBaseDragSession::DispatchToDropTargetAndResumeEndDragSession(
 
   nsEventStatus status = nsEventStatus_eIgnore;
   RefPtr<PresShell> ps = delayedDropFrame->PresContext()->GetPresShell();
-  auto event = MakeUnique<WidgetDragEvent>(
+  auto event = std::make_unique<WidgetDragEvent>(
       true, aShouldDrop ? eDrop : eDragExit, aWidget);
   event->mRefPoint = aPt;
   ps->HandleEventWithTarget(event.get(), delayedDropFrame, delayedDropTarget,

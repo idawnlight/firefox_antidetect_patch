@@ -262,16 +262,16 @@ class BrowserParent final : public PBrowserParent,
 
   void CacheFrameLoader(nsFrameLoader* aFrameLoader);
 
+  void SetOwnerFrameLoader(nsFrameLoader* aFrameLoader);
+
   void Destroy();
 
   void RemoveWindowListeners();
 
   void AddWindowListeners();
 
-  mozilla::ipc::IPCResult RecvDidUnsuppressPainting();
-  mozilla::ipc::IPCResult RecvDidUnsuppressPaintingNormalPriority() {
-    return RecvDidUnsuppressPainting();
-  }
+  mozilla::ipc::IPCResult RecvReadyToReplaceRetainedPaint();
+  mozilla::ipc::IPCResult RecvReadyToReplaceRetainedPaintNormalPriority();
   mozilla::ipc::IPCResult RecvMoveFocus(const bool& aForward,
                                         const bool& aForDocumentNavigation);
 
@@ -464,6 +464,7 @@ class BrowserParent final : public PBrowserParent,
                         const LayoutDeviceIntSize& aSize);
 
   DimensionInfo GetDimensionInfo();
+  DimensionInfo GetDimensionInfo_Mozilla();  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 
   nsresult UpdatePosition();
 
@@ -729,6 +730,7 @@ class BrowserParent final : public PBrowserParent,
  protected:
   friend BrowserBridgeParent;
   friend BrowserHost;
+  friend struct StealthWindowOrigin;  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 
   void SetBrowserBridgeParent(BrowserBridgeParent* aBrowser);
   void SetBrowserHost(BrowserHost* aBrowser);
@@ -886,7 +888,8 @@ class BrowserParent final : public PBrowserParent,
   // We keep a strong reference to the frameloader after we've sent the
   // Destroy message and before we've received __delete__. This allows us to
   // dispatch message manager messages during this time.
-  RefPtr<nsFrameLoader> mFrameLoader;
+  RefPtr<nsFrameLoader> mDestroyingFrameLoader;
+  WeakPtr<nsFrameLoader> mOwnerFrameLoader;
   uint32_t mChromeFlags;
 
   // Pointer back to BrowserBridgeParent if there is one associated with

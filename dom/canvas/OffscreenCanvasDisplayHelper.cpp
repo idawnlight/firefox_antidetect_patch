@@ -24,9 +24,11 @@ namespace mozilla::dom {
 
 OffscreenCanvasDisplayHelper::OffscreenCanvasDisplayHelper(
     HTMLCanvasElement* aCanvasElement, uint32_t aWidth, uint32_t aHeight)
-    : mMutex("mozilla::dom::OffscreenCanvasDisplayHelper"),
+    : mPlaceholderSize(aWidth, aHeight),
+      mMutex("mozilla::dom::OffscreenCanvasDisplayHelper"),
       mCanvasElement(aCanvasElement),
       mImageProducerID(layers::ImageContainer::AllocateProducerID()) {
+  MOZ_ASSERT(NS_IsMainThread());
   mData.mSize.width = aWidth;
   mData.mSize.height = aHeight;
 }
@@ -433,20 +435,22 @@ void OffscreenCanvasDisplayHelper::MaybeQueueInvalidateElement() {
 void OffscreenCanvasDisplayHelper::InvalidateElement() {
   MOZ_ASSERT(NS_IsMainThread());
 
-  HTMLCanvasElement* canvasElement;
-  gfx::IntSize size;
+  RefPtr<HTMLCanvasElement> canvasElement;
+  CSSIntSize size;
 
   {
     MutexAutoLock lock(mMutex);
     MOZ_ASSERT(mPendingInvalidate);
     mPendingInvalidate = false;
     canvasElement = mCanvasElement;
-    size = mData.mSize;
+    size = CSSIntSize(mData.mSize.width, mData.mSize.height);
   }
 
   if (canvasElement) {
+    const bool hasSizeChanged = size != mPlaceholderSize;
+    mPlaceholderSize = size;
     SVGObserverUtils::InvalidateDirectRenderingObservers(canvasElement);
-    canvasElement->InvalidateCanvasPlaceholder(size.width, size.height);
+    canvasElement->InvalidateCanvasPlaceholder(hasSizeChanged);
     canvasElement->InvalidateCanvasContent(nullptr);
   }
 }
@@ -527,14 +531,7 @@ OffscreenCanvasDisplayHelper::TransformSurface(gfx::SourceSurface* aSurface,
 }
 
 already_AddRefed<gfx::SourceSurface>
-OffscreenCanvasDisplayHelper::GetSurfaceSnapshot() {
-  MOZ_ASSERT(NS_IsMainThread());
-  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
-  return StealthPageSnapshot();
-}
-
-already_AddRefed<gfx::SourceSurface>
-OffscreenCanvasDisplayHelper::GetSurfaceSnapshotAsDrawn() {
+OffscreenCanvasDisplayHelper::GetSurfaceSnapshotAsDrawn() {  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
   MOZ_ASSERT(NS_IsMainThread());
 
   class SnapshotWorkerRunnable final : public MainThreadWorkerRunnable {
@@ -642,8 +639,7 @@ OffscreenCanvasDisplayHelper::GetSurfaceSnapshotAsDrawn() {
 already_AddRefed<layers::Image> OffscreenCanvasDisplayHelper::GetAsImage() {
   MOZ_ASSERT(NS_IsMainThread());
 
-  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
-  RefPtr<gfx::SourceSurface> surface = GetSurfaceSnapshotAsDrawn();
+  RefPtr<gfx::SourceSurface> surface = GetSurfaceSnapshotAsDrawn();  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
   if (!surface) {
     return nullptr;
   }

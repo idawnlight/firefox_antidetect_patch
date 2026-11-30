@@ -11,7 +11,6 @@
 #include "NSSErrorsService.h"
 #include "NetworkDataCountLayer.h"
 #include "QuicSocketControl.h"
-#include "StealthIPv6Literal.h"  // STEALTH-HOOK(network/ipv6-literal)
 #include "mozilla/ProfilerBandwidthCounter.h"
 #include "mozilla/StaticPrefs_network.h"
 #include "mozilla/SyncRunnable.h"
@@ -70,6 +69,8 @@
 #  include <netinet/tcp.h>
 #endif
 /* End keepalive config inclusions. */
+
+#include "StealthIPv6Literal.h"  // STEALTH-HOOK(network/ipv6-literal)
 
 #define SUCCESSFUL_CONNECTING_TO_IPV4_ADDRESS 0
 #define UNSUCCESSFUL_CONNECTING_TO_IPV4_ADDRESS 1
@@ -1678,7 +1679,7 @@ nsresult nsSocketTransport::InitiateSocket() {
   }
 #endif
 
-  status = StealthConnect(fd, mNetAddr, mProxyTransparent && !mProxyHost.IsEmpty() ? StealthConnectTarget::kBehindSocksProxy : StealthConnectTarget::kDirect, &prAddr, NS_SOCKET_CONNECT_TIMEOUT);  // STEALTH-HOOK(network/ipv6-literal)
+  status = StealthConnect(this, fd, &prAddr, NS_SOCKET_CONNECT_TIMEOUT);  // STEALTH-HOOK(network/ipv6-literal)
   PRErrorCode code = PR_GetError();
   if (status == PR_SUCCESS) {
     PR_SetFDInheritable(fd, false);
@@ -2770,7 +2771,7 @@ nsSocketTransport::Bind(NetAddr* aLocalAddr) {
     return NS_ERROR_FAILURE;
   }
 
-  mBindAddr = MakeUnique<NetAddr>(*aLocalAddr);
+  mBindAddr = std::make_unique<NetAddr>(*aLocalAddr);
 
   return NS_OK;
 }

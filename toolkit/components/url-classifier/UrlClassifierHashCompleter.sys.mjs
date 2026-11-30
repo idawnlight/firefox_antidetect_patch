@@ -15,11 +15,8 @@ const PREF_DEBUG_ENABLED = "browser.safebrowsing.debug";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 import { NetUtil } from "resource://gre/modules/NetUtil.sys.mjs";
-// STEALTH-HOOK(network/doh)
-import {
-  stealthApplyContext,
-  stealthCompleteInContext,
-} from "resource://gre/modules/StealthHashCompleterContext.sys.mjs";
+
+import { stealthApplyContext, stealthCompleteInContext } from "resource://gre/modules/StealthHashCompleterContext.sys.mjs";  // STEALTH-HOOK(network/doh)
 
 const lazy = {};
 
@@ -516,7 +513,7 @@ class HashCompleterRequestBase {
       firstPartyDomain:
         "safebrowsing.86868755-6b82-4842-b301-72671a0db32e.mozilla",
     };
-    stealthApplyContext(channel, this.completer);  // STEALTH-HOOK(network/doh)
+    stealthApplyContext(channel, this);  // STEALTH-HOOK(network/doh)
 
     // Disable keepalive.
     let httpChannel = channel.QueryInterface(Ci.nsIHttpChannel);

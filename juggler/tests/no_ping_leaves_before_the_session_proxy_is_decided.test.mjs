@@ -130,11 +130,17 @@ function loadPingsender(TargetRegistry, log) {
   let src = fs.readFileSync(path.join(APP, 'StealthPingsender.sys.mjs'), 'utf8');
   src = src.replace(/^import \{ AppConstants \}.*$/m, 'const AppConstants = __AppConstants;');
   src = src.replace(/^export /gm, '');
-  src += '\nmodule.exports = { runAsync };\n';
+  src += '\nmodule.exports = { StealthRoutedProcess };\n';
   const sandbox = {
     __AppConstants: { MOZ_APP_NAME: 'firefox', platform: 'win' },
     module: { exports: {} },
     Ci,
+    // The child the routed start makes (a process of its own).
+    Cc: {
+      '@mozilla.org/process/util;1': {
+        createInstance: () => ({ init() {}, runAsync(params) { log.push(['run', params.length]); } }),
+      },
+    },
     Services: {
       env: { set: (k, v) => log.push(['env', k, v]), get: () => '' },
       dirsvc: { get: () => ({ append() {}, path: 'P/prefs.js' }) },
@@ -151,7 +157,9 @@ function start(TargetRegistry) {
   const observed = [];
   const process = { runAsync(params) { log.push(['run', params.length]); } };
   const observer = { observe: (subject, topic) => observed.push(topic) };
-  loadPingsender(TargetRegistry, log).runAsync(process, ['--backgroundtask', 'pingsender'], observer);
+  const params = ['--backgroundtask', 'pingsender'];
+  // The call of TelemetrySend.sys.mjs, with Mozilla's own arguments.
+  loadPingsender(TargetRegistry, log).StealthRoutedProcess(process).runAsync(params, params.length, observer);
   return { log, observed };
 }
 
@@ -175,7 +183,7 @@ test('undecided without an observer: nothing is started and nothing throws', () 
   TargetRegistry.markDriven();
   instance(TargetRegistry);
   const log = [];
-  loadPingsender(TargetRegistry, log).runAsync({ runAsync() { log.push(['run']); } }, [], undefined);
+  loadPingsender(TargetRegistry, log).StealthRoutedProcess({ runAsync() { log.push(['run']); } }).runAsync([], 0, undefined);
   assert.deepEqual(log, []);
 });
 
@@ -218,9 +226,9 @@ test('Juggler marks the browser as driven as soon as it sees the pipe flag', () 
       'markDriven runs after the flag check and before the registry exists');
 });
 
-test('the pingsender asks the registry for the road and keeps the CRLF of its file', () => {
+test('the pingsender asks the registry for the road and its file ends its lines with LF', () => {
   const bytes = fs.readFileSync(path.join(APP, 'StealthPingsender.sys.mjs'), 'utf8');
   assert.match(bytes, /roadOfSession\(0\)/);
   assert.doesNotMatch(bytes, /proxyRecordFor/);
-  assert.ok(!/[^\r]\n/.test(bytes), 'every line ending of this file is CRLF');
+  assert.ok(!bytes.includes('\r'), 'a file of ours ends its lines with LF only (the series refuses a CR)');
 });

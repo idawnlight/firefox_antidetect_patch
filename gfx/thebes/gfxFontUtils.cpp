@@ -29,6 +29,8 @@
 #  include FT_FREETYPE_H
 #endif
 
+#include "StealthBundleFontList.h"  // STEALTH-HOOK(fingerprint/fonts/bundle)
+
 #define LOG(log, args) MOZ_LOG(gfxPlatform::GetLog(log), LogLevel::Debug, args)
 
 #define UNICODE_BMP_LIMIT 0x10000
@@ -592,7 +594,7 @@ nsresult gfxFontUtils::ReadCMAP(const uint8_t* aBuf, uint32_t aBufLength,
 
 #pragma pack(1)
 
-typedef struct {
+struct Format4Cmap {
   AutoSwap_PRUint16 format;
   AutoSwap_PRUint16 length;
   AutoSwap_PRUint16 language;
@@ -602,32 +604,32 @@ typedef struct {
   AutoSwap_PRUint16 rangeShift;
 
   AutoSwap_PRUint16 arrays[1];
-} Format4Cmap;
+};
 
-typedef struct Format14Cmap {
+struct Format14Cmap {
   AutoSwap_PRUint16 format;
   AutoSwap_PRUint32 length;
   AutoSwap_PRUint32 numVarSelectorRecords;
 
-  typedef struct {
+  struct VarSelectorRecord {
     AutoSwap_PRUint24 varSelector;
     AutoSwap_PRUint32 defaultUVSOffset;
     AutoSwap_PRUint32 nonDefaultUVSOffset;
-  } VarSelectorRecord;
+  };
 
   VarSelectorRecord varSelectorRecords[1];
-} Format14Cmap;
+};
 
-typedef struct DefUVSTable {
+struct DefUVSTable {
   AutoSwap_PRUint32 numUnicodeValueRanges;
 
-  typedef struct {
+  struct UnicodeRange {
     AutoSwap_PRUint24 startUnicodeValue;
     uint8_t additionalCount;
-  } UnicodeRange;
+  };
 
   UnicodeRange ranges[1];
-} DefUVSTable;
+};
 
 typedef struct UnicodeRangeComparator {
   explicit UnicodeRangeComparator(uint32_t aTarget) : mTarget(aTarget) {}
@@ -643,7 +645,7 @@ typedef struct UnicodeRangeComparator {
   const uint32_t mTarget;
 } UnicodeRangeComparator;
 
-typedef struct NonDefUVSTable {
+struct NonDefUVSTable {
   AutoSwap_PRUint32 numUVSMappings;
 
   typedef struct {
@@ -652,7 +654,7 @@ typedef struct NonDefUVSTable {
   } UVSMapping;
 
   UVSMapping uvsMappings[1];
-} NonDefUVSTable;
+};
 
 #pragma pack()
 
@@ -1087,13 +1089,8 @@ static int DirEntryCmp(const void* aKey, const void* aItem) {
 
 /* static */
 TableDirEntry* gfxFontUtils::FindTableDirEntry(const void* aFontData,
-                                               uint32_t aTableTag,
-                                               uint32_t aFaceIndex) {
-  // STEALTH-HOOK(fingerprint/fonts/bundle)
-  const SFNTHeader* header = FindSfntOffset(aFontData, aFaceIndex);
-  if (!header) {
-    return nullptr;
-  }
+                                               uint32_t aTableTag) {
+  const SFNTHeader* header = StealthSfntHeader(reinterpret_cast<const SFNTHeader*>(aFontData));  // STEALTH-HOOK(fingerprint/fonts/bundle)
   const TableDirEntry* dir = reinterpret_cast<const TableDirEntry*>(header + 1);
   return static_cast<TableDirEntry*>(
       bsearch(&aTableTag, dir, uint16_t(header->numTables),
@@ -1102,10 +1099,8 @@ TableDirEntry* gfxFontUtils::FindTableDirEntry(const void* aFontData,
 
 /* static */
 hb_blob_t* gfxFontUtils::GetTableFromFontData(const void* aFontData,
-                                              uint32_t aTableTag,
-                                              uint32_t aFaceIndex) {
-  const TableDirEntry* dir =
-      FindTableDirEntry(aFontData, aTableTag, aFaceIndex);
+                                              uint32_t aTableTag) {
+  const TableDirEntry* dir = FindTableDirEntry(aFontData, aTableTag);
   if (dir) {
     return hb_blob_create(
         reinterpret_cast<const char*>(aFontData) + dir->offset, dir->length,
@@ -1871,9 +1866,9 @@ bool gfxFontUtils::IsCffFont(const uint8_t* aFontData) {
 }
 
 #ifdef DEBUG
-/* static */ void gfxFontUtils::AssertSafeThreadOrServoFontMetricsLocked() {
+/* static */ void gfxFontUtils::AssertSafeThreadOrServoFFILocked() {
   if (!dom::GetCurrentThreadWorkerPrivate()) {
-    AssertIsMainThreadOrServoFontMetricsLocked();
+    mozilla::AssertIsMainThreadOrServoFFILocked();
   }
 }
 #endif

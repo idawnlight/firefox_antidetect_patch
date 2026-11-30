@@ -241,9 +241,9 @@ class TextInputProcessor final : public nsITextInputProcessor,
   TextEventDispatcher* mDispatcher;  // [Weak]
   nsCOMPtr<nsITextInputProcessorCallback> mCallback;
   RefPtr<ModifierKeyDataArray> mModifierKeyDataArray;
+  struct { double mLatencyMs = 0; uint64_t mPageId = 0; } mStealthKeyBirth;  // STEALTH-HOOK(fingerprint/input/event-birth)
 
   bool mForTests;
-  struct { double mLatencyMs = 0; uint64_t mPageId = 0; } mStealthKeyBirth;  // STEALTH-HOOK(fingerprint/input/event-birth) shape of StealthKeyBirth
 };
 
 // See nsITextInputProcessorListener documentation in

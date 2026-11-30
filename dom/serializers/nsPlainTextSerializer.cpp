@@ -36,6 +36,8 @@
 #include "nsUnicharUtils.h"
 #include "nsUnicodeProperties.h"
 
+#include "StealthPlainTextLineBreak.h"  // STEALTH-HOOK(fingerprint/js-surface/line-endings)
+
 namespace mozilla {
 class Encoding;
 }
@@ -99,10 +101,8 @@ static void DetermineLineBreak(const int32_t aFlags, nsAString& aLineBreak) {
     // Unix/DOM
     aLineBreak.AssignLiteral(u"\n");
   } else {
-    // Platform/default, which is Windows' on every build: a page reads it
-    // from getSelection().toString() across two blocks, "\r\n" on a Windows
-    // Firefox and "\n" on Linux [B294].
-    aLineBreak.AssignLiteral(u"\r\n");
+    // Platform/default
+    aLineBreak.AssignLiteral(STEALTH_NATIVE_ULINEBREAK);  // STEALTH-HOOK(fingerprint/js-surface/line-endings)
   }
 }
 

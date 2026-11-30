@@ -11,7 +11,6 @@
 #include "Instance.h"
 #include "SupportedFeatures.h"
 #include "SupportedLimits.h"
-#include "StealthWebGPUDeclaration.h"  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
 #include "ipc/WebGPUChild.h"
 #include "mozilla/Assertions.h"
 #include "mozilla/ErrorResult.h"
@@ -20,6 +19,8 @@
 #include "mozilla/dom/WebGPUBinding.h"
 #include "mozilla/webgpu/ffi/wgpu.h"
 #include "nsDebug.h"
+
+#include "StealthWebGPUDeclaration.h"  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
 
 namespace mozilla::webgpu {
 
@@ -73,10 +74,7 @@ uint32_t AdapterInfo::SubgroupMaxSize() const {
 }
 
 bool AdapterInfo::IsFallbackAdapter() const {
-  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
-  if (const auto declared = StealthWebGPUDeclaredIsFallback(mParent.get())) {
-    return *declared;
-  }
+  if (StealthWebGPUDeclared()) return StealthWebGPUIsFallback(mParent.get());  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
   if (GetParentObject()->ShouldResistFingerprinting(
           RFPTarget::WebGPUIsFallbackAdapter)) {
     // Always report hardware support for WebGPU.
@@ -260,7 +258,7 @@ struct FeatureImplementationStatus {
   }
 };
 
-static std::string_view ToJsKey(const Limit limit);  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
+#include "StealthAdaptLimitKey.inc.h"  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
 
 Adapter::Adapter(Instance* const aParent, WebGPUChild* const aChild,
                  const std::shared_ptr<ffi::WGPUAdapterInformation>& aInfo)
@@ -334,9 +332,7 @@ Adapter::Adapter(Instance* const aParent, WebGPUChild* const aChild,
       // feature.
     }
   }
-  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
-  StealthWebGPUDeclareAdapter(this, aParent, aInfo->id, mFeatures,
-                              *mLimits->mFfi, StealthAdaptLimitKey<ToJsKey>);
+  StealthWebGPUDeclareAdapter(this, aParent, aInfo->id, mFeatures, *mLimits->mFfi, StealthAdaptLimitKey<ToJsKey>);  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
   // TODO: Once we implement compat mode (see
   // <https://bugzilla.mozilla.org/show_bug.cgi?id=1905951>), do not report this
   // unconditionally.

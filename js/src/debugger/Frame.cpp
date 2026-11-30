@@ -1053,16 +1053,13 @@ static bool EvaluateInEnv(
   AutoSetBypassCSPForDebugger setFlag(cx, evalOptions.bypassCSP());
 
   CompileOptions options(cx);
-  // Stealth: use generic filename instead of "debugger eval code" to prevent
-  // a commercial fingerprinting service from detecting automation via
-  // Error.stack analysis.
   const char* filename =
-      evalOptions.filename() ? evalOptions.filename() : "eval code";
+      evalOptions.filename() ? evalOptions.filename() : "eval code";  // STEALTH-HOOK(fingerprint/js-surface/eval-name)
   options.setIsRunOnce(true)
       .setNoScriptRval(false)
       .setFileAndLine(filename, evalOptions.lineno())
       .setHideScriptFromDebugger(evalOptions.hideFromDebugger())
-      .setIntroductionType("eval")
+      .setIntroductionType("eval")  // STEALTH-HOOK(fingerprint/js-surface/eval-name)
       /* Do not perform the Javascript filename validation security check for
        * javascript executions sent through the debugger. Besides making up
        * a filename for these codepaths, we must allow arbitrary JS execution

@@ -6,3 +6,5 @@ XPCSHELL_TESTS_MANIFESTS += [
     "unit/xpcshell.toml",
     "unit_ipc/xpcshell.toml",
 ]
+
+XPCSHELL_TESTS_MANIFESTS += ["unit/xpcshell-stealth.toml"]  # STEALTH-HOOK(fingerprint/js-surface/branding)

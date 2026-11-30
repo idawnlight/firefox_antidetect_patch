@@ -14,7 +14,7 @@
 #include "mozilla/StaticPrefs_network.h"
 #include "mozilla/SyncRunnable.h"
 #include "mozilla/glean/NetwerkProtocolHttpMetrics.h"
-#include "mozilla/net/NeckoChannelParams.h"  // For HttpActivityArgs.
+#include "mozilla/net/HttpActivityArgs.h"
 #include "nsDNSService2.h"
 #include "nsHttpConnection.h"
 #include "nsHttpConnectionMgr.h"
@@ -27,6 +27,8 @@
 #include "nsServiceManagerUtils.h"
 #include "nsSocketTransportService2.h"
 #include "nsURLHelper.h"
+
+#include "StealthHttp3Socks.h"  // STEALTH-HOOK(network/proxy-udp)
 
 // Log on level :5, instead of default :4.
 #undef LOG
@@ -57,8 +59,9 @@ static void NotifyActivity(nsHttpConnectionInfo* aConnInfo, uint32_t aSubtype) {
       aConnInfo->HashKey(), aConnInfo->GetOrigin(), aConnInfo->OriginPort(),
       aConnInfo->EndToEndSSL(), !aConnInfo->GetEchConfig().IsEmpty(),
       aConnInfo->IsHttp3());
-  gHttpHandler->ObserveHttpActivityWithArgs(
-      activity, NS_ACTIVITY_TYPE_HTTP_CONNECTION, aSubtype, PR_Now(), 0, ""_ns);
+  gHttpHandler->ObserveHttpActivityWithArgs(HttpActivityArgs(activity),
+                                            NS_ACTIVITY_TYPE_HTTP_CONNECTION,
+                                            aSubtype, PR_Now(), 0, ""_ns);
 }
 
 DnsAndConnectSocket::DnsAndConnectSocket(nsHttpConnectionInfo* ci,
@@ -71,9 +74,7 @@ DnsAndConnectSocket::DnsAndConnectSocket(nsHttpConnectionInfo* ci,
        trans, mConnInfo->Origin(), mConnInfo->HashKey().get()));
 
   if (mConnInfo->UsingProxy()) {
-    // STEALTH-HOOK(network/proxy-udp)
-    mIsHttp3 = mConnInfo->IsHttp3ProxyConnection() ||
-               (mConnInfo->IsHttp3() && mConnInfo->ProxyInfo()->IsSOCKS5());
+    mIsHttp3 = StealthHttp3ThroughSocks5(mConnInfo, mConnInfo->IsHttp3ProxyConnection());  // STEALTH-HOOK(network/proxy-udp)
   } else {
     mIsHttp3 = mConnInfo->IsHttp3();
   }
@@ -137,8 +138,7 @@ void DnsAndConnectSocket::CheckProxyConfig() {
       }
     }
 
-    // STEALTH-HOOK(network/proxy-udp)
-    if (mProxyTransparentResolvesHost && !mIsHttp3) {
+    if (StealthSocksResolvesHost(mIsHttp3, mProxyTransparentResolvesHost)) {  // STEALTH-HOOK(network/proxy-udp)
       // Name resolution is done on the server side.  Just pretend
       // client resolution is complete, this will get picked up later.
       // since we don't need to do DNS now, we bypass the resolving

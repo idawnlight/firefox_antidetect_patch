@@ -58,6 +58,7 @@ if toolkit in ("android", "cocoa", "gtk", "uikit", "windows"):
 
 if toolkit == "cocoa":
     XPIDL_SOURCES += [
+        "nsICocoaAppShellTestUtils.idl",
         "nsIMacDockSupport.idl",
         "nsIMacFinderProgress.idl",
         "nsIMacSharingService.idl",
@@ -330,6 +331,7 @@ UNIFIED_SOURCES += ["StealthFullscreen.cpp"]  # STEALTH-HOOK(fingerprint/screen-
 EXPORTS.ipc = [
     "nsGUIEventIPC.h",
 ]
+EXPORTS.ipc += ["StealthMouseEventIPC.h"]  # STEALTH-HOOK(automation/input)
 
 if CONFIG["MOZ_X11"] or CONFIG["MOZ_WAYLAND"]:
     DIRS += ["x11"]

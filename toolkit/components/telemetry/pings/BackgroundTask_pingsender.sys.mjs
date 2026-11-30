@@ -3,6 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { sendStandalonePing } from "resource://gre/modules/TelemetrySend.sys.mjs";
+
 import * as StealthRoute from "resource://gre/modules/backgroundtasks/StealthPingsenderRoute.sys.mjs"; // STEALTH-HOOK(stillborn/telemetry)
 
 export async function runBackgroundTask(commandLine) {
@@ -36,7 +37,7 @@ async function sendPing(endpoint, path) {
   await sendStandalonePing(endpoint, json, {
     "User-Agent": "pingsender/2.0",
     "X-PingSender-Version": "2.0",
-  }, StealthRoute.pingAuthFor(hostname)); // STEALTH-HOOK(stillborn/telemetry)
+  });
 
   return IOUtils.remove(path);
 }

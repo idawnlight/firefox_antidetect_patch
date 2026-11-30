@@ -566,16 +566,13 @@ class gfxFontUtils {
   // helper to get family name from name table
   static nsresult GetFamilyNameFromTable(hb_blob_t* aNameTable,
                                          nsACString& aFamilyName);
-
-  // STEALTH-HOOK(fingerprint/fonts/bundle)
-  static const mozilla::SFNTHeader* FindSfntOffset(const void* aFontData,
-                                                   uint32_t aFaceIndex);
+  static const mozilla::SFNTHeader* FindSfntOffset(const void* aFontData, uint32_t aFaceIndex);  // STEALTH-HOOK(fingerprint/fonts/bundle)
 
   // Find the table directory entry for a given table tag, in a (validated)
   // buffer of 'sfnt' data. Returns null if the tag is not present.
   static mozilla::TableDirEntry* FindTableDirEntry(const void* aFontData,
-                                                   uint32_t aTableTag,
-                                                   uint32_t aFaceIndex = 0);
+                                                   uint32_t aTableTag);
+  static mozilla::TableDirEntry* FindTableDirEntry(const void* aFontData, uint32_t aTableTag, uint32_t aFaceIndex);  // STEALTH-HOOK(fingerprint/fonts/bundle)
 
   // Return a blob that wraps a table found within a buffer of font data.
   // The blob does NOT own its data; caller guarantees that the buffer
@@ -584,8 +581,8 @@ class gfxFontUtils {
   // This method assumes aFontData is valid 'sfnt' data; before using this,
   // caller is responsible to do any sanitization/validation necessary.
   static hb_blob_t* GetTableFromFontData(const void* aFontData,
-                                         uint32_t aTableTag,
-                                         uint32_t aFaceIndex = 0);
+                                         uint32_t aTableTag);
+  static hb_blob_t* GetTableFromFontData(const void* aFontData, uint32_t aTableTag, uint32_t aFaceIndex);  // STEALTH-HOOK(fingerprint/fonts/bundle)
 
   // create a new name table and build a new font with that name table
   // appended on the end, returns true on success
@@ -689,7 +686,7 @@ class gfxFontUtils {
   // ServoTypeSet. Always returns nullptr for DOM worker threads.
   static mozilla::ServoStyleSet* CurrentServoStyleSet();
 
-  static void AssertSafeThreadOrServoFontMetricsLocked()
+  static void AssertSafeThreadOrServoFFILocked()
 #ifdef DEBUG
       ;
 #else

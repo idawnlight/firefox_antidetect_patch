@@ -28,6 +28,7 @@
 #include "jsfriendapi.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/StaticPrefs_webgl.h"
+#include "mozilla/Vector.h"
 #include "mozilla/dom/BindingUtils.h"
 #include "mozilla/dom/ImageData.h"
 #include "mozilla/dom/WebGLRenderingContextBinding.h"
@@ -37,6 +38,8 @@
 #include "nsLayoutUtils.h"
 #include "nsReadableUtils.h"
 #include "nsString.h"
+
+#include "StealthWebGLParams.h"  // STEALTH-HOOK(fingerprint/webgl/parameters)
 
 namespace mozilla {
 
@@ -124,8 +127,7 @@ void WebGLContext::BlendEquationSeparate(Maybe<GLuint> i, GLenum modeRGB,
   }
 
   if (i) {
-    // STEALTH-HOOK(fingerprint/webgl/parameters): declared to the page, maybe not enabled here
-    if (!IsExtensionEnabled(WebGLExtensionID::OES_draw_buffers_indexed)) return;
+    if (StealthWebGLDrawBuffersIndexedMissing(this)) return;  // STEALTH-HOOK(fingerprint/webgl/parameters)
     MOZ_RELEASE_ASSERT(
         IsExtensionEnabled(WebGLExtensionID::OES_draw_buffers_indexed));
     const auto limit = MaxValidDrawBuffers();
@@ -207,8 +209,7 @@ void WebGLContext::BlendFuncSeparate(Maybe<GLuint> i, GLenum srcRGB,
     return;
 
   if (i) {
-    // STEALTH-HOOK(fingerprint/webgl/parameters): declared to the page, maybe not enabled here
-    if (!IsExtensionEnabled(WebGLExtensionID::OES_draw_buffers_indexed)) return;
+    if (StealthWebGLDrawBuffersIndexedMissing(this)) return;  // STEALTH-HOOK(fingerprint/webgl/parameters)
     MOZ_RELEASE_ASSERT(
         IsExtensionEnabled(WebGLExtensionID::OES_draw_buffers_indexed));
     const auto limit = MaxValidDrawBuffers();
@@ -1375,41 +1376,64 @@ void WebGLContext::UniformData(
 
   // -
 
-  const auto& samplerInfo = locInfo->samplerInfo;
-  if (samplerInfo) {
-    const auto idata = ReinterpretToSpan<const uint32_t>::From(data);
-    const auto maxTexUnits = GLMaxTextureUnits();
-    for (const auto& val : idata) {
-      if (val >= maxTexUnits) {
-        ErrorInvalidValue(
-            "This uniform location is a sampler, but %d"
-            " is not a valid texture unit.",
-            val);
-        return;
+  // copy uniforms data from shared memory
+  Vector<webgl::UniformDataVal, 8> uniformValues;
+  {
+    // this should most often be a pure stack operation, so quite fast
+    if (uniformValues.append(data.data(), data.size()) == false) {
+      ErrorOutOfMemory("Failed to copy sampler uniform data.");
+      return;
+    }
+  }
+
+  // validate that all uniform values do not exceed maximum texture units
+  {
+    if (locInfo->HasSampleUniformInformation()) {
+      const auto maxTexUnits = GLMaxTextureUnits();
+      for (const auto& u32UniformValue : uniformValues) {
+        if (u32UniformValue.u32 >= maxTexUnits) {
+          ErrorInvalidValue(
+              "This uniform location is a sampler, but %d"
+              " is not a valid texture unit.",
+              u32UniformValue.u32);
+          return;
+        }
       }
     }
   }
 
   // -
 
-  // This is a little galaxy-brain, sorry!
-  const auto ptr = static_cast<const void*>(data.data());
-  (*pfn)(*gl, static_cast<GLint>(loc), elemCount, transpose, ptr);
+  // upload values to GPU
+  {
+    // This is a little galaxy-brain, sorry!
+    const auto uniformValuesVoidPointer =
+        static_cast<const void*>(uniformValues.begin());
+    (*pfn)(*gl, static_cast<GLint>(loc), elemCount, transpose,
+           uniformValuesVoidPointer);
+  }
 
   // -
 
-  if (samplerInfo) {
-    auto& texUnits = samplerInfo->texUnits;
+  // cache the uniform values in the texture units
+  {
+    if (!locInfo->HasSampleUniformInformation()) {
+      return;
+    }
 
-    const auto srcBegin = reinterpret_cast<const uint32_t*>(data.data());
-    auto destIndex = locInfo->indexIntoUniform;
-    if (destIndex < texUnits.length()) {
-      // Only sample as many indexes as available tex units allow.
-      const auto destCount = std::min(elemCount, texUnits.length() - destIndex);
-      for (const auto& val : Span<const uint32_t>(srcBegin, destCount)) {
-        texUnits[destIndex] = AssertedCast<uint8_t>(val);
-        destIndex += 1;
+    auto& targetTextureUnits = locInfo->GetSamplerUnformInformation()->texUnits;
+    uint32_t targetIndex = locInfo->indexIntoUniform;
+
+    // try to cache all uniform values in texture unit positions
+    for (auto& uniformValue : uniformValues) {
+      // it can be that not all uniform values fit
+      if (targetIndex >= targetTextureUnits.length()) {
+        break;
       }
+
+      // convert the uint32_t to uint8_t and store in texUnits
+      targetTextureUnits[targetIndex] = AssertedCast<uint8_t>(uniformValue.u32);
+      targetIndex += 1;
     }
   }
 }
@@ -1570,8 +1594,7 @@ void WebGLContext::PolygonOffsetClampEXT(const GLfloat factor,
                                          const GLfloat clamp) {
   const FuncScope funcScope(*this, "polygonOffsetClampEXT");
   if (IsContextLost()) return;
-  // STEALTH-HOOK(fingerprint/webgl/parameters): declared to the page, maybe not enabled here
-  if (!IsExtensionEnabled(WebGLExtensionID::EXT_polygon_offset_clamp)) return;
+  if (StealthWebGLPolygonOffsetClampMissing(this)) return;  // STEALTH-HOOK(fingerprint/webgl/parameters)
   MOZ_RELEASE_ASSERT(
       IsExtensionEnabled(WebGLExtensionID::EXT_polygon_offset_clamp));
 
@@ -1581,8 +1604,7 @@ void WebGLContext::PolygonOffsetClampEXT(const GLfloat factor,
 void WebGLContext::ProvokingVertex(const webgl::ProvokingVertex mode) const {
   const FuncScope funcScope(*this, "provokingVertex");
   if (IsContextLost()) return;
-  // STEALTH-HOOK(fingerprint/webgl/parameters): declared to the page, maybe not enabled here
-  if (!IsExtensionEnabled(WebGLExtensionID::WEBGL_provoking_vertex)) return;
+  if (StealthWebGLProvokingVertexMissing(this)) return;  // STEALTH-HOOK(fingerprint/webgl/parameters)
   MOZ_RELEASE_ASSERT(
       IsExtensionEnabled(WebGLExtensionID::WEBGL_provoking_vertex));
 
@@ -1599,8 +1621,7 @@ void WebGLContext::SampleCoverage(GLclampf value, WebGLboolean invert) {
 void WebGLContext::ClipControlEXT(const GLenum origin, const GLenum depth) {
   const FuncScope funcScope(*this, "clipControlEXT");
   if (IsContextLost()) return;
-  // STEALTH-HOOK(fingerprint/webgl/parameters): declared to the page, maybe not enabled here
-  if (!IsExtensionEnabled(WebGLExtensionID::EXT_clip_control)) return;
+  if (StealthWebGLClipControlMissing(this)) return;  // STEALTH-HOOK(fingerprint/webgl/parameters)
   MOZ_RELEASE_ASSERT(IsExtensionEnabled(WebGLExtensionID::EXT_clip_control));
 
   if (origin != LOCAL_GL_LOWER_LEFT && origin != LOCAL_GL_UPPER_LEFT) {

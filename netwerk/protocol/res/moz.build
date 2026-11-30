@@ -36,6 +36,8 @@ UNIFIED_SOURCES += [
 ]
 UNIFIED_SOURCES += ["StealthBranding.cpp"]  # STEALTH-HOOK(fingerprint/js-surface/branding)
 
+TEST_DIRS += ["gtest"]  # STEALTH-HOOK(fingerprint/js-surface/branding)
+
 include("/ipc/chromium/chromium-config.mozbuild")
 
 FINAL_LIBRARY = "xul"

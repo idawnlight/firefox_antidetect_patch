@@ -18,7 +18,6 @@
 #include "OriginParser.h"
 #include "QuotaRequestBase.h"
 #include "ResolvableNormalOriginOp.h"
-#include "StealthQuotaEstimate.h"  // STEALTH-HOOK(fingerprint/hardware/storage-quota)
 #include "mozilla/Assertions.h"
 #include "mozilla/Atomics.h"
 #include "mozilla/Maybe.h"
@@ -70,6 +69,8 @@
 #include "nsTHashMap.h"
 #include "prthread.h"
 #include "prtime.h"
+
+#include "StealthQuotaEstimate.h"  // STEALTH-HOOK(fingerprint/hardware/storage-quota)
 
 namespace mozilla::dom::quota {
 
@@ -3855,8 +3856,7 @@ void EstimateOp::GetResponse(RequestResponse& aResponse) {
   EstimateResponse estimateResponse;
 
   estimateResponse.usage() = mUsageAndLimit.first;
-  estimateResponse.limit() =
-      StealthEstimateLimit(mUsageAndLimit.second, mScope == Scope::Origin);  // STEALTH-HOOK(fingerprint/hardware/storage-quota)
+  estimateResponse.limit() = StealthEstimateLimit(mScope, mUsageAndLimit.second);  // STEALTH-HOOK(fingerprint/hardware/storage-quota)
 
   aResponse = estimateResponse;
 }

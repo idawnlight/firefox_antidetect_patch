@@ -103,6 +103,7 @@ UNIFIED_SOURCES += [
 ]
 UNIFIED_SOURCES += ["TestStealthAudioNoise.cpp"]  # STEALTH-HOOK(fingerprint/audio/noise)
 UNIFIED_SOURCES += ["TestStealthMediaDeclaration.cpp"]  # STEALTH-HOOK(fingerprint/media/decode-declaration)
+UNIFIED_SOURCES += ["TestStealthMediaEnumeration.cpp"]  # STEALTH-HOOK(fingerprint/media/enumeration)
 
 # Not in UNIFIED_SOURCES: on macOS it includes MacIOSurface.h, which pulls in
 # CoreVideo, see the MOZ_APPLEMEDIA block.
@@ -154,6 +155,7 @@ if CONFIG["OS_TARGET"] == "WINNT":
     # StrCat macro that conflicts with absl::StrCat in WebRTC unified units.
     SOURCES += [
         "TestWMFDeadlock.cpp",
+        "TestWMFEncoderModule.cpp",
     ]
 
 if CONFIG["MOZ_WEBRTC"] and CONFIG["OS_TARGET"] != "Android":

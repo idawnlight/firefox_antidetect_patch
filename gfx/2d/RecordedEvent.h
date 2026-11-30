@@ -439,10 +439,10 @@ class RecordedEvent {
     FLUSH,
     DETACHALLSNAPSHOTS,
     OPTIMIZESOURCESURFACE,
-    STEALTHPROJECTSURFACE,
     LINK,
     DESTINATION,
     ACCESSIBLEID,
+    STEALTHPROJECTSURFACE,  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
     LAST,
   };
 
@@ -533,7 +533,7 @@ class RecordedEventArray {
 
   void Assign(const T* aData, Z aSize) {
     mSize = aSize;
-    mData = MakeUnique<T[]>(aSize);
+    mData = std::make_unique<T[]>(aSize);
     PodCopy(mData.get(), aData, aSize);
   }
 

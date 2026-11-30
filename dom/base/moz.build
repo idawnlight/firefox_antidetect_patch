@@ -30,7 +30,6 @@ XPIDL_SOURCES += [
     "nsISelectionController.idl",
     "nsISelectionDisplay.idl",
     "nsISelectionListener.idl",
-    "nsISlowScriptDebug.idl",
 ]
 
 XPIDL_MODULE = "dom"
@@ -226,6 +225,7 @@ EXPORTS.mozilla.dom += [
     "NodeInfoInlines.h",
     "NodeIterator.h",
     "NodeList.h",
+    "NodeOwnedObjectList.h",
     "ParentProcessMessageManager.h",
     "PlacesBookmark.h",
     "PlacesBookmarkAddition.h",
@@ -525,6 +525,7 @@ UNIFIED_SOURCES += [
     "XPathGenerator.cpp",
 ]
 UNIFIED_SOURCES += ["StealthSessionDeclaration.cpp"]  # STEALTH-HOOK(fingerprint/locale-time/session-declaration)
+UNIFIED_SOURCES += ["StealthInputEventBirth.cpp"]  # STEALTH-HOOK(fingerprint/input/event-birth)
 
 if CONFIG["FUZZING"]:
     UNIFIED_SOURCES += [
@@ -582,7 +583,6 @@ MOZ_SRC_FILES += [
     "ContentAreaDropListener.sys.mjs",
     "IndexedDBHelper.sys.mjs",
     "LocationHelper.sys.mjs",
-    "SlowScriptDebug.sys.mjs",
 ]
 
 XPCOM_MANIFESTS += [

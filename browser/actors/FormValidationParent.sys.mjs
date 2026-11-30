@@ -2,6 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { StealthScreenRectToReal } from "resource://gre/modules/StealthScreenMap.sys.mjs";  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+
 /*
  * Chrome side handling of form validation popup.
  */
@@ -173,7 +175,7 @@ export class FormValidationParent extends JSWindowActorParent {
     aBrowser.constrainPopup(this._panel);
 
     // Open the popup
-    let rect = aPanelData.screenRect;
+    let rect = StealthScreenRectToReal(this.browsingContext, aPanelData.screenRect);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
     this._panel.openPopupAtScreenRect(
       aPanelData.position,
       rect.left,

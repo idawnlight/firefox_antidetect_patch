@@ -5,4 +5,5 @@
 UNIFIED_SOURCES += [
     "TestStartupCache.cpp",
 ]
+UNIFIED_SOURCES += ["TestStealthStartupCache.cpp"]  # STEALTH-HOOK(platform/startup-cache)
 FINAL_LIBRARY = "xul-gtest"

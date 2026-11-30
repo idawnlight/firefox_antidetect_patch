@@ -66,7 +66,7 @@ void Http3ConnectUDPStream::OnDatagramReceived(nsTArray<uint8_t>&& aData) {
   LOG(("Http3ConnectUDPStream::OnDatagramReceived %p", this));
 
   mByteReadCount += aData.Length();
-  mReceivedData.Push(MakeUnique<UDPPayload>(std::move(aData)));
+  mReceivedData.Push(std::make_unique<UDPPayload>(std::move(aData)));
   if (mSyncListener) {
     mSyncListener->OnPacketReceived(this);
   }
@@ -224,7 +224,7 @@ NS_IMETHODIMP Http3ConnectUDPStream::SendWithAddress(
 
   nsTArray<uint8_t> datagram;
   datagram.AppendElements(data, length);
-  mOutputData.Push(MakeUnique<UDPPayload>(std::move(datagram)));
+  mOutputData.Push(std::make_unique<UDPPayload>(std::move(datagram)));
   mByteWriteCount += length;
   mSession->StreamHasDataToWrite(this);
   return NS_OK;
@@ -298,12 +298,6 @@ NS_IMETHODIMP Http3ConnectUDPStream::GetMulticastInterfaceAddr(
 
 NS_IMETHODIMP Http3ConnectUDPStream::SetMulticastInterfaceAddr(
     mozilla::net::NetAddr aMulticastInterfaceAddr) {
-  return NS_ERROR_NOT_IMPLEMENTED;
-}
-
-// STEALTH-HOOK(network/proxy-udp): nsIUDPSocket.setSocksProxy is for the sockets that leave by a SOCKS5 proxy; this stream
-// goes by its own HTTP proxy (CONNECT-UDP).
-NS_IMETHODIMP Http3ConnectUDPStream::SetSocksProxy(nsIProxyInfo* aProxyInfo) {
   return NS_ERROR_NOT_IMPLEMENTED;
 }
 

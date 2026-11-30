@@ -7,6 +7,7 @@
 
 #include "GLContextTypes.h"
 #include "ImageContainer.h"
+#include "Units.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/Mutex.h"
 #include "mozilla/RefPtr.h"
@@ -38,6 +39,11 @@ class OffscreenCanvasDisplayHelper final {
  public:
   explicit OffscreenCanvasDisplayHelper(HTMLCanvasElement* aCanvasElement,
                                         uint32_t aWidth, uint32_t aHeight);
+
+  CSSIntSize GetPlaceholderSize() const {
+    MOZ_ASSERT(NS_IsMainThread());
+    return mPlaceholderSize;
+  }
 
   CanvasContextType GetContextType() const;
 
@@ -79,8 +85,7 @@ class OffscreenCanvasDisplayHelper final {
   bool UsingElementCaptureStream() const;
 
   already_AddRefed<mozilla::gfx::SourceSurface> GetSurfaceSnapshot();
-  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
-  already_AddRefed<mozilla::gfx::SourceSurface> GetSurfaceSnapshotAsDrawn();
+  already_AddRefed<mozilla::gfx::SourceSurface> GetSurfaceSnapshotAsDrawn();  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
   already_AddRefed<mozilla::layers::Image> GetAsImage();
   UniquePtr<uint8_t[]> GetImageBuffer(
       CanvasUtils::ImageExtraction aExtractionBehavior, int32_t* aOutFormat,
@@ -97,8 +102,9 @@ class OffscreenCanvasDisplayHelper final {
   already_AddRefed<gfx::SourceSurface> TransformSurface(
       gfx::SourceSurface* aSurface, bool aHasAlpha, bool aIsAlphaPremult,
       gl::OriginPos aOriginPos) const;
-  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
-  already_AddRefed<gfx::SourceSurface> StealthPageSnapshot();
+
+  // Main-thread-only size used for placeholder layout.
+  CSSIntSize mPlaceholderSize;
 
   mutable Mutex mMutex;
   HTMLCanvasElement* MOZ_NON_OWNING_REF mCanvasElement MOZ_GUARDED_BY(mMutex);

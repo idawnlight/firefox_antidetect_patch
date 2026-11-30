@@ -6,12 +6,13 @@
 
 #include "AudioNodeEngine.h"
 #include "AudioNodeTrack.h"
-#include "StealthAudioNoise.h"  // STEALTH-HOOK(fingerprint/audio/noise)
 #include "Tracing.h"
 #include "mozilla/Mutex.h"
 #include "mozilla/PodOperations.h"
 #include "mozilla/dom/AnalyserNodeBinding.h"
 #include "nsMathUtils.h"
+
+#include "StealthAudioNoise.h"  // STEALTH-HOOK(fingerprint/audio/noise)
 
 namespace mozilla {
 
@@ -222,8 +223,7 @@ void AnalyserNode::GetFloatFrequencyData(const Float32Array& aArray) {
       aData[i] = WebAudioUtils::ConvertLinearToDecibels(
           mOutputBuffer[i], -std::numeric_limits<float>::infinity());
     }
-    // STEALTH-HOOK(fingerprint/audio/noise)
-    StealthAddFrequencyNoise(aData, length);
+    StealthAddFrequencyNoise(aData, length);  // STEALTH-HOOK(fingerprint/audio/noise)
   });
 }
 
@@ -256,8 +256,7 @@ void AnalyserNode::GetFloatTimeDomainData(const Float32Array& aArray) {
     size_t length = std::min(aData.Length(), size_t(FftSize()));
 
     GetTimeDomainData(aData.Elements(), length);
-    // STEALTH-HOOK(fingerprint/audio/noise)
-    StealthAddTimeDomainNoise(aData, length);
+    StealthAddTimeDomainNoise(aData, length);  // STEALTH-HOOK(fingerprint/audio/noise)
   });
 }
 

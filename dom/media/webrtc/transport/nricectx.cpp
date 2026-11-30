@@ -44,7 +44,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "ScopedNSSTypes.h"
 #include "logging.h"
 #include "mozilla/Preferences.h"
-#include "mozilla/RandomNum.h"  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
 #include "nr_socket_proxy_config.h"
 #include "nsCOMPtr.h"
 #include "nsError.h"
@@ -273,8 +272,7 @@ NrIceCtx::NrIceCtx(const std::string& name)
       trickle_(true),
       config_(),
       nat_(nullptr),
-      proxy_config_(nullptr),
-      host_ports_(mozilla::RandomUint64OrDie()) {}  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
+      proxy_config_(nullptr) {}
 
 /* static */
 RefPtr<NrIceCtx> NrIceCtx::Create(const std::string& aName) {
@@ -1023,6 +1021,13 @@ nsresult NrIceCtx::StartGathering(bool default_route_only,
   if (r && r != R_WOULDBLOCK) {
     MOZ_MTLOG(ML_ERROR, "ICE FAILED: Couldn't gather ICE candidates for '"
                             << name_ << "', error=" << r);
+    // nICEr does not fire stream_gathered when nr_ice_gather fails before
+    // the streams are initialized. Gathering is over, so content must still
+    // get end-of-candidates.
+    for (auto& [id, stream] : streams_) {
+      (void)id;
+      stream->GatheringFailed();
+    }
     SignalAllStreamsFailed();
     return NS_ERROR_FAILURE;
   }
@@ -1207,7 +1212,7 @@ void nr_ice_compute_codeword(char* buf, int len, char* codeword) {
   MOZ_ASSERT(NS_SUCCEEDED(nr));
 }
 
-int nr_socket_local_create(void* obj, nr_transport_addr* addr,
+int nr_socket_local_create_Mozilla(void* obj, nr_transport_addr* addr,  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
                            nr_socket** sockp) {
   using namespace mozilla;
 
@@ -1219,25 +1224,7 @@ int nr_socket_local_create(void* obj, nr_transport_addr* addr,
     config = static_cast<NrIceCtx*>(obj)->GetProxyConfig();
   }
 
-  // STEALTH-HOOK(fingerprint/webrtc/declared-network): a host UDP socket of a declared address takes the next port
-  // of its connection (R3); a busy one is skipped (R_ALREADY from NrSocket::create), as the kernel skips it.
-  if (obj && addr->protocol == IPPROTO_UDP && !nr_stealth_addr_is_wildcard_ip(addr) &&
-      !nr_transport_addr_is_loopback(addr)) {
-    nr_transport_addr chosen;
-    r = R_ALREADY;
-    bool internal_error = false;
-    static_cast<NrIceCtx*>(obj)->TakeHostPort([&](uint16_t port) {
-      if (nr_transport_addr_copy(&chosen, addr) || nr_transport_addr_set_port(&chosen, port)) {
-        internal_error = true;
-        return true;
-      }
-      r = NrSocketBase::CreateSocket(&chosen, &sock, config);
-      return r != R_ALREADY;
-    });
-    if (internal_error) ABORT(R_INTERNAL);
-  } else {
-    r = NrSocketBase::CreateSocket(addr, &sock, config);
-  }
+  r = NrSocketBase::CreateSocket(addr, &sock, config);
   if (r) {
     ABORT(r);
   }

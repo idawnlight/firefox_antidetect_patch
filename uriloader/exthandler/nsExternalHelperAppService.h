@@ -248,6 +248,13 @@ class nsExternalHelperAppService : public nsIExternalHelperAppService,
    */
   void ExpungePrivateFiles();
 
+  /*
+   * Deletes temporary private files, and private downloads if the
+   * deletePrivate pref is set to true. Note this could be called more
+   * than once during the lifetime of the (parent) process.
+   */
+  void OnPrivateBrowsingSessionEnd();
+
   bool GetFileNameFromChannel(nsIChannel* aChannel, nsAString& aFileName,
                               nsIURI** aURI);
 
@@ -286,11 +293,13 @@ class nsExternalHelperAppService : public nsIExternalHelperAppService,
    * Array for the files that should be deleted
    */
   nsCOMArray<nsIFile> mTemporaryFilesList;
+  nsCOMPtr<nsIDownloadInterceptor> mInterceptor;  // STEALTH-HOOK(automation/downloads)
   /**
    * Array for the files that should be deleted (for the temporary files
    * added during the private browsing mode)
    */
   nsCOMArray<nsIFile> mTemporaryPrivateFilesList;
+  friend class StealthDownloadIntercept;  // STEALTH-HOOK(automation/downloads)
   /*
    * Array for files downloaded in private browsing that should be deleted
    */
@@ -302,12 +311,6 @@ class nsExternalHelperAppService : public nsIExternalHelperAppService,
       mozilla::dom::BrowsingContext* aContentContext, bool aForceSave,
       nsIInterfaceRequestor* aWindowContext,
       nsIStreamListener** aStreamListener);
-
-  // Stealthfox: our automation's download interceptor (set via
-  // setDownloadInterceptor). When non-null, StealthDownloadIntercept::Start
-  // asks it to redirect each download into the automation's downloads folder.
-  nsCOMPtr<nsIDownloadInterceptor> mInterceptor;
-  friend class StealthDownloadIntercept;  // STEALTH-HOOK(automation/downloads)
 };
 
 /**
@@ -597,8 +600,10 @@ class nsExternalAppHandler final : public nsIStreamListener,
    * has been canceled or completes.
    */
   nsCOMPtr<nsITransfer> mTransfer;
+  bool mStealthIntercepted = false;  // STEALTH-HOOK(automation/downloads)
 
   nsCOMPtr<nsIHelperAppLauncherDialog> mDialog;
+  friend class StealthDownloadIntercept;  // STEALTH-HOOK(automation/downloads)
 
   /**
 
@@ -609,9 +614,6 @@ class nsExternalAppHandler final : public nsIStreamListener,
   nsCOMPtr<nsIRequest> mRequest;
 
   RefPtr<nsExternalHelperAppService> mExtProtSvc;
-
-  friend class StealthDownloadIntercept;  // STEALTH-HOOK(automation/downloads)
-  bool mStealthIntercepted = false;       // STEALTH-HOOK(automation/downloads)
 };
 
 #endif  // nsExternalHelperAppService_h_

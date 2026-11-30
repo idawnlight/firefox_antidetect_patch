@@ -741,10 +741,9 @@ class ClientWebGLContext final : public nsICanvasRenderingContextInternal,
                                  public nsWrapperCache {
   friend class webgl::AvailabilityRunnable;
   friend class webgl::ObjectJS;
+  friend struct StealthWebGLReadback;  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
   friend class webgl::ProgramKeepAlive;
   friend class webgl::ShaderKeepAlive;
-  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
-  friend struct StealthWebGLReadback;
 
   // ----------------------------- Lifetime and DOM ---------------------------
  public:
@@ -771,6 +770,8 @@ class ClientWebGLContext final : public nsICanvasRenderingContextInternal,
  public:
   explicit ClientWebGLContext(bool webgl2);
 
+  nsresult Initialize() override;
+
  private:
   virtual ~ClientWebGLContext();
 
@@ -780,6 +781,9 @@ class ClientWebGLContext final : public nsICanvasRenderingContextInternal,
   mutable GLenum mNextError = 0;
   mutable webgl::LossStatus mLossStatus = webgl::LossStatus::Ready;
   mutable bool mAwaitingRestore = false;
+  // True if the context was lost because the CanvasManagerChild was destroyed,
+  // and we are waiting for it to be recreated to restore it.
+  mutable bool mRemoteCanvasLost = false;
   mutable webgl::ObjectId mLastId = 0;
   // Buffer to accumulate JS warnings until it is safe to flush them.
   mutable std::vector<std::string>* mDeferJsWarnings = nullptr;
@@ -824,6 +828,8 @@ class ClientWebGLContext final : public nsICanvasRenderingContextInternal,
   void EmulateLoseContext() const;
   void OnContextLoss(webgl::ContextLossReason) const;
   void RestoreContext(webgl::LossStatus requiredStatus) const;
+  void OnRemoteCanvasLost() override;
+  void OnRemoteCanvasRestored() override;
 
  private:
   MOZ_CAN_RUN_SCRIPT bool DispatchEvent(const nsAString&) const;
@@ -1124,10 +1130,9 @@ class ClientWebGLContext final : public nsICanvasRenderingContextInternal,
 
  private:
   RefPtr<gfx::DataSourceSurface> BackBufferSnapshot();
-  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
-  [[nodiscard]] bool DoReadPixels(
-      const webgl::ReadPixelsDesc&, Span<uint8_t>,
-      webgl::ReadPixelsResult* aWritten = nullptr) const;
+  [[nodiscard]] bool DoReadPixels(const webgl::ReadPixelsDesc&,
+                                  Span<uint8_t>) const;
+  mutable webgl::ReadPixelsResult mStealthReadPixelsResult;  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
 
   RefPtr<dom::HTMLCanvasElement::SurfaceSnapshotPromise>
   BackBufferSnapshotAsync();

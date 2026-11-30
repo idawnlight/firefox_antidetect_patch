@@ -11,7 +11,6 @@
 #include "AudioNodeTrack.h"
 #include "CubebUtils.h"
 #include "MediaTrackGraph.h"
-#include "StealthAudioNoise.h"  // STEALTH-HOOK(fingerprint/audio/noise)
 #include "Tracing.h"
 #include "mozilla/StaticPrefs_dom.h"
 #include "mozilla/StaticPrefs_media.h"
@@ -29,6 +28,8 @@
 #include "nsContentUtils.h"
 #include "nsGlobalWindowInner.h"
 #include "nsPIDOMWindowInlines.h"
+
+#include "StealthAudioNoise.h"  // STEALTH-HOOK(fingerprint/audio/noise)
 
 extern mozilla::LazyLogModule gAudioChannelLog;
 
@@ -132,9 +133,7 @@ class OfflineDestinationNodeEngine final : public AudioNodeEngine {
           }
         }
       }
-      // STEALTH-HOOK(fingerprint/audio/noise)
-      StealthAddOfflineAudioNoise(aInput.IsNull(), i, inputChannelCount,
-                                  mWriteIndex, mLength, duration, outputData);
+      StealthAddOfflineAudioNoise(aInput.IsNull(), i, inputChannelCount, mWriteIndex, mLength, duration, outputData);  // STEALTH-HOOK(fingerprint/audio/noise)
     }
     mWriteIndex += duration;
 
@@ -460,6 +459,7 @@ const AudioNodeTrack::Flags kTrackFlags =
 
 AudioDestinationNode::AudioDestinationNode(AudioContext* aContext,
                                            bool aIsOffline,
+                                           bool aAllowedToStart,
                                            uint32_t aNumberOfChannels,
                                            uint32_t aLength)
     : AudioNode(aContext, aNumberOfChannels, ChannelCountMode::Explicit,
@@ -474,9 +474,17 @@ AudioDestinationNode::AudioDestinationNode(AudioContext* aContext,
 
   // GetParentObject can return nullptr here. This will end up creating another
   // MediaTrackGraph
+  //
+  // A context that is not allowed to start keeps its destination track
+  // suspended until it is resumed, so an AudioCallbackDriver would have
+  // nothing to render. Starting with a SystemClockDriver avoids opening the
+  // audio output device for nothing; CheckDriver() switches to an
+  // AudioCallbackDriver when the context is resumed.
   MediaTrackGraph* graph = MediaTrackGraph::GetInstance(
-      MediaTrackGraph::AUDIO_THREAD_DRIVER, aContext->GetOwnerWindow(),
-      aContext->SampleRate(), MediaTrackGraph::DEFAULT_OUTPUT_DEVICE);
+      aAllowedToStart ? MediaTrackGraph::AUDIO_THREAD_DRIVER
+                      : MediaTrackGraph::SYSTEM_THREAD_DRIVER,
+      aContext->GetOwnerWindow(), aContext->SampleRate(),
+      MediaTrackGraph::DEFAULT_OUTPUT_DEVICE);
   AudioNodeEngine* engine = new DestinationNodeEngine(this);
 
   mTrack = AudioNodeTrack::Create(aContext, engine, kTrackFlags, graph);

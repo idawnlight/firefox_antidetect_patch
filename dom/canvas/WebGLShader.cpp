@@ -106,8 +106,7 @@ void WebGLShader::CompileShader() {
     printf_stderr("\n==== end ====\n");
   }
 
-  // STEALTH-HOOK(fingerprint/webgl/shader-language)
-  mObjectCodePerLaPagina = StealthPerPageObjectCode(success);
+  StealthSetObjectCodeForPage();  // STEALTH-HOOK(fingerprint/webgl/shader-language)
   if (!success) return;
 
   const std::array<const char*, 1> parts = {

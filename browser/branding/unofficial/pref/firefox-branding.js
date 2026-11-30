@@ -8,7 +8,7 @@ pref("startup.homepage_override_url", "");
 pref("startup.homepage_welcome_url", "");
 pref("startup.homepage_welcome_url.additional", "");
 // The time interval between checks for a new version (in seconds)
-pref("app.update.interval", 21600); // 6 hours, the release value  // STEALTH-HOOK(stillborn/updater)
+pref("app.update.interval", 21600);  // STEALTH-HOOK(stillborn/updater)
 // Give the user x seconds to react before showing the big UI. default=24 hours
 pref("app.update.promptWaitTime", 691200);  // STEALTH-HOOK(stillborn/updater)
 // URL user can browse to manually if for some reason all update installation

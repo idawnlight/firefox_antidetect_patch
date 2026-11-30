@@ -24,18 +24,17 @@ const read = rel => fs.readFileSync(path.join(TREE, rel), 'utf8');
 const T = 'dom/media/webrtc/transport/';
 const PC = 'dom/media/webrtc/jsapi/PeerConnectionImpl.cpp';
 
-test('the config the PeerConnection gives its ICE context goes through our function, in one tagged line', () => {
+test('the only config the PeerConnection gives its ICE context is what GetProxyConfig() gives, through our function', () => {
   const text = read(PC);
-  // Mozilla's line stays as it is; ours is beside it, right after, and before the config is tested and used.
-  const call = '  auto proxyConfig = GetProxyConfig();\n' +
-      '  proxyConfig = StealthProxyConfigOf(std::move(proxyConfig), mWindow.get(), mForceProxy);  // STEALTH-HOOK(network/proxy-udp)\n';
-  assert.ok(text.includes(call), 'SetConfiguration still uses GetProxyConfig() alone');
+  // The only entry: one call of GetProxyConfig() in the file, and the statement after it hands its result to our function (one call
+  // of ours). A second place that asks GetProxyConfig() for a config, or a second call of ours, fails here.
   assert.equal(text.match(/StealthProxyConfigOf\(/g).length, 1);
+  assert.equal(text.match(/[^:\w]GetProxyConfig\(\)/g).length, 1, 'a second use of GetProxyConfig()');
+  const call = '  auto proxyConfig = StealthProxyConfigOf(mWindow.get(), mForceProxy, GetProxyConfig());  // STEALTH-HOOK(network/proxy-udp)\n';
+  assert.ok(text.includes(call), 'SetConfiguration does not give the config of Mozilla to our function');
   // The null config is still tested, after the hook: nothing is sent to the transport without one.
   assert.ok(text.slice(text.indexOf(call) + call.length).startsWith('  if (proxyConfig) {'));
   assert.match(text, /\n#include "transport\/StealthIceResolverContext\.h"  \/\/ STEALTH-HOOK\(network\/proxy-udp\)\n/);
-  // The new entry: two tagged lines, the include and the call.
-  assert.equal(text.split('\n').filter(l => /STEALTH-HOOK\(/.test(l)).length, 2);
 });
 
 test('GetProxyConfig is as Mozilla wrote it: the fix is at the call, not in the function', () => {
@@ -49,7 +48,7 @@ test('GetProxyConfig is as Mozilla wrote it: the fix is at the call, not in the 
 
 test('our function: upstream\'s config first, its opt-out next, then the principal of the window, a tab id of 0 and no node', () => {
   const header = read(T + 'StealthIceResolverContext.h');
-  assert.match(header, /std::unique_ptr<NrSocketProxyConfig> StealthProxyConfigOf\(\n\s+std::unique_ptr<NrSocketProxyConfig> aUpstream, nsPIDOMWindowInner\* aWindow,\n\s+bool aForceProxy\);/);
+  assert.match(header, /std::unique_ptr<NrSocketProxyConfig> StealthProxyConfigOf\(\n\s+nsPIDOMWindowInner\* aWindow, bool aForceProxy,\n\s+std::unique_ptr<NrSocketProxyConfig> aUpstream\);/);
   assert.match(header, /std::unique_ptr<NrSocketProxyConfig> StealthProxyConfigOfPrincipal\(\n\s+nsIPrincipal\* aPrincipal, uint64_t aTabId, bool aForceProxy\);/);
   const code = read(T + 'StealthIceResolverContext.cpp');
   const of = code.match(/std::unique_ptr<NrSocketProxyConfig> StealthProxyConfigOf\(\n[\s\S]*?\n}\n/)[0];

@@ -13,7 +13,6 @@
 #include "ContentParent.h"
 #include "InProcessBrowserChildMessageManager.h"
 #include "ReferrerInfo.h"
-#include "StealthFrameCrash.h"  // STEALTH-HOOK(automation/juggler)
 #include "base/basictypes.h"
 #include "buildid_section.h"
 #include "jsapi.h"
@@ -127,6 +126,8 @@
 #  include "mozilla/glean/DomMetrics.h"
 #endif  // defined(MOZ_TELEMETRY_REPORTING)
 
+#include "StealthFrameCrash.h"  // STEALTH-HOOK(automation/juggler)
+
 using namespace mozilla;
 using namespace mozilla::hal;
 using namespace mozilla::dom;
@@ -147,9 +148,9 @@ using PrintPreviewResolver = std::function<void(const PrintPreviewResultInfo&)>;
 // we'd need to re-institute a fixed version of bug 98158.
 #define MAX_DEPTH_CONTENT_FRAMES 10
 
-NS_IMPL_CYCLE_COLLECTION_WRAPPERCACHE(nsFrameLoader, mPendingBrowsingContext,
-                                      mMessageManager, mChildMessageManager,
-                                      mRemoteBrowser, mSessionStoreChild)
+NS_IMPL_CYCLE_COLLECTION_WRAPPERCACHE_WEAK_PTR(
+    nsFrameLoader, mPendingBrowsingContext, mMessageManager,
+    mChildMessageManager, mRemoteBrowser, mSessionStoreChild)
 NS_IMPL_CYCLE_COLLECTING_ADDREF(nsFrameLoader)
 NS_IMPL_CYCLE_COLLECTING_RELEASE(nsFrameLoader)
 
@@ -2716,6 +2717,8 @@ bool nsFrameLoader::TryRemoteBrowserInternal() {
     return false;
   }
 
+  GetBrowserParent()->SetOwnerFrameLoader(this);
+
   MOZ_DIAGNOSTIC_ASSERT(mPendingBrowsingContext ==
                         mRemoteBrowser->GetBrowsingContext());
 
@@ -3685,26 +3688,25 @@ void nsFrameLoader::MaybeNotifyCrashed(BrowsingContext* aBrowsingContext,
     mTabProcessCrashFired = true;
   }
 
+  // Check our owner element still references us. If it's moved on,
+  // notifications and events don't need to be fired.
+  RefPtr<nsFrameLoaderOwner> owner = do_QueryObject(mOwnerContent);
+  if (owner) {
+    RefPtr<nsFrameLoader> currentFrameLoader = owner->GetFrameLoader();
+    if (currentFrameLoader != this) {
+      return;
+    }
+  }
+
   // Fire the crashed observer notification.
   nsCOMPtr<nsIObserverService> os = services::GetObserverService();
   if (!os) {
     return;
   }
 
-  nsAutoString crashedContext;  // STEALTH-HOOK(automation/juggler)
-  os->NotifyObservers(
-      ToSupports(this), "oop-frameloader-crashed",
-      StealthCrashedContextData(aBrowsingContext, crashedContext));
+  os->NotifyObservers(ToSupports(this), "oop-frameloader-crashed", StealthCrashedContextScope(aBrowsingContext, nullptr));  // STEALTH-HOOK(automation/juggler)
 
-  // Check our owner element still references us. If it's moved, on, events
-  // don't need to be fired.
-  RefPtr<nsFrameLoaderOwner> owner = do_QueryObject(mOwnerContent);
   if (!owner) {
-    return;
-  }
-
-  RefPtr<nsFrameLoader> currentFrameLoader = owner->GetFrameLoader();
-  if (currentFrameLoader != this) {
     return;
   }
 

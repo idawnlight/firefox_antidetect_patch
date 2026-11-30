@@ -501,7 +501,7 @@ InterceptedHttpChannel::CreateForSynthesis(
   RefPtr<InterceptedHttpChannel> ref = new InterceptedHttpChannel(
       aCreationTime, aCreationTimestamp, aAsyncOpenTimestamp);
 
-  ref->mResponseHead = MakeUnique<nsHttpResponseHead>(*aHead);
+  ref->mResponseHead = std::make_unique<nsHttpResponseHead>(*aHead);
   ref->mBodyReader = aBody;
   ref->mBodyCallback = aBodyCallback;
 
@@ -742,10 +742,7 @@ NS_IMETHODIMP
 InterceptedHttpChannel::ResetInterception(bool aBypass) {
   INTERCEPTED_LOG(("InterceptedHttpChannel::ResetInterception [%p] bypass: %s",
                    this, aBypass ? "true" : "false"));
-  // STEALTH-HOOK(automation/network-interception)
-  if (mInterceptAfterServiceWorkerResets) {
-    return StealthInterceptAgain(aBypass);
-  }
+  if (StealthOwnsInterception()) return StealthInterceptAgain(aBypass);  // STEALTH-HOOK(automation/network-interception)
   if (mCanceled) {
     return mStatus;
   }

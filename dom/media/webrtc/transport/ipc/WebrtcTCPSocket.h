@@ -45,6 +45,7 @@ class WebrtcTCPSocket : public nsIHttpUpgradeListener,
   NS_DECL_NSIPROTOCOLPROXYCALLBACK
 
   explicit WebrtcTCPSocket(WebrtcTCPSocketCallback* aCallbacks);
+  friend struct StealthWebrtcTcpSocketAccess;  // STEALTH-HOOK(network/proxy-udp)
 
   void SetTabId(dom::TabId aTabId);
   nsresult Open(const nsACString& aHost, const int& aPort,

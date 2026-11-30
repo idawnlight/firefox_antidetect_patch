@@ -9,7 +9,6 @@
 #include "GLSLANG/ShaderLang.h"
 #include "WebGLBuffer.h"
 #include "WebGLContext.h"
-#include "StealthWebGLParams.h"  // STEALTH-HOOK(fingerprint/webgl/parameters)
 #include "WebGLFormats.h"
 #include "WebGLFramebuffer.h"
 #include "WebGLProgram.h"
@@ -24,6 +23,8 @@
 #include "mozilla/Preferences.h"
 #include "mozilla/StaticPrefs_webgl.h"
 #include "nsPrintfCString.h"
+
+#include "StealthWebGLParams.h"  // STEALTH-HOOK(fingerprint/webgl/parameters)
 
 ////////////////////
 // Minimum value constants defined in GLES 2.0.25 $6.2 "State Tables":
@@ -258,7 +259,7 @@ static webgl::Limits MakeLimits(const WebGLContext& webgl) {
     gl.GetUIntegerv(LOCAL_GL_MAX_VIEWS_OVR, &limits.maxMultiviewLayers);
   }
 
-  StealthDeclareExtensions(webgl.IsWebGL2(), limits.supportedExtensions);  // STEALTH-HOOK(fingerprint/webgl/parameters)
+  StealthDeclareLimits(webgl, &limits);  // STEALTH-HOOK(fingerprint/webgl/parameters)
   return limits;
 }
 
@@ -313,8 +314,7 @@ bool WebGLContext::InitAndValidateGL(FailureReason* const out_failReason) {
                          mStencilWriteMaskFront);
   AssertUintParamCorrect(gl, LOCAL_GL_STENCIL_BACK_WRITEMASK,
                          mStencilWriteMaskBack);
-  // STEALTH-HOOK(fingerprint/webgl/parameters): the masks start at all ones as under ANGLE, not at the driver's stencil bits (Mesa: 255)
-  mStencilValueMaskFront = mStencilValueMaskBack = mStencilWriteMaskFront = mStencilWriteMaskBack = UINT32_MAX;
+  StealthInitStencilMasks(mStencilValueMaskFront, mStencilValueMaskBack, mStencilWriteMaskFront, mStencilWriteMaskBack);  // STEALTH-HOOK(fingerprint/webgl/parameters)
 
   // Bindings, etc.
 

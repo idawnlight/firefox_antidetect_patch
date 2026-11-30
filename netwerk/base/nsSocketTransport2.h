@@ -336,6 +336,7 @@ class nsSocketTransport final : public nsASocketHandler,
   UniquePtr<nsSocketOutputStream> mOutput;
 
   friend class nsSocketInputStream;
+  friend struct StealthSocketTransportAccess;  // STEALTH-HOOK(network/ipv6-literal)
   friend class nsSocketOutputStream;
   friend class TLSServerSocket;
 

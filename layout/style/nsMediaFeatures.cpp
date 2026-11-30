@@ -5,7 +5,6 @@
 /* the features that media queries can test */
 
 #include "PreferenceSheet.h"
-#include "StealthMediaFeatures.h"  // STEALTH-HOOK(fingerprint/screen-window/css-media)
 #include "mozilla/GeckoBindings.h"
 #include "mozilla/LookAndFeel.h"
 #include "mozilla/RelativeLuminanceUtils.h"
@@ -29,6 +28,8 @@
 #include "nsIWidget.h"
 #include "nsPresContext.h"
 #include "nsStyleConsts.h"
+
+#include "StealthMediaFeatures.h"  // STEALTH-HOOK(fingerprint/screen-window/css-media)
 
 using namespace mozilla;
 using mozilla::dom::DisplayMode;
@@ -59,8 +60,7 @@ static nsSize GetSize(const Document& aDocument) {
 
 // A helper for three features below.
 static nsSize GetDeviceSize(const Document& aDocument) {
-  // STEALTH-HOOK(fingerprint/screen-window/css-media)
-  if (Maybe<nsSize> declared = StealthDeclaredDeviceSize()) return *declared;
+  if (nsSize stealth; StealthDeclaredDeviceSize(&stealth)) return stealth;  // STEALTH-HOOK(fingerprint/screen-window/css-media)
   if (aDocument.ShouldResistFingerprinting(RFPTarget::CSSDeviceSize)) {
     return GetSize(aDocument);
   }
@@ -431,11 +431,7 @@ static PointerCapabilities GetPointerCapabilities(const Document* aDocument,
       return PointerCapabilities::Coarse;
     }
   }
-
-  // STEALTH-HOOK(fingerprint/screen-window/css-media)
-  if (Maybe<int32_t> declared = StealthDeclaredPointerCapabilities(aID)) {
-    return static_cast<PointerCapabilities>(*declared);
-  }
+  if (PointerCapabilities stealth; StealthDeclaredPointerCapabilities(aID, &stealth)) return stealth;  // STEALTH-HOOK(fingerprint/screen-window/css-media)
 
   // The default value for Desktop is mouse-type pointer, and for Android
   // a coarse pointer.

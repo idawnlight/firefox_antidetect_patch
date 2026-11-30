@@ -13,13 +13,12 @@
 #include "mozilla/dom/PolicyContainer.h"
 #include "mozilla/dom/RegisterWorkletBindings.h"
 #include "mozilla/dom/ScriptSettings.h"
-#include "mozilla/dom/StealthSessionDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/workers)
 #include "mozilla/dom/WorkletBinding.h"
 #include "mozilla/dom/WorkletGlobalScope.h"
 #include "mozilla/dom/worklet/WorkletModuleLoader.h"
 #include "nsGlobalWindowInner.h"
-// STEALTH-HOOK(fingerprint/locale-time/workers)
-#include "nsPIDOMWindowInlines.h"
+
+#include "StealthWorkletDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/workers)
 
 using mozilla::dom::loader::WorkletModuleLoader;
 using mozilla::dom::loader::WorkletScriptLoader;
@@ -37,8 +36,7 @@ WorkletLoadInfo::WorkletLoadInfo(nsPIDOMWindowInner* aWindow)
   } else {
     mOuterWindowID = 0;
   }
-  dom::GetDeclaredLanguage(aWindow->GetBrowsingContext(), mLanguage);
-  dom::GetDeclaredTimezone(aWindow->GetBrowsingContext(), mTimezone);
+  StealthWorkletAccess::Declare(this, aWindow);  // STEALTH-HOOK(fingerprint/locale-time/workers)
 }
 
 // ---------------------------------------------------------------------------
@@ -129,7 +127,8 @@ dom::OffThreadCSPContext* WorkletImpl::GetCSPContext() {
 
   if (!mCSPContext && mPolicyContainer && mPolicyContainer->csp().isSome()) {
     ipc::CSPInfo cspInfo(mPolicyContainer->csp().ref());
-    mCSPContext = MakeUnique<dom::OffThreadCSPContext>(std::move(cspInfo));
+    mCSPContext =
+        std::make_unique<dom::OffThreadCSPContext>(std::move(cspInfo));
   }
   return mCSPContext.get();
 }

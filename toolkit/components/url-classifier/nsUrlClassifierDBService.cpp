@@ -43,7 +43,6 @@
 #include "nsIUrlListManager.h"
 #include "ProtocolParser.h"
 #include "nsContentUtils.h"
-#include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/doh)
 #include "mozilla/Components.h"
 #include "mozilla/dom/ContentChild.h"
 #include "mozilla/ContentClassifierService.h"
@@ -61,6 +60,8 @@
 #include "nsNetUtil.h"
 #include "nsThreadUtils.h"
 #include "nsToolkitCompsCID.h"
+
+#include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/doh)
 
 namespace mozilla {
 namespace safebrowsing {
@@ -210,7 +211,7 @@ class nsUrlClassifierDBService::FeatureHolder final {
 
   mozilla::UniquePtr<LookupResultArray> GetTableResults() const {
     mozilla::UniquePtr<LookupResultArray> results =
-        mozilla::MakeUnique<LookupResultArray>();
+        std::make_unique<LookupResultArray>();
     if (NS_WARN_IF(!results)) {
       return nullptr;
     }
@@ -1258,14 +1259,14 @@ class nsUrlClassifierHashCompleterBase
 
   RefPtr<nsUrlClassifierDBService> mDBService;
   nsCOMPtr<nsIUrlClassifierCallback> mCallback;
+  uint32_t mStealthUserContextId = mozilla::net::StealthCurrentLookupContext();  // STEALTH-HOOK(network/doh)
   ConstCacheResultArray mCacheResults;
   uint32_t mPendingCompletions = 0;
-  uint32_t mStealthUserContextId = mozilla::net::StealthCurrentLookupContext();  // STEALTH-HOOK(network/doh)
 };
 
 NS_IMPL_ISUPPORTS(nsUrlClassifierHashCompleterBase,
                   nsIUrlClassifierHashCompleterCallback)
-NS_IMETHODIMP nsUrlClassifierHashCompleterBase::GetUserContextId(uint32_t* aId) { return mozilla::net::StealthLookupContextOut(mStealthUserContextId, aId); }  // STEALTH-HOOK(network/doh)
+#include "StealthHashCompleterContext.inc.h"  // STEALTH-HOOK(network/doh)
 
 nsUrlClassifierHashCompleterBase::~nsUrlClassifierHashCompleterBase() {
   if (mCallback) {
@@ -2114,6 +2115,7 @@ nsresult nsUrlClassifierDBService::Init() {
 NS_IMETHODIMP
 nsUrlClassifierDBService::Classify(nsIPrincipal* aPrincipal,
                                    nsIURIClassifierCallback* c, bool* aResult) {
+  mozilla::net::StealthLookupContextScope stealthScope(aPrincipal);  // STEALTH-HOOK(network/doh)
   NS_ENSURE_ARG(aPrincipal);
   MOZ_ASSERT(c);
   NS_ENSURE_ARG(aResult);
@@ -2160,7 +2162,6 @@ nsUrlClassifierDBService::Classify(nsIPrincipal* aPrincipal,
     return NS_OK;
   }
 
-  mozilla::net::StealthLookupContextScope stealthScope(aPrincipal);  // STEALTH-HOOK(network/doh)
   if (Classifier::IsRealTimeModeEnabled()) {
     RefPtr<nsUrlClassifierClassifyCallback> callback =
         new (fallible) nsUrlClassifierClassifyCallback(c);

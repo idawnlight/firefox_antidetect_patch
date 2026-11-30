@@ -11,7 +11,6 @@
 #include <gtk/gtk.h>
 
 #include "GLContextProvider.h"
-#include "StealthBundleFontList.h"  // STEALTH-HOOK(fingerprint/fonts/bundle)
 #include "VsyncSource.h"
 #include "base/message_loop.h"
 #include "base/task.h"
@@ -72,6 +71,8 @@
 #  include "mozilla/StaticPrefs_widget.h"
 #  include "mozilla/widget/DMABufDevice.h"
 #endif
+
+#include "StealthBundleFontList.h"  // STEALTH-HOOK(fingerprint/fonts/bundle)
 
 #define GDK_PIXMAP_SIZE_MAX 32767
 
@@ -430,8 +431,7 @@ static const char kFontNotoSansSymbols2[] = "Noto Sans Symbols2";
 void gfxPlatformGtk::GetCommonFallbackFonts(uint32_t aCh, Script aRunScript,
                                             FontPresentation aPresentation,
                                             nsTArray<const char*>& aFontList) {
-  // STEALTH-HOOK(fingerprint/fonts/bundle)
-  StealthAppendWindowsFallbackNames(PrefersColor(aPresentation), aFontList);
+  StealthAppendWindowsFallbackNames(aPresentation, aFontList);  // STEALTH-HOOK(fingerprint/fonts/bundle)
   if (PrefersColor(aPresentation)) {
     aFontList.AppendElement(kFontTwemojiMozilla);
   }

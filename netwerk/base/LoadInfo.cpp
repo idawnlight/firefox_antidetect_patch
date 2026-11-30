@@ -53,6 +53,8 @@
 #include "nsRedirectHistoryEntry.h"
 #include "nsSandboxFlags.h"
 
+#include "StealthLoadInfo.h"  // STEALTH-HOOK(automation/navigation)
+
 using namespace mozilla::dom;
 
 namespace mozilla::net {
@@ -744,8 +746,8 @@ LoadInfo::LoadInfo(const LoadInfo& rhs)
       mInterceptionInfo(rhs.mInterceptionInfo),
       mSchemelessInput(rhs.mSchemelessInput),
       mUserNavigationInvolvement(rhs.mUserNavigationInvolvement),
-      mSkipHTTPSUpgrade(rhs.mSkipHTTPSUpgrade),
-      mJugglerLoadIdentifier(rhs.mJugglerLoadIdentifier) {
+      mSkipHTTPSUpgrade(rhs.mSkipHTTPSUpgrade) {
+  StealthLoadInfoCopied(this, rhs);  // STEALTH-HOOK(automation/navigation)
 }
 
 LoadInfo::LoadInfo(
@@ -2115,18 +2117,6 @@ void LoadInfo::UpdateParentAddressSpaceInfo() {
     // IPAddress space of the browsing context
     mParentIpAddressSpace = bc->GetCurrentIPAddressSpace();
   }
-}
-
-NS_IMETHODIMP
-LoadInfo::GetJugglerLoadIdentifier(uint64_t* aResult) {
-  *aResult = mJugglerLoadIdentifier;
-  return NS_OK;
-}
-
-NS_IMETHODIMP
-LoadInfo::SetJugglerLoadIdentifier(uint64_t aID) {
-  mJugglerLoadIdentifier = aID;
-  return NS_OK;
 }
 
 }  // namespace mozilla::net

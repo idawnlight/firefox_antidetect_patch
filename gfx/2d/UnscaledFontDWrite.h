@@ -7,10 +7,11 @@
 
 #include <dwrite.h>
 
-#include <string>
 #include <vector>
 
 #include "2D.h"
+
+#include <string>  // STEALTH-HOOK(fingerprint/fonts/bundle)
 
 namespace mozilla::gfx {
 
@@ -19,16 +20,15 @@ class ScaledFontDWrite;
 class UnscaledFontDWrite final : public UnscaledFont {
  public:
   MOZ_DECLARE_REFCOUNTED_VIRTUAL_TYPENAME(UnscaledFontDWrite, override)
-  // STEALTH-HOOK(fingerprint/fonts/bundle)
   UnscaledFontDWrite(const RefPtr<IDWriteFontFace>& aFontFace,
-                     const RefPtr<IDWriteFont>& aFont,
-                     const std::wstring& aFilePath = std::wstring())
-      : mFontFace(aFontFace), mFont(aFont), mPercorsoDichiarato(aFilePath) {}
+                     const RefPtr<IDWriteFont>& aFont)
+      : mFontFace(aFontFace), mFont(aFont) {}
 
   FontType GetType() const override { return FontType::DWRITE; }
 
   const RefPtr<IDWriteFontFace>& GetFontFace() const { return mFontFace; }
   const RefPtr<IDWriteFont>& GetFont() const { return mFont; }
+  void StealthSeedFilePath(const std::wstring& aPath);  // STEALTH-HOOK(fingerprint/fonts/bundle)
 
   bool GetFontFileData(FontFileDataOutput aDataCallback, void* aBaton) override;
 
@@ -43,6 +43,7 @@ class UnscaledFontDWrite final : public UnscaledFont {
       const wr::FontVariation* aVariations, uint32_t aNumVariations) override;
 
   bool GetFontDescriptor(FontDescriptorOutput aCb, void* aBaton) override;
+  bool StealthGetSeededDescriptor(FontDescriptorOutput aCb, void* aBaton);  // STEALTH-HOOK(fingerprint/fonts/bundle)
 
   static already_AddRefed<UnscaledFont> CreateFromFontDescriptor(
       const uint8_t* aData, uint32_t aDataLength, uint32_t aIndex);
@@ -54,8 +55,6 @@ class UnscaledFontDWrite final : public UnscaledFont {
   RefPtr<IDWriteFontFace> mFontFaceBold;
   RefPtr<IDWriteFont> mFont;
   std::vector<WCHAR> mFontFileName;
-  // STEALTH-HOOK(fingerprint/fonts/bundle)
-  std::wstring mPercorsoDichiarato;
 };
 
 }  // namespace mozilla::gfx

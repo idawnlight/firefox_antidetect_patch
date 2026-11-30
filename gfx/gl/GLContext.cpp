@@ -3,7 +3,6 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 #include "GLContext.h"
-#include "StealthGLMultisample.h"  // STEALTH-HOOK(fingerprint/webgl/multisample)
 
 #include <ctype.h>
 #include <string.h>
@@ -56,6 +55,8 @@
 #ifdef MOZ_WIDGET_ANDROID
 #  include "mozilla/jni/Utils.h"
 #endif
+
+#include "StealthGLMultisample.h"  // STEALTH-HOOK(fingerprint/webgl/multisample)
 
 namespace mozilla {
 namespace gl {
@@ -760,7 +761,7 @@ bool GLContext::InitImpl() {
   }
 
   InitFeatures();
-  const bool stealthMultisample = IsSupported(GLFeature::framebuffer_multisample);  // STEALTH-HOOK(fingerprint/webgl/multisample)
+  StealthNoteReportedMultisample(this, mStealthReportedMultisample);  // STEALTH-HOOK(fingerprint/webgl/multisample)
 
   ////
 
@@ -796,7 +797,7 @@ bool GLContext::InitImpl() {
       MarkUnsupported(GLFeature::invalidate_framebuffer);
     }
   }
-  if (StealthDeclaredMultisample(stealthMultisample)) mAvailableFeatures[size_t(GLFeature::framebuffer_multisample)] = true;  // STEALTH-HOOK(fingerprint/webgl/multisample)
+  StealthRestoreMultisample(mAvailableFeatures, mStealthReportedMultisample);  // STEALTH-HOOK(fingerprint/webgl/multisample)
 
   if (IsExtensionSupported(GLContext::ARB_pixel_buffer_object)) {
     MOZ_ASSERT(
@@ -2249,7 +2250,7 @@ GLBlitHelper* GLContext::BlitHelper() {
 
 GLReadTexImageHelper* GLContext::ReadTexImageHelper() {
   if (!mReadTexImageHelper) {
-    mReadTexImageHelper = MakeUnique<GLReadTexImageHelper>(this);
+    mReadTexImageHelper = std::make_unique<GLReadTexImageHelper>(this);
   }
 
   return mReadTexImageHelper.get();
@@ -2491,7 +2492,7 @@ UniquePtr<Texture> CreateTexture(GLContext& gl, const gfx::IntSize& size) {
   const GLenum target = LOCAL_GL_TEXTURE_2D;
   const GLenum format = LOCAL_GL_RGBA;
 
-  auto tex = MakeUnique<Texture>(gl);
+  auto tex = std::make_unique<Texture>(gl);
   ScopedBindTexture autoTex(&gl, tex->name, target);
 
   gl.fTexParameteri(target, LOCAL_GL_TEXTURE_MIN_FILTER, LOCAL_GL_LINEAR);

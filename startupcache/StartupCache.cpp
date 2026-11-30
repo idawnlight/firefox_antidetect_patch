@@ -44,6 +44,8 @@
 #  include <windows.h>
 #endif
 
+#include "StealthStartupCache.h"  // STEALTH-HOOK(platform/startup-cache)
+
 #ifdef IS_BIG_ENDIAN
 #  define SC_ENDIAN "big"
 #else
@@ -252,7 +254,7 @@ nsresult StartupCache::Init() {
   }
 
   RegisterWeakMemoryReporter(this);
-  mDecompressionContext = MakeUnique<LZ4FrameDecompressionContext>(true);
+  mDecompressionContext = std::make_unique<LZ4FrameDecompressionContext>(true);
 
   return NS_OK;
 }
@@ -575,7 +577,7 @@ Result<Ok, nsresult> StartupCache::WriteToDisk(WriteType aWriteType) {
                                  true,      /* aChecksum */
                                  true);     /* aStableSrc */
   size_t writeBufLen = ctx.GetRequiredWriteBufferLength();
-  auto writeBuffer = MakeUnique<char[]>(writeBufLen);
+  auto writeBuffer = std::make_unique<char[]>(writeBufLen);
   auto writeSpan = Span(writeBuffer.get(), writeBufLen);
 
   for (auto& e : entries) {
@@ -794,7 +796,7 @@ void StartupCache::MaybeWriteOffMainThread(WriteType aWriteType,
   nsCOMPtr<nsIRunnable> runnable = NS_NewRunnableFunction(
       "StartupCache::Write", [self, aWriteType, aUseLowPriorityIO]() mutable {
         Maybe<nsAutoLowPriorityIO> lowPriority;
-        if (aUseLowPriorityIO && StartupCache::WritesMayLowerIOPriority()) {
+        if (StealthWritesMayLowerIOPriority(aUseLowPriorityIO)) {  // STEALTH-HOOK(platform/startup-cache)
           lowPriority.emplace();
         }
         MutexAutoLock lock(self->mTableLock);

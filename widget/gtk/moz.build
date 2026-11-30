@@ -118,6 +118,7 @@ SOURCES += [
     "nsWindow.cpp",  # conflicts with X11 headers
 ]
 SOURCES += ["StealthFullscreenGtk.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
+SOURCES += ["StealthHostGLProbe.cpp"]  # STEALTH-HOOK(platform/declaration-gate)
 
 if CONFIG["MOZ_WAYLAND"]:
     UNIFIED_SOURCES += [
@@ -133,11 +134,13 @@ if CONFIG["MOZ_WAYLAND"]:
     ]
     SOURCES += [
         "nsWindowWayland.cpp",  # conflicts with X11 headers
+        "nsWindowWaylandGtk.cpp",  # conflicts with X11 headers
         "WaylandVsyncSource.cpp",  # conflicts with X11 headers
     ]
     SOURCE_HEADERS += [
         "nsDragServiceWayland.h",
         "nsWindowWayland.h",
+        "nsWindowWaylandGtk.h",
         "RetrievalContextGtk.h",
         "RetrievalContextWayland.h",
         "WaylandVsyncSource.h",

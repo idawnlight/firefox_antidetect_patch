@@ -34,7 +34,6 @@
 #include "mozilla/dom/MaybeCrossOriginObject.h"
 #include "mozilla/dom/Performance.h"
 #include "mozilla/dom/ProxyHandlerUtils.h"
-#include "mozilla/dom/StealthSessionDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/session-declaration)
 #include "mozilla/dom/Storage.h"
 #include "mozilla/dom/StorageEvent.h"
 #include "mozilla/dom/StorageEventBinding.h"
@@ -88,6 +87,7 @@
 #include "jsapi.h"
 #include "jsfriendapi.h"
 #include "mozilla/Likely.h"
+#include "mozilla/LookAndFeel.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/SchedulerGroup.h"
 #include "mozilla/SpinEventLoopUntil.h"
@@ -112,7 +112,6 @@
 #include "mozilla/StaticPrefs_fission.h"
 #include "mozilla/StaticPrefs_full_screen_api.h"
 #include "mozilla/StaticPrefs_print.h"
-#include "StealthWindowGeometry.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 #include "mozilla/ThrottledEventQueue.h"
 #include "mozilla/dom/BarProps.h"
 #include "mozilla/dom/DocGroup.h"
@@ -127,9 +126,6 @@
 // Interfaces Needed
 #include "AccessCheck.h"
 #include "Crypto.h"
-#include "FxRWindowManager.h"
-#include "VRShMem.h"
-#include "gfxVR.h"
 #include "mozilla/BasePrincipal.h"
 #include "mozilla/DOMEventTargetHelper.h"
 #include "mozilla/EventDispatcher.h"
@@ -235,6 +231,8 @@
 #include "prenv.h"
 #include "prrng.h"
 #include "xpcprivate.h"
+
+#include "mozilla/dom/StealthSessionDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/session-declaration)
 
 #ifdef MOZ_WEBSPEECH
 #  include "mozilla/dom/SpeechSynthesis.h"
@@ -1331,7 +1329,6 @@ static JSObject* NewOuterWindowProxy(JSContext* cx,
 nsGlobalWindowOuter::nsGlobalWindowOuter(uint64_t aWindowID)
     : nsPIDOMWindowOuter(aWindowID),
       mFullscreenHasChangedDuringProcessing(false),
-      mForceFullScreenInWidget(false),
       mIsClosed(false),
       mInClose(false),
       mHavePendingClose(false),
@@ -2096,8 +2093,7 @@ static nsresult CreateNativeGlobalForInner(
       aDocument->ShouldResistFingerprinting(RFPTarget::JSDateTimeUTC),
       aDocument->ShouldResistFingerprinting(RFPTarget::JSMathFdlibm),
       aDocument->ShouldResistFingerprinting(RFPTarget::JSLocale),
-      // STEALTH-HOOK(fingerprint/locale-time/session-declaration)
-      GetDeclaredRealmLanguage(aDocument), GetDeclaredRealmTimezone(aDocument));
+      GetDeclaredRealmLanguage(aDocument), GetDeclaredRealmTimezone(aDocument));  // STEALTH-HOOK(fingerprint/locale-time/session-declaration)
 
   if (principal->IsSystemPrincipal()) {
     creationOptions.setFreezeBuiltins(true);
@@ -3555,11 +3551,6 @@ CSSIntSize nsGlobalWindowOuter::GetOuterSize(CallerType aCallerType,
     return {};
   }
 
-  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-  if (CSSIntSize size; StealthOuterSize(*this, size, aError)) {
-    return size;
-  }
-
   // Windows showing documents in RDM panes and any subframes within them
   // return the simulated device size.
   if (mDoc) {
@@ -3619,11 +3610,6 @@ CSSIntPoint nsGlobalWindowOuter::GetScreenXY(CallerType aCallerType,
   if (!treeOwnerAsWin) {
     aError.Throw(NS_ERROR_FAILURE);
     return CSSIntPoint(0, 0);
-  }
-
-  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-  if (CSSIntPoint point; StealthScreenXY(*this, treeOwnerAsWin, point)) {
-    return point;
   }
 
   LayoutDeviceIntPoint windowPos;
@@ -3707,10 +3693,6 @@ float nsGlobalWindowOuter::GetMozInnerScreenXOuter(CallerType aCallerType) {
   }
 
   nsRect r = GetInnerScreenRect();
-  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-  if (const Maybe<float> x = StealthMozInnerScreenX(*this, r)) {
-    return *x;
-  }
   return nsPresContext::AppUnitsToFloatCSSPixels(r.x);
 }
 
@@ -3722,10 +3704,6 @@ float nsGlobalWindowOuter::GetMozInnerScreenYOuter(CallerType aCallerType) {
   }
 
   nsRect r = GetInnerScreenRect();
-  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-  if (const Maybe<float> y = StealthMozInnerScreenY(*this, r)) {
-    return *y;
-  }
   return nsPresContext::AppUnitsToFloatCSSPixels(r.y);
 }
 
@@ -3991,6 +3969,11 @@ struct FullscreenTransitionDuration {
 
 static void GetFullscreenTransitionDuration(
     bool aEnterFullscreen, FullscreenTransitionDuration* aDuration) {
+  if (LookAndFeel::GetInt(LookAndFeel::IntID::PrefersReducedMotion)) {
+    MOZ_ASSERT(aDuration->IsSuppressed());
+    return;
+  }
+
   const char* pref = aEnterFullscreen
                          ? "full-screen-api.transition-duration.enter"
                          : "full-screen-api.transition-duration.leave";
@@ -4245,14 +4228,10 @@ nsresult nsGlobalWindowOuter::ProcessWidgetFullscreenRequest(
     appWin->SetIntrinsicallySized(false);
   }
 
-  // Sometimes we don't want the top-level widget to actually go fullscreen:
-  // - in the B2G desktop client, we don't want the emulated screen dimensions
-  //   to appear to increase when entering fullscreen mode; we just want the
-  //   content to fill the entire client area of the emulator window.
-  // - in FxR Desktop, we don't want fullscreen to take over the monitor, but
-  //   instead we want fullscreen to fill the FxR window in the the headset.
-  if (!StaticPrefs::full_screen_api_ignore_widgets() &&
-      !mForceFullScreenInWidget) {
+  // In the B2G desktop client, we don't want the emulated screen dimensions to
+  // appear to increase when entering fullscreen mode; we just want the content
+  // to fill the entire client area of the emulator window.
+  if (!StaticPrefs::full_screen_api_ignore_widgets()) {
     if (MakeWidgetFullscreen(this, aReason, aFullscreen)) {
       // The rest of code for switching fullscreen is in nsGlobalWindowOuter::
       // FinishFullscreenChange() which will be called after sizemodechange
@@ -4262,12 +4241,6 @@ nsresult nsGlobalWindowOuter::ProcessWidgetFullscreenRequest(
     }
   }
 
-#if defined(NIGHTLY_BUILD) && defined(XP_WIN)
-  if (FxRWindowManager::GetInstance()->IsFxRWindow(mWindowID)) {
-    mozilla::gfx::VRShMem shmem(nullptr, true /*aRequiresMutex*/);
-    shmem.SendFullscreenState(mWindowID, aFullscreen);
-  }
-#endif  // NIGHTLY_BUILD && XP_WIN
   FinishFullscreenChange(aFullscreen);
   return NS_OK;
 }
@@ -4394,14 +4367,6 @@ nsresult nsGlobalWindowOuter::SetFullscreenInternal(FullscreenReason aReason,
   return ProcessWidgetFullscreenRequest(aReason, aFullscreen);
 }
 
-// Support a per-window, dynamic equivalent of enabling
-// full-screen-api.ignore-widgets
-void nsGlobalWindowOuter::ForceFullScreenInWidget() {
-  MOZ_DIAGNOSTIC_ASSERT(XRE_IsParentProcess());
-
-  mForceFullScreenInWidget = true;
-}
-
 bool nsGlobalWindowOuter::TryMakeWidgetFullscreen(FullscreenReason aReason,
                                                   bool aIsFullscreen,
                                                   nsIWidget* aWidget) {
@@ -4463,8 +4428,7 @@ void nsGlobalWindowOuter::FullscreenWillChange(bool aIsFullscreen) {
       // fullscreen state, e.g. browser goes into fullscreen when widget
       // fullscreen is prevented, and then user triggers fullscreen from the OS
       // directly again.
-      MOZ_ASSERT(StaticPrefs::full_screen_api_ignore_widgets() ||
-                     mForceFullScreenInWidget,
+      MOZ_ASSERT(StaticPrefs::full_screen_api_ignore_widgets(),
                  "This should only happen when widget fullscreen is prevented");
     }
   }

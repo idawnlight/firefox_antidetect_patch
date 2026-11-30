@@ -18,7 +18,6 @@
 
 #include "GetAddrInfo.h"
 #include "PLDHashTable.h"
-#include "StealthSessionResolver.h"  // STEALTH-HOOK(network/doh)
 #include "TRR.h"
 #include "TRRQuery.h"
 #include "TRRService.h"
@@ -49,6 +48,8 @@
 #include "prtime.h"
 // Put DNSLogging.h at the end to avoid LOG being overwritten by other headers.
 #include "DNSLogging.h"
+
+#include "StealthSessionResolver.h"  // STEALTH-HOOK(network/doh)
 
 #ifdef XP_WIN
 #  include "mozilla/WindowsVersion.h"
@@ -449,8 +450,7 @@ nsresult nsHostResolver::ResolveHost(const nsACString& aHost,
                                      const OriginAttributes& aOriginAttributes,
                                      nsIDNSService::DNSFlags flags, uint16_t af,
                                      nsResolveHostCallback* aCallback) {
-  // STEALTH-HOOK(network/doh): the lookup resolves by the proxy of its context.
-  flags = StealthFlagsFollowSession(aHost, aOriginAttributes, flags);
+  StealthApplySessionFlags(aHost, aOriginAttributes, &flags);  // STEALTH-HOOK(network/doh)
   nsAutoCString host(aHost);
   NS_ENSURE_TRUE(!host.IsEmpty(), NS_ERROR_UNEXPECTED);
 
@@ -752,7 +752,7 @@ already_AddRefed<nsHostRecord> nsHostResolver::FromIPLiteral(
     AddrHostRecord* aAddrRec, const NetAddr& aAddr) {
   // ok, just copy the result into the host record, and be
   // done with it! ;-)
-  aAddrRec->addr = MakeUnique<NetAddr>(aAddr);
+  aAddrRec->addr = std::make_unique<NetAddr>(aAddr);
   glean::dns::lookup_method.AccumulateSingleSample(METHOD_LITERAL);
   // put reference to host record on stack...
   RefPtr<nsHostRecord> result = aAddrRec;
@@ -891,8 +891,7 @@ void nsHostResolver::DetachCallback(
     const nsACString& host, const nsACString& aTrrServer, uint16_t aType,
     const OriginAttributes& aOriginAttributes, nsIDNSService::DNSFlags flags,
     uint16_t af, nsResolveHostCallback* aCallback, nsresult status) {
-  flags = StealthFlagsFollowSession(host, aOriginAttributes,
-                                    flags);  // STEALTH-HOOK(network/doh)
+  StealthApplySessionFlags(host, aOriginAttributes, &flags);  // STEALTH-HOOK(network/doh)
   RefPtr<nsHostRecord> rec;
   RefPtr<nsResolveHostCallback> callback(aCallback);
 

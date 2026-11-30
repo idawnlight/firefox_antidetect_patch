@@ -28,6 +28,8 @@
 #include "rtc_base/trace_event.h"
 #include "rtc_base/win/windows_version.h"
 
+#include "modules/desktop_capture/win/StealthWindowInputDesktop.h"  // STEALTH-HOOK(platform/hidden-desktop)
+
 namespace webrtc {
 
 namespace {
@@ -220,10 +222,7 @@ bool CroppingWindowCapturerWin::ShouldUseScreenCapturer() {
     return false;
   }
 
-  // STEALTH-HOOK(platform/hidden-desktop)
-  if (!window_capture_helper_.IsWindowOnInputDesktop(selected)) {
-    return false;
-  }
+  if (mozilla::StealthIsOffInputDesktop(selected)) return false;  // STEALTH-HOOK(platform/hidden-desktop)
 
   // Check if the window is a translucent layered window.
   const LONG window_ex_style = GetWindowLong(selected, GWL_EXSTYLE);

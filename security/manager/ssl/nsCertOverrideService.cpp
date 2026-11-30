@@ -24,8 +24,6 @@
 #include "nsIOutputStream.h"
 #ifdef ENABLE_WEBDRIVER
 #  include "nsIRemoteAgent.h"
-// STEALTH-HOOK(automation/ignore-https-errors)
-#  include "StealthJugglerGate.h"
 #endif
 #include "SSLTokensCache.h"
 #include "nsISafeOutputStream.h"
@@ -35,6 +33,8 @@
 #include "nsStreamUtils.h"
 #include "nsThreadUtils.h"
 #include "prenv.h"
+
+#include "StealthIgnoreHTTPSErrors.h"  // STEALTH-HOOK(automation/ignore-https-errors)
 
 using namespace mozilla;
 using namespace mozilla::psm;
@@ -619,10 +619,7 @@ void nsCertOverrideService::CountPermanentOverrideTelemetry(
 
 static bool IsDebugger() {
 #ifdef ENABLE_WEBDRIVER
-  // STEALTH-HOOK(automation/ignore-https-errors)
-  if (StealthJugglerPipeConnected()) {
-    return true;
-  }
+  if (StealthJugglerPipeConnected()) return true;  // STEALTH-HOOK(automation/ignore-https-errors)
   nsCOMPtr<nsIMarionette> marionette = do_GetService(NS_MARIONETTE_CONTRACTID);
   if (marionette) {
     bool marionetteRunning = false;

@@ -10,8 +10,6 @@
 
 #include "ClientWebGLExtensions.h"
 #include "HostWebGLContext.h"
-#include "StealthWebGLParams.h"    // STEALTH-HOOK(fingerprint/webgl/parameters)
-#include "StealthWebGLReadback.h"  // STEALTH-HOOK(fingerprint/webgl/parameters)
 #include "TexUnpackBlob.h"
 #include "WebGLChild.h"
 #include "WebGLFormats.h"
@@ -48,6 +46,9 @@
 #include "mozilla/layers/WebRenderUserData.h"
 #include "nsContentUtils.h"
 #include "nsDisplayList.h"
+
+#include "StealthWebGLParams.h"  // STEALTH-HOOK(fingerprint/webgl/parameters)
+#include "StealthWebGLReadback.h"  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
 
 namespace mozilla {
 
@@ -214,7 +215,15 @@ static inline void SafeReleaseNotLostData(RefPtr<webgl::NotLostData>& notLost) {
 
 ClientWebGLContext::~ClientWebGLContext() {
   RemovePostRefreshObserver();
+  RemoveShutdownObserver();
   SafeReleaseNotLostData(mNotLost);
+}
+
+nsresult ClientWebGLContext::Initialize() {
+  if (NS_WARN_IF(!AddShutdownObserver())) {
+    return NS_ERROR_FAILURE;
+  }
+  return NS_OK;
 }
 
 void ClientWebGLContext::JsWarning(const std::string& utf8) const {
@@ -336,11 +345,45 @@ void ClientWebGLContext::Event_webglcontextlost() const {
   const bool useDefaultHandler = DispatchEvent(u"webglcontextlost"_ns);
   if (useDefaultHandler) {
     mLossStatus = webgl::LossStatus::LostForever;
+    mRemoteCanvasLost = false;
   }
 
-  if (mLossStatus == webgl::LossStatus::Lost) {
+  // If we lost the remote canvas, OnRemoteCanvasRestored will restore us.
+  if (mLossStatus == webgl::LossStatus::Lost && !mRemoteCanvasLost) {
     RestoreContext(webgl::LossStatus::Lost);
   }
+}
+
+void ClientWebGLContext::OnRemoteCanvasLost() {
+  if (mLossStatus == webgl::LossStatus::LostForever) {
+    return;
+  }
+
+  mRemoteCanvasLost = true;
+  if (mNotLost) {
+    OnContextLoss(webgl::ContextLossReason::None);
+  }
+}
+
+void ClientWebGLContext::OnRemoteCanvasRestored() {
+  if (!mRemoteCanvasLost) {
+    return;
+  }
+
+  // Dispatch so that we run after any pending webglcontextlost event.
+  const auto weak = WeakPtr<const ClientWebGLContext>(this);
+  const auto fnRun = [weak]() {
+    const auto strong = RefPtr<const ClientWebGLContext>(weak);
+    if (!strong || !strong->mRemoteCanvasLost ||
+        strong->mLossStatus != webgl::LossStatus::Lost) {
+      return;
+    }
+    strong->RestoreContext(webgl::LossStatus::Lost);
+  };
+  already_AddRefed<mozilla::CancelableRunnable> runnable =
+      NS_NewCancelableRunnableFunction(
+          "ClientWebGLContext::OnRemoteCanvasRestored", fnRun);
+  NS_DispatchToCurrentThread(std::move(runnable));
 }
 
 void ClientWebGLContext::RestoreContext(
@@ -396,11 +439,20 @@ void ClientWebGLContext::Event_webglcontextrestored() const {
   const auto mutThis = const_cast<ClientWebGLContext*>(
       this);  // TODO: Make context loss non-mutable.
   if (!mutThis->CreateHostContext(requestSize)) {
+    // The new CanvasManagerChild may already be dead if the remote process
+    // was lost again, so wait for it to be recreated before trying again.
+    if (mRemoteCanvasLost) {
+      mLossStatus = webgl::LossStatus::Lost;
+      JsWarning(mDeferContextCreationError);
+      mDeferContextCreationError.clear();
+      return;
+    }
     mLossStatus = webgl::LossStatus::LostForever;
     mutThis->MaybeThrowContextCreationError();
     return;
   }
 
+  mRemoteCanvasLost = false;
   mResetLayer = true;
 
   (void)DispatchEvent(u"webglcontextrestored"_ns);
@@ -1207,9 +1259,8 @@ RefPtr<gfx::SourceSurface> ClientWebGLContext::GetFrontBufferSnapshot(
   if (!res.shmem) return nullptr;
 
   const auto& surfSize = res.surfSize;
-  const webgl::RaiiShmem shmem{child, res.shmem.ref()};
-  if (!shmem) return nullptr;
-  const auto& shmemBytes = shmem.ByteRange();
+  const auto shmemMapping = res.shmem.Map();
+  if (!shmemMapping) return nullptr;
   if (!surfSize.x) return nullptr;  // Zero means failure.
 
   const auto stride = surfSize.x * 4;
@@ -1225,15 +1276,15 @@ RefPtr<gfx::SourceSurface> ClientWebGLContext::GetFrontBufferSnapshot(
       MOZ_ASSERT(false);
       return nullptr;
     }
-    MOZ_RELEASE_ASSERT(shmemBytes.length() == byteSize);
+    MOZ_RELEASE_ASSERT(shmemMapping.Size() == byteSize);
     if (requireAlphaPremult && options.alpha && !options.premultipliedAlpha) {
       bool rv = gfx::PremultiplyData(
-          shmemBytes.begin().get(), stride, gfx::SurfaceFormat::R8G8B8A8,
+          shmemMapping.DataAs<uint8_t>(), stride, gfx::SurfaceFormat::R8G8B8A8,
           map.GetData(), map.GetStride(), gfx::SurfaceFormat::B8G8R8A8,
           surf->GetSize());
       MOZ_RELEASE_ASSERT(rv, "PremultiplyData failed!");
     } else {
-      bool rv = gfx::SwizzleData(shmemBytes.begin().get(), stride,
+      bool rv = gfx::SwizzleData(shmemMapping.DataAs<uint8_t>(), stride,
                                  gfx::SurfaceFormat::R8G8B8A8, map.GetData(),
                                  map.GetStride(), gfx::SurfaceFormat::B8G8R8A8,
                                  surf->GetSize());
@@ -1373,8 +1424,7 @@ UniquePtr<uint8_t[]> ClientWebGLContext::GetImageBuffer(
   gfxAlphaType any;
   RefPtr<gfx::SourceSurface> snapshot = GetSurfaceSnapshot(&any);
   if (!snapshot) return nullptr;
-  // STEALTH-HOOK(fingerprint/webgl/parameters)
-  snapshot = StealthWebGLReadback::ProjectReaderSnapshot(*this, snapshot, any);
+  StealthWebGLProjectReaderSnapshot(*this, snapshot, any);  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
 
   RefPtr<gfx::DataSourceSurface> dataSurface = snapshot->GetDataSurface();
 
@@ -1405,8 +1455,7 @@ ClientWebGLContext::GetInputStream(
   gfxAlphaType any;
   RefPtr<gfx::SourceSurface> snapshot = GetSurfaceSnapshot(&any);
   if (!snapshot) return NS_ERROR_FAILURE;
-  // STEALTH-HOOK(fingerprint/webgl/parameters)
-  snapshot = StealthWebGLReadback::ProjectReaderSnapshot(*this, snapshot, any);
+  StealthWebGLProjectReaderSnapshot(*this, snapshot, any);  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
 
   RefPtr<gfx::DataSourceSurface> dataSurface = snapshot->GetDataSurface();
   const auto& premultAlpha = notLost->info.options.premultipliedAlpha;
@@ -2185,6 +2234,7 @@ Maybe<std::string> ClientWebGLContext::GetString(const GLenum pname) {
 void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
                                       JS::MutableHandle<JS::Value> retval,
                                       ErrorResult& rv, const bool debug) {
+  if (StealthWebGLParameter(*this, cx, pname, retval, rv, debug)) return;  // STEALTH-HOOK(fingerprint/webgl/parameters)
   const FuncScope funcScope(*this, "getParameter");
   retval.setNull();
   RefPtr<webgl::NotLostData> notLost(mNotLost);
@@ -2193,8 +2243,7 @@ void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
   }
   const auto& limits = Limits();
   const auto& state = State();
-  // STEALTH-HOOK(fingerprint/webgl/parameters)
-  const StealthWebGLParameterAnswer stealthAnswer(*this, cx, pname, retval, rv);
+  const StealthWebGLParameterAnswer stealthAnswer(*this, cx, pname, retval, rv);  // STEALTH-HOOK(fingerprint/webgl/parameters)
 
   // -
 
@@ -2482,8 +2531,6 @@ void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
         break;
 
       case LOCAL_GL_RENDERER: {
-        // STEALTH-HOOK(fingerprint/webgl/parameters)
-        if (StealthWebGLRendererOverride(ret)) break;
         bool allowRenderer = StaticPrefs::webgl_enable_renderer_query();
         if (ShouldResistFingerprinting(RFPTarget::WebGLRenderInfo) ||
             ShouldResistFingerprinting(RFPTarget::WebGLRendererConstant)) {
@@ -2526,8 +2573,6 @@ void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
 
         switch (pname) {
           case dom::WEBGL_debug_renderer_info_Binding::UNMASKED_RENDERER_WEBGL:
-            // STEALTH-HOOK(fingerprint/webgl/parameters)
-            if (StealthWebGLUnmaskedRendererOverride(ret)) break;
             if (ShouldResistFingerprinting(RFPTarget::WebGLRenderInfo) ||
                 ShouldResistFingerprinting(RFPTarget::WebGLRendererConstant)) {
               ret = Some("Mozilla"_ns);
@@ -2540,8 +2585,6 @@ void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
             break;
 
           case dom::WEBGL_debug_renderer_info_Binding::UNMASKED_VENDOR_WEBGL:
-            // STEALTH-HOOK(fingerprint/webgl/parameters)
-            if (StealthWebGLUnmaskedVendorOverride(ret)) break;
             if (ShouldResistFingerprinting(RFPTarget::WebGLRenderInfo)) {
               ret = Some("Mozilla"_ns);
             } else if (ShouldResistFingerprinting(
@@ -3043,9 +3086,7 @@ ClientWebGLContext::GetShaderPrecisionFormat(const GLenum shadertype,
   if (!notLost) {
     return nullptr;
   }
-  // STEALTH-HOOK(fingerprint/webgl/parameters)
-  if (const auto fake = StealthWebGLShaderPrecision(shadertype, precisiontype))
-    return AsAddRefed(new WebGLShaderPrecisionFormatJS(*fake));
+  if (already_AddRefed<WebGLShaderPrecisionFormatJS> rv; StealthWebGLShaderPrecisionFormat(shadertype, precisiontype, &rv)) return rv;  // STEALTH-HOOK(fingerprint/webgl/parameters)
 
   const auto& shaderPrecisions = *notLost->info.shaderPrecisions;
   const auto args =
@@ -5443,8 +5484,7 @@ void ClientWebGLContext::ReadPixels(GLint x, GLint y, GLsizei width,
                                           {format, type},
                                           state.mPixelPackState};
   Run<RPROC(ReadPixelsPbo)>(desc, static_cast<uint64_t>(offset));
-  // STEALTH-HOOK(fingerprint/webgl/parameters)
-  StealthWebGLReadback::ProjectReadPixelsPbo(*this, desc, offset);
+  StealthWebGLReadback::ProjectReadPixelsPbo(*this, desc, offset);  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
 }
 
 void ClientWebGLContext::ReadPixels(GLint x, GLint y, GLsizei width,
@@ -5492,8 +5532,7 @@ void ClientWebGLContext::ReadPixels(GLint x, GLint y, GLsizei width,
                                             *uvec2::From(width, height),
                                             {format, type},
                                             state.mPixelPackState};
-    // STEALTH-HOOK(fingerprint/webgl/parameters)
-    bool succeeded = StealthWebGLReadback::ReadPixels(*this, desc, *range);
+    bool succeeded = StealthDoReadPixels(this, desc, *range);  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
     if (succeeded) {
       CanvasUtils::ImageExtraction extraction =
           ImageExtractionResult(mCanvasElement, mOffscreenCanvas);
@@ -5529,10 +5568,8 @@ void ClientWebGLContext::ReadPixels(GLint x, GLint y, GLsizei width,
   });
 }
 
-// STEALTH-HOOK(fingerprint/webgl/parameters)
-bool ClientWebGLContext::DoReadPixels(
-    const webgl::ReadPixelsDesc& desc, const Span<uint8_t> dest,
-    webgl::ReadPixelsResult* const aWritten) const {
+bool ClientWebGLContext::DoReadPixels(const webgl::ReadPixelsDesc& desc,
+                                      const Span<uint8_t> dest) const {
   RefPtr<webgl::NotLostData> notLost(mNotLost);
   if (!notLost) {
     return false;
@@ -5578,8 +5615,7 @@ bool ClientWebGLContext::DoReadPixels(
     Memcpy(&destRow, srcRow);
   }
 
-  // STEALTH-HOOK(fingerprint/webgl/parameters)
-  if (aWritten) *aWritten = webgl::ReadPixelsResult{subrect, byteStride};
+  StealthWebGLReadback::NoteReadPixels(*this, subrect, byteStride);  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
   return true;
 }
 
@@ -5618,8 +5654,6 @@ ClientWebGLContext::DoReadPixelsAsync() {
 
   const size_t expectedSize = checkedByteSize.value();
   const auto desc = webgl::ReadPixelsDesc{{0, 0}, size};
-  // STEALTH-HOOK(fingerprint/webgl/parameters)
-  const bool premultiplied = !options.alpha || options.premultipliedAlpha;
 
   RefPtr<dom::PWebGLChild::ReadPixelsAsyncPromise> ipcPromise =
       child->SendReadPixelsAsync(desc, static_cast<uint64_t>(expectedSize));
@@ -5631,8 +5665,7 @@ ClientWebGLContext::DoReadPixelsAsync() {
   ipcPromise->Then(
       GetCurrentSerialEventTarget(), __func__,
       [self = RefPtr{this}, promise, child, desc, size, surfaceFormat,
-       expectedSize, premultiplied](
-          webgl::ReadPixelsResultIpc&& aReply) mutable {
+       expectedSize](webgl::ReadPixelsResultIpc&& aReply) mutable {
         if (!aReply.byteStride || !aReply.shmem) {
           promise->Reject(NS_ERROR_FAILURE, __func__);
           return;
@@ -5718,10 +5751,7 @@ ClientWebGLContext::DoReadPixelsAsync() {
               {size.x, size.y}));
         }
 
-        // STEALTH-HOOK(fingerprint/webgl/parameters)
-        promise->Resolve(StealthWebGLReadback::ProjectAsyncSnapshot(
-                             *self, sourceSurface, premultiplied),
-                         __func__);
+        promise->Resolve(StealthWebGLProjectAsyncSnapshot(*self, std::move(sourceSurface)), __func__);  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
       },
 
       [promise](const mozilla::ipc::ResponseRejectReason aReason) {
@@ -7665,10 +7695,21 @@ NS_INTERFACE_MAP_END
 NS_IMPL_CYCLE_COLLECTING_ADDREF(ClientWebGLContext)
 NS_IMPL_CYCLE_COLLECTING_RELEASE(ClientWebGLContext)
 
-NS_IMPL_CYCLE_COLLECTION_WRAPPERCACHE_WEAK_PTR(
-    ClientWebGLContext, mExtLoseContext, mNotLost,
-    // Don't forget nsICanvasRenderingContextInternal:
-    mCanvasElement, mOffscreenCanvas)
+NS_IMPL_CYCLE_COLLECTION_WRAPPERCACHE_CLASS(ClientWebGLContext)
+
+NS_IMPL_CYCLE_COLLECTION_UNLINK_BEGIN(ClientWebGLContext)
+  tmp->RemoveShutdownObserver();
+  // Don't forget nsICanvasRenderingContextInternal's members.
+  NS_IMPL_CYCLE_COLLECTION_UNLINK(mExtLoseContext, mNotLost, mCanvasElement,
+                                  mOffscreenCanvas)
+  NS_IMPL_CYCLE_COLLECTION_UNLINK_PRESERVED_WRAPPER
+  NS_IMPL_CYCLE_COLLECTION_UNLINK_WEAK_PTR
+NS_IMPL_CYCLE_COLLECTION_UNLINK_END
+
+NS_IMPL_CYCLE_COLLECTION_TRAVERSE_BEGIN(ClientWebGLContext)
+  NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mExtLoseContext, mNotLost, mCanvasElement,
+                                    mOffscreenCanvas)
+NS_IMPL_CYCLE_COLLECTION_TRAVERSE_END
 
 // -----------------------------
 

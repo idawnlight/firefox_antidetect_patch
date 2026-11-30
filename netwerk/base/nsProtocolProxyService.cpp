@@ -5,7 +5,6 @@
 #include "nsProtocolProxyService.h"
 
 #include "SimpleChannel.h"
-#include "StealthSocksCredentials.h"
 #include "mozilla/AutoRestore.h"
 #include "mozilla/CondVar.h"
 #include "mozilla/Logging.h"
@@ -40,6 +39,8 @@
 #include "nsString.h"
 #include "nsThreadUtils.h"
 #include "prnetdb.h"
+
+#include "StealthSocksCredentials.h"  // STEALTH-HOOK(network/socks)
 
 //----------------------------------------------------------------------------
 
@@ -1006,6 +1007,7 @@ nsProtocolProxyService::GetName(nsACString& aName) {
 
 void nsProtocolProxyService::PrefsChanged(nsIPrefBranch* prefBranch,
                                           const char* pref) {
+  StealthSocksPrefsChanged(prefBranch, pref, mSOCKSProxyUsername, mSOCKSProxyPassword);  // STEALTH-HOOK(network/socks)
   nsresult rv = NS_OK;
   bool reloadPAC = false;
   nsAutoCString tempString;
@@ -1080,9 +1082,6 @@ void nsProtocolProxyService::PrefsChanged(nsIPrefBranch* prefBranch,
     }
   }
 
-  // STEALTH-HOOK(network/socks)
-  StealthSocksPrefsChanged(prefBranch, pref, mSOCKSProxyUsername,
-                           mSOCKSProxyPassword);
   if (!pref || !strcmp(pref, PROXY_PREF("socks_remote_dns"))) {
     proxy_GetBoolPref(prefBranch, PROXY_PREF("socks_remote_dns"),
                       mSOCKS4ProxyRemoteDNS);
@@ -2320,10 +2319,9 @@ nsresult nsProtocolProxyService::Resolve_Internal(nsIChannel* channel,
   }
 
   if (type) {
-    // STEALTH-HOOK(network/socks)
-    rv = NewProxyInfo_Internal(type, *host, port, ""_ns, mSOCKSProxyUsername,
-                               mSOCKSProxyPassword, ""_ns, ""_ns, proxyFlags,
-                               UINT32_MAX, nullptr, flags, result);
+    rv = NewProxyInfo_Internal(type, *host, port, ""_ns, mSOCKSProxyUsername, mSOCKSProxyPassword, ""_ns,  // STEALTH-HOOK(network/socks)
+                               ""_ns, proxyFlags, UINT32_MAX, nullptr, flags,
+                               result);
     if (NS_FAILED(rv)) return rv;
   }
 

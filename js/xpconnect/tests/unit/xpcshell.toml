@@ -358,6 +358,8 @@ head = "head_ongc.js"
 
 ["test_scriptable_nsIClassInfo.js"]
 
+["test_stealth_hybrid_xrays_options.js"]  # STEALTH-HOOK(automation/hybrid-xrays)
+
 ["test_storage.js"]
 
 ["test_structuredClone.js"]

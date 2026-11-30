@@ -684,10 +684,7 @@ interface nsIDocShell : nsIDocShellTreeItem
    * @see nsISHEntry synchronizeLayoutHistoryState().
    */
   void synchronizeLayoutHistoryState();
-
-  // STEALTH-HOOK(automation/docshell-attrs): see FEATURE.md
-  attribute boolean fileInputInterceptionEnabled;
-  attribute boolean bypassCSPEnabled;
+  attribute boolean fileInputInterceptionEnabled;  // STEALTH-HOOK(automation/docshell-attrs)
 
   /**
    * This attempts to save any applicable layout history state (like
@@ -698,6 +695,7 @@ interface nsIDocShell : nsIDocShellTreeItem
    * until session history state is moved into the parent process.
    */
   void persistLayoutHistoryState();
+  attribute boolean bypassCSPEnabled;  // STEALTH-HOOK(automation/docshell-attrs)
 
   /**
    * Cancels the planned form submission navigation, if there is any.

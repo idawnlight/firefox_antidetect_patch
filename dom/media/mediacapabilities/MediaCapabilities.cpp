@@ -16,7 +16,6 @@
 #include "MediaInfo.h"
 #include "MediaRecorder.h"
 #include "PDMFactorySupport.h"
-#include "StealthMediaDeclaration.h"  // STEALTH-HOOK(fingerprint/media/decode-declaration)
 #include "VPXDecoder.h"
 #include "VideoUtils.h"
 #include "WindowRenderer.h"
@@ -43,6 +42,8 @@
 #include "mozilla/media/webrtc/H264FmtpParser.h"
 #include "nsContentUtils.h"
 #include "nsIPrincipal.h"
+
+#include "StealthMediaDeclaration.h"  // STEALTH-HOOK(fingerprint/media/decode-declaration)
 
 namespace mozilla::dom {
 enum class CodecSupport : uint8_t { Supported, Unsupported, Unknown };
@@ -296,7 +297,7 @@ static ProbeAllocPolicy* GetProbeAllocPolicy() {
     RefPtr<TaskQueue> queue =
         TaskQueue::Create(GetMediaThreadPool(MediaThreadType::PLATFORM_DECODER),
                           "MediaCapabilities::ProbeAllocPolicy");
-    return MakeUnique<ProbeAllocPolicy>(
+    return std::make_unique<ProbeAllocPolicy>(
         queue, MakeRefPtr<SingleAllocPolicy>(TrackInfo::TrackType::kVideoTrack,
                                              queue));
   }();
@@ -1355,10 +1356,7 @@ void MediaCapabilities::CreateNonWebRTCDecodingInfo(
                holder->Complete();
                nsIGlobalObject* global = holder->GetParentObject();
                NS_ENSURE_TRUE_VOID(global);
-               // STEALTH-HOOK(fingerprint/media/decode-declaration)
-               if (auto d = StealthDeclaredDecodingInfoFor(aConfiguration)) {
-                 return promise->MaybeResolve(std::move(*d));
-               }
+               if (auto d = StealthDeclaredDecodingInfoFor(aConfiguration)) return promise->MaybeResolve(std::move(*d));  // STEALTH-HOOK(fingerprint/media/decode-declaration)
                if (aValue.IsReject()) {
                  MediaCapabilitiesDecodingInfo info;
                  info.mSupported = false;

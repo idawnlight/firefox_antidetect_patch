@@ -43,6 +43,8 @@
 #include "nsStyleConsts.h"
 #include "nsStyleStruct.h"
 
+#include "StealthRemoteLayerOffset.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+
 using namespace mozilla;
 using namespace mozilla::dom;
 using namespace mozilla::gfx;
@@ -901,8 +903,7 @@ void nsSubDocumentFrame::DidSetComputedStyle(ComputedStyle* aOldComputedStyle) {
 }
 
 nsIFrame* NS_NewSubDocumentFrame(PresShell* aPresShell, ComputedStyle* aStyle) {
-  return new (aPresShell)
-      nsSubDocumentFrame(aStyle, aPresShell->GetPresContext());
+  return new nsSubDocumentFrame(aStyle, aPresShell->GetPresContext());
 }
 
 NS_IMPL_FRAMEARENA_HELPERS(nsSubDocumentFrame)
@@ -1296,7 +1297,7 @@ WebRenderCommandsResult nsDisplayRemote::CreateWebRenderCommands(
   nscoord auPerDevPixel = mFrame->PresContext()->AppUnitsPerDevPixel();
   nsPoint layerOffset =
       aDisplayListBuilder->ToReferenceFrame(mFrame) + destRect.TopLeft();
-  mOffset = LayoutDevicePoint::FromAppUnits(layerOffset, auPerDevPixel);
+  mOffset = StealthRemoteLayerOffset(mFrame, LayoutDevicePoint::FromAppUnits(layerOffset, auPerDevPixel));  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 
   destRect.MoveTo(0, 0);
   auto rect = LayoutDeviceRect::FromAppUnits(destRect, auPerDevPixel);

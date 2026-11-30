@@ -3,7 +3,6 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 #include "nsParentalControlsService.h"
-#include "StealthParentalControls.h"  // STEALTH-HOOK(network/doh)
 #include "nsComponentManagerUtils.h"
 #include "nsString.h"
 #include "nsIArray.h"
@@ -16,9 +15,11 @@
 #include "nsIXULAppInfo.h"
 #include "nsWindowsHelpers.h"
 #include "nsIWindowsRegKey.h"
-#include "mozilla/UniquePtr.h"
 
 #include <sddl.h>
+#include <memory>
+
+#include "StealthParentalControls.h"  // STEALTH-HOOK(network/doh)
 
 using namespace mozilla;
 
@@ -41,7 +42,7 @@ static nsAutoString GetUserSid() {
     return ret;
   }
 
-  UniquePtr<char[]> buf = MakeUnique<char[]>(bufLen);
+  auto buf = std::make_unique<char[]>(bufLen);
   success = ::GetTokenInformation(token, TokenUser, buf.get(), bufLen, &bufLen);
   MOZ_ASSERT(success);
 
@@ -60,7 +61,7 @@ static nsAutoString GetUserSid() {
 
 nsParentalControlsService::nsParentalControlsService()
     : mEnabled(false), mProvider(0), mPC(nullptr) {
-  if (StealthParentalControlsDeclared(&mEnabled)) { return; }  // STEALTH-HOOK(network/doh)
+  if (StealthParentalControlsDeclared()) return;  // STEALTH-HOOK(network/doh)
   // On at least some builds of Windows 10, the old parental controls API no
   // longer exists, so we have to pull the info we need out of the registry.
   nsAutoString regKeyName;

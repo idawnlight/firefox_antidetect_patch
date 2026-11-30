@@ -10,7 +10,6 @@
 #include "mozilla/chrome/RegistryMessageUtils.h"
 #include "mozilla/dom/ContentParent.h"
 #include "mozilla/ipc/URIUtils.h"
-#include "mozilla/net/StealthBranding.h"
 #include "nsEscape.h"
 #include "nsIChannel.h"
 #include "nsIClassInfoImpl.h"
@@ -678,7 +677,7 @@ nsresult SubstitutingProtocolHandler::HasSubstitution(
   return NS_OK;
 }
 
-nsresult SubstitutingProtocolHandler::ResolveURI(nsIURI* uri,
+nsresult SubstitutingProtocolHandler::ResolveURI_Mozilla(nsIURI* uri,  // STEALTH-HOOK(fingerprint/js-surface/branding)
                                                  nsACString& result) {
   nsresult rv;
 
@@ -701,8 +700,7 @@ nsresult SubstitutingProtocolHandler::ResolveURI(nsIURI* uri,
   if (NS_FAILED(rv)) return rv;
 
   if (ResolveSpecialCases(host, path, pathname, result)) {
-    // STEALTH-HOOK(fingerprint/js-surface/branding)
-    return StealthBrandingRedirect(result);
+    return NS_OK;
   }
 
   nsCOMPtr<nsIURI> baseURI;
@@ -747,12 +745,6 @@ nsresult SubstitutingProtocolHandler::ResolveURI(nsIURI* uri,
   }
 
   if (NS_WARN_IF(NS_FAILED(rv))) {
-    return rv;
-  }
-
-  // STEALTH-HOOK(fingerprint/js-surface/branding)
-  rv = StealthBrandingRedirect(result);
-  if (NS_FAILED(rv)) {
     return rv;
   }
 

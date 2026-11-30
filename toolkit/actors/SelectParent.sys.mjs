@@ -5,6 +5,8 @@
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
+import { StealthScreenRectToReal } from "resource://gre/modules/StealthScreenMap.sys.mjs";  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+
 const lazy = {};
 
 let prefsChanged = false;
@@ -870,7 +872,7 @@ export class SelectParent extends JSWindowActorParent {
         SelectParentHelper.open(
           this.relevantBrowser,
           menulist,
-          data.rect,
+          StealthScreenRectToReal(this.browsingContext, data.rect),  // STEALTH-HOOK(fingerprint/screen-window/geometry)
           data.isOpenedViaTouch,
           this
         );

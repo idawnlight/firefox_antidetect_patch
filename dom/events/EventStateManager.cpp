@@ -81,6 +81,7 @@
 #include "nsCOMPtr.h"
 #include "nsComboboxControlFrame.h"
 #include "nsCommandParams.h"
+#include "nsComputedDOMStyle.h"
 #include "nsContentAreaDragDrop.h"
 #include "nsContentUtils.h"
 #include "nsCopySupport.h"
@@ -130,6 +131,8 @@
 #ifdef XP_MACOSX
 #  import <ApplicationServices/ApplicationServices.h>
 #endif
+
+#include "StealthDragGesture.h"  // STEALTH-HOOK(automation/input)
 
 namespace mozilla {
 
@@ -1835,11 +1838,12 @@ static bool IsAccessKeyTarget(Element* aElement, nsAString& aKey) {
     return false;
   }
 
-  if (!aElement->IsXULElement()) {
+  if (!aElement->IsXULElement() &&
+      !nsContentUtils::IsChromeDoc(aElement->OwnerDoc())) {
     return true;
   }
 
-  // For XUL we do visibility checks.
+  // For XUL and chrome docs we do visibility checks.
   nsIFrame* frame = aElement->GetPrimaryFrame();
   if (!frame) {
     return false;
@@ -1859,9 +1863,10 @@ static bool IsAccessKeyTarget(Element* aElement, nsAString& aKey) {
     return true;
   }
 
-  // XUL label elements are never focusable, so we need to check for them
+  // label elements are never focusable, so we need to check for them
   // explicitly before giving up.
-  if (aElement->IsXULElement(nsGkAtoms::label)) {
+  if (aElement->IsXULElement(nsGkAtoms::label) ||
+      aElement->IsHTMLElement(nsGkAtoms::label)) {
     return true;
   }
 
@@ -2535,7 +2540,8 @@ void EventStateManager::FireContextClick() {
   // |mCurrentTarget| when we're through because no one else is doing anything
   // more with this event and it will get reset on the very next event to the
   // correct frame).
-  mCurrentTarget = mPresContext->GetPrimaryFrameFor(mGestureDownContent);
+  mCurrentTarget =
+      mPresContext->GetPrimaryOrAreaImageFrameFor(mGestureDownContent);
   // make sure the widget sticks around
   nsCOMPtr<nsIWidget> targetWidget;
   if (mCurrentTarget && (targetWidget = mCurrentTarget->GetNearestWidget())) {
@@ -2672,7 +2678,7 @@ void EventStateManager::BeginTrackingDragGesture(
   mGestureModifiers = aMouseDownOrTouchDragEvent.mModifiers;
   mGestureDownButtons = aMouseDownOrTouchDragEvent.mButtons;
   mGestureDownButton = aMouseDownOrTouchDragEvent.mButton;
-  mGestureDownFromJuggler = aMouseDownOrTouchDragEvent.mJugglerEventId != 0;
+  StealthDragGestureBegin(mGestureDownFromJuggler, aMouseDownOrTouchDragEvent);  // STEALTH-HOOK(automation/input)
 
   if (aMouseDownOrTouchDragEvent.mMessage != eMouseTouchDrag &&
       StaticPrefs::ui_click_hold_context_menus()) {
@@ -2826,14 +2832,7 @@ void EventStateManager::GenerateDragGesture(
   if (!IsTrackingDragGesture()) {
     return;
   }
-
-  // STEALTH-HOOK(automation/input): B288, see FEATURE.md
-  if (const WidgetMouseEvent* mouseEvent =
-          aMouseOrTouchOrPointerEvent.AsMouseEvent()) {
-    if ((mouseEvent->mJugglerEventId != 0) != mGestureDownFromJuggler) {
-      return;
-    }
-  }
+  if (StealthSkipDragGesture(mGestureDownFromJuggler, aMouseOrTouchOrPointerEvent)) return;  // STEALTH-HOOK(automation/input)
 
   AutoWeakFrame targetFrameBefore = mCurrentTarget;
   auto autoRestore = MakeScopeExit([&] { mCurrentTarget = targetFrameBefore; });
@@ -2842,7 +2841,7 @@ void EventStateManager::GenerateDragGesture(
   // Try to find a suitable frame by looping through the ancestors chain.
   for (auto* content :
        mGestureDownFrameOwner->InclusiveFlatTreeAncestorsOfType<nsIContent>()) {
-    if (nsIFrame* target = content->GetPrimaryFrame()) {
+    if (nsIFrame* target = nsLayoutUtils::GetPrimaryOrAreaImageFrame(content)) {
       mCurrentTarget = target;
 
       if (content != mGestureDownFrameOwner) {
@@ -4239,7 +4238,7 @@ nsresult EventStateManager::PostHandleEvent(nsPresContext* aPresContext,
         //
         // TODO: Probably this should be moved to Element::PostHandleEvent.
         for (; newFocus; newFocus = newFocus->GetFlattenedTreeParentElement()) {
-          nsIFrame* frame = newFocus->GetPrimaryFrame();
+          nsIFrame* frame = nsLayoutUtils::GetPrimaryOrAreaImageFrame(newFocus);
           if (!frame) {
             continue;
           }
@@ -4472,7 +4471,11 @@ nsresult EventStateManager::PostHandleEvent(nsPresContext* aPresContext,
             break;
           }
 
+          AutoWeakFrame weakScrollTarget(scrollTarget);
           ScrollbarsForWheel::SetActiveScrollTarget(scrollTarget);
+          if (scrollTarget && !weakScrollTarget.IsAlive()) {
+            break;
+          }
 
           ScrollContainerFrame* rootScrollContainerFrame =
               !mCurrentTarget
@@ -5307,7 +5310,8 @@ class MOZ_STACK_CLASS ESMEventCB : public EventDispatchingCallback {
   MOZ_CAN_RUN_SCRIPT
   void HandleEvent(EventChainPostVisitor& aVisitor) override {
     if (aVisitor.mPresContext) {
-      nsIFrame* frame = aVisitor.mPresContext->GetPrimaryFrameFor(mTarget);
+      nsIFrame* frame =
+          aVisitor.mPresContext->GetPrimaryOrAreaImageFrameFor(mTarget);
       if (frame) {
         frame->HandleEvent(aVisitor.mPresContext, aVisitor.mEvent->AsGUIEvent(),
                            &aVisitor.mEventStatus);
@@ -5339,8 +5343,8 @@ static UniquePtr<WidgetMouseEvent> CreateMouseOrPointerWidgetEvent(
   if (IsPointerEventMessage(aMessage)) {
     AUTO_PROFILER_LABEL("CreateMouseOrPointerWidgetEvent", OTHER);
 
-    newEvent = MakeUnique<WidgetPointerEvent>(aMouseEvent->IsTrusted(),
-                                              aMessage, aMouseEvent->mWidget);
+    newEvent = std::make_unique<WidgetPointerEvent>(
+        aMouseEvent->IsTrusted(), aMessage, aMouseEvent->mWidget);
     if (const WidgetPointerEvent* const sourcePointerEvent =
             aMouseEvent->AsPointerEvent()) {
       WidgetPointerEvent* const newPointerEvent =
@@ -5351,9 +5355,9 @@ static UniquePtr<WidgetMouseEvent> CreateMouseOrPointerWidgetEvent(
       // Not assigning mFromTouchEvent
     }
   } else {
-    newEvent = MakeUnique<WidgetMouseEvent>(aMouseEvent->IsTrusted(), aMessage,
-                                            aMouseEvent->mWidget,
-                                            WidgetMouseEvent::eReal);
+    newEvent = std::make_unique<WidgetMouseEvent>(
+        aMouseEvent->IsTrusted(), aMessage, aMouseEvent->mWidget,
+        WidgetMouseEvent::eReal);
   }
 
   // Inherit whether the event is synthesized by the test API or not.
@@ -5434,7 +5438,7 @@ EventStateManager::DispatchMouseOrPointerBoundaryEvent(
       return nullptr;
     }
     nsIFrame* const pointerLockedFrame =
-        mPresContext->GetPrimaryFrameFor(pointerLockedElement);
+        mPresContext->GetPrimaryOrAreaImageFrameFor(pointerLockedElement);
     if (NS_WARN_IF(!pointerLockedFrame)) {
       return nullptr;
     }
@@ -5452,7 +5456,7 @@ EventStateManager::DispatchMouseOrPointerBoundaryEvent(
   // from the tree.
   nsCOMPtr<nsIWidget> targetWidget;
   if (nsIFrame* const targetFrame =
-          mPresContext->GetPrimaryFrameFor(aTargetContent)) {
+          mPresContext->GetPrimaryOrAreaImageFrameFor(aTargetContent)) {
     targetWidget = targetFrame->GetNearestWidget();
   }
 
@@ -5486,7 +5490,8 @@ EventStateManager::DispatchMouseOrPointerBoundaryEvent(
         // old target and then dispatch a cross-process event. (mCurrentTarget
         // will be set back below.) HandleCrossProcessEvent will query for the
         // proper target via GetEventTarget which will return mCurrentTarget.
-        mCurrentTarget = mPresContext->GetPrimaryFrameFor(targetContent);
+        mCurrentTarget =
+            mPresContext->GetPrimaryOrAreaImageFrameFor(targetContent);
         HandleCrossProcessEvent(remoteEvent.get(), &status);
       } else if (aMessage == eMouseOver) {
         UniquePtr<WidgetMouseEvent> remoteEvent =
@@ -6447,7 +6452,8 @@ nsresult EventStateManager::InitAndDispatchClickEvent(
   nsIFrame* targetFrame = aCurrentTarget;
   if (aOverrideClickTarget) {
     target = aOverrideClickTarget;
-    targetFrame = aOverrideClickTarget->GetPrimaryFrame();
+    targetFrame =
+        nsLayoutUtils::GetPrimaryOrAreaImageFrame(aOverrideClickTarget);
   }
 
   if (!target->IsInComposedDoc()) {
@@ -6559,7 +6565,8 @@ nsresult EventStateManager::DispatchClickEvents(
 
   bool fireAuxClick = notDispatchToContents;
 
-  AutoWeakFrame currentTarget = aClickTarget->GetPrimaryFrame();
+  AutoWeakFrame currentTarget =
+      nsLayoutUtils::GetPrimaryOrAreaImageFrame(aClickTarget);
   nsresult rv = InitAndDispatchClickEvent(
       aMouseUpEvent, aStatus, ePointerClick, aPresShell, aClickTarget,
       currentTarget, notDispatchToContents, aOverrideClickTarget);
@@ -6750,7 +6757,8 @@ nsIFrame* EventStateManager::GetEventTarget() {
   }
 
   if (mCurrentTargetContent) {
-    mCurrentTarget = mPresContext->GetPrimaryFrameFor(mCurrentTargetContent);
+    mCurrentTarget =
+        mPresContext->GetPrimaryOrAreaImageFrameFor(mCurrentTargetContent);
     if (mCurrentTarget) {
       return mCurrentTarget;
     }
@@ -6903,7 +6911,9 @@ bool EventStateManager::SetContentState(nsIContent* aContent,
         NS_ASSERTION(!aContent || aContent->GetComposedDoc() ==
                                       mPresContext->PresShell()->GetDocument(),
                      "Unexpected document");
-        nsIFrame* frame = aContent ? aContent->GetPrimaryFrame() : nullptr;
+        nsIFrame* frame =
+            aContent ? nsLayoutUtils::GetPrimaryOrAreaImageFrame(aContent)
+                     : nullptr;
         if (frame && nsLayoutUtils::IsViewportScrollbarFrame(frame)) {
           // The scrollbars of viewport should not ignore the hover state.
           // Because they are *not* the content of the web page.

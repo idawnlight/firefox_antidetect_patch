@@ -3,7 +3,6 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 #include "nsScreen.h"
-#include "StealthDeclarationGate.h"  // STEALTH-HOOK(fingerprint/screen-window/screen)
 
 #include "mozilla/GeckoBindings.h"
 #include "mozilla/dom/BrowsingContextBinding.h"
@@ -19,6 +18,8 @@
 #include "nsLayoutUtils.h"
 #include "nsPIDOMWindowInlines.h"
 #include "nsPresContext.h"
+
+#include "StealthDeclarationGate.h"  // STEALTH-HOOK(fingerprint/screen-window/screen)
 
 using namespace mozilla;
 using namespace mozilla::dom;
@@ -46,8 +47,7 @@ NS_IMPL_CYCLE_COLLECTION_INHERITED(nsScreen, DOMEventTargetHelper,
                                    mScreenOrientation)
 
 int32_t nsScreen::PixelDepth() {
-  // STEALTH-HOOK(fingerprint/screen-window/screen)
-  if (int32_t declared = gfx::StealthDeclaredPixelDepth()) return declared;
+  if (int32_t declared = gfx::StealthDeclaredPixelDepth()) return declared;  // STEALTH-HOOK(fingerprint/screen-window/screen)
   // Return 24 to prevent fingerprinting.
   if (ShouldResistFingerprinting(RFPTarget::ScreenPixelDepth)) {
     return 24;
@@ -71,8 +71,7 @@ nsDeviceContext* nsScreen::GetDeviceContext() const {
 }
 
 CSSIntRect nsScreen::GetRect() {
-  // STEALTH-HOOK(fingerprint/screen-window/screen)
-  if (auto declared = gfx::StealthDeclaredScreenRect()) return *declared;
+  if (auto declared = gfx::StealthDeclaredScreenRect()) return *declared;  // STEALTH-HOOK(fingerprint/screen-window/screen)
   // Return window inner rect to prevent fingerprinting.
   if (ShouldResistFingerprinting(RFPTarget::ScreenRect)) {
     return GetTopWindowInnerRectForRFP();
@@ -105,8 +104,7 @@ CSSIntRect nsScreen::GetRect() {
 }
 
 CSSIntRect nsScreen::GetAvailRect() {
-  // STEALTH-HOOK(fingerprint/screen-window/screen)
-  if (auto declared = gfx::StealthDeclaredAvailRect()) return *declared;
+  if (auto declared = gfx::StealthDeclaredAvailRect()) return *declared;  // STEALTH-HOOK(fingerprint/screen-window/screen)
   // Return window inner rect to prevent fingerprinting.
   if (ShouldResistFingerprinting(RFPTarget::ScreenAvailRect)) {
     return GetTopWindowInnerRectForRFP();

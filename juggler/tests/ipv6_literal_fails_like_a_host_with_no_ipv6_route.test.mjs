@@ -139,8 +139,8 @@ test('an IPv4 destination is AF_INET, never mapped: nothing in the resolver or t
   assert.match(fix, /memset\(proxyp \+ 10, 0xff, 2\);/);
   assert.match(fix, /\(char\*\)&mInternalProxyAddr\.inet\.ip/);
   const connect = body(socks, 'PRStatus nsSOCKSSocketInfo::ConnectToProxy(PRFileDesc* fd) {');
-  assert.ok(connect.indexOf('FixupAddressFamily(fd, &proxy)') < connect.indexOf('StealthConnect('));
-  assert.match(connect, /StealthConnect\(fd->lower, proxy, StealthConnectTarget::kSocksProxyHop,/);
+  assert.ok(connect.indexOf('FixupAddressFamily(fd, &proxy)') < connect.indexOf('StealthHopConnect(this, '));
+  assert.match(connect, /StealthHopConnect\(this, fd->lower->methods->connect\)\(fd->lower, &prProxy, mTimeout\)/);
   for (const rel of ['netwerk/dns/nsHostResolver.cpp', 'netwerk/dns/DNSUtils.cpp', 'netwerk/dns/nsDNSService2.cpp', 'netwerk/dns/TRR.cpp', 'netwerk/dns/DNSPacket.cpp'])
     assert.doesNotMatch(read(rel), /u8\[10\] = 0xff|memset\([^)]*0xff, 2\)|IPv6ADDR_IS_V4MAPPED|PR_IpAddrV4Mapped/, rel);
 });
@@ -155,34 +155,52 @@ test('the connect wrapper reads the declaration, fails without touching the netw
   assert.match(impl, /#include "mozilla\/StaticPrefs_network\.h"/);
 });
 
-test('nsSocketTransport::InitiateSocket connects through the wrapper; a SOCKS destination is exempt', () => {
+test('nsSocketTransport::InitiateSocket connects only through the wrapper; a SOCKS destination is exempt', () => {
   const sock = read('netwerk/base/nsSocketTransport2.cpp');
   assert.match(sock, /#include "StealthIPv6Literal\.h"\s+\/\/ STEALTH-HOOK\(network\/ipv6-literal\)/);
   const init = body(sock, 'nsresult nsSocketTransport::InitiateSocket() {');
-  // The only connect of the function is the wrapper, on the line the hook marks.
+  // The only entry: the one connect of the function is the wrapper, and no other code of the file starts a connect.
   assert.equal(init.match(/= PR_Connect\(/g), null);
+  const code = sock.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
+  assert.equal(code.match(/\bPR_Connect\(/g), null);
   const lines = init.split('\n').filter(l => l.includes('StealthConnect('));
   assert.equal(lines.length, 1);
   assert.ok(lines[0].includes(HOOK), 'the hook is on the line');
-  // Behind a SOCKS proxy mNetAddr is the destination, which the proxy reaches, not this host:
-  // neither the IPv6 route rule nor the IPv4-mapped rule applies to it.
-  const at = init.indexOf('StealthConnect(');
-  assert.match(init.slice(Math.max(0, at - 500), at + 500),
-    /mProxyTransparent && !mProxyHost\.IsEmpty\(\)\s*\?\s*StealthConnectTarget::kBehindSocksProxy\s*:\s*StealthConnectTarget::kDirect/);
-  // The failure is read like a connect() failure, on the very next line.
-  assert.match(init.slice(at, at + 400), /PRErrorCode code = PR_GetError\(\);/);
   assert.equal(sock.match(/StealthConnect\(/g).length, 1);
+  // The transport itself is handed over: PR_Connect's own arguments, and one of ours in front.
+  assert.match(lines[0], /status = StealthConnect\(this, fd, &prAddr, NS_SOCKET_CONNECT_TIMEOUT\);/);
+  // One line of ours in the class: the friend that reads the three fields (the destination the socket resolved, and
+  // the transport's own proxy fields).
+  const header = read('netwerk/base/nsSocketTransport2.h');
+  assert.match(header, /  friend class nsSocketInputStream;\n  friend struct StealthSocketTransportAccess;  \/\/ STEALTH-HOOK\(network\/ipv6-literal\)\n  friend class nsSocketOutputStream;\n/);
+  assert.match(read('netwerk/base/StealthIPv6Literal.cpp'), /static PRStatus Connect\(nsSocketTransport\* aTransport, PRFileDesc\* aFd,\s+const PRNetAddr\* aPrAddr, PRIntervalTime aTimeout\) \{\s+return StealthConnect\(aTransport->mNetAddr, aTransport->mProxyTransparent,\s+aTransport->mProxyHost, aFd, aPrAddr, aTimeout\);/);
+  // The failure is read like a connect() failure, on the very next line.
+  const at = init.indexOf('StealthConnect(');
+  assert.match(init.slice(at, at + 400), /PRErrorCode code = PR_GetError\(\);/);
+  // Behind a SOCKS proxy mNetAddr is the destination, which the proxy reaches, not this host: neither the IPv6
+  // route rule nor the IPv4-mapped rule applies to it. The decision is made in our function, on those fields.
+  const impl = read('netwerk/base/StealthIPv6Literal.cpp');
+  const fn = body(impl, 'PRStatus StealthConnect(const NetAddr& aAddr, bool aProxyTransparent,');
+  assert.match(fn, /aProxyTransparent && !aProxyHost\.IsEmpty\(\)\s*\?\s*StealthConnectTarget::kBehindSocksProxy\s*:\s*StealthConnectTarget::kDirect/);
+  assert.match(fn, /return StealthConnect\(aFd, aAddr, target, aPrAddr, aTimeout\);/);
 });
 
 test('the SOCKS layer reaches its proxy through the wrapper: the route rule applies, the mapped rule does not', () => {
   const socks = read('netwerk/socket/nsSOCKSIOLayer.cpp');
   assert.match(socks, /#include "StealthIPv6Literal\.h"\s+\/\/ STEALTH-HOOK\(network\/ipv6-literal\)/);
   const fn = body(socks, 'PRStatus nsSOCKSSocketInfo::ConnectToProxy(PRFileDesc* fd) {');
-  const lines = fn.split('\n').filter(l => l.includes('StealthConnect('));
+  const lines = fn.split('\n').filter(l => l.includes('StealthHopConnect('));
   assert.equal(lines.length, 1);
   assert.ok(lines[0].includes(HOOK), 'the hook is on the line');
-  assert.match(lines[0], /StealthConnect\(fd->lower, proxy, StealthConnectTarget::kSocksProxyHop, &prProxy, mTimeout\)/);
-  assert.equal(fn.match(/methods->connect\(/g), null);
+  // Mozilla's own sub-expression, the layer's connect, inside our call with `this` in front: the function that is called is
+  // chosen before anything is sent, and Mozilla's arguments stay as Mozilla wrote them.
+  assert.match(lines[0], /status = StealthHopConnect\(this, fd->lower->methods->connect\)\(fd->lower, &prProxy, mTimeout\);/);
+  assert.equal(fn.match(/StealthConnect\(/g), null);
+  // The function it returns: the connect with the target of the hop (the proxy's own address, never a page's literal), the
+  // address taken from the PRNetAddr the call carries.
+  const hop = read('netwerk/base/StealthIPv6Literal.cpp');
+  assert.match(hop, /static PRStatus StealthHopConnectCall\(PRFileDesc\* aFd, const PRNetAddr\* aPrAddr,\s+PRIntervalTime aTimeout\) \{\s+return StealthConnect\(aFd, NetAddr\(aPrAddr\),\s+StealthConnectTarget::kSocksProxyHop, aPrAddr,\s+aTimeout\);/);
+  assert.match(hop, /PRConnectFN StealthHopConnect\(nsSOCKSSocketInfo\*, PRConnectFN\) \{\s+return StealthHopConnectCall;/);
 });
 
 test('no other code decides: neither the HTTP channel, nor the DNS service, nor the resolver is hooked', () => {
@@ -191,7 +209,7 @@ test('no other code decides: neither the HTTP channel, nor the DNS service, nor 
     assert.doesNotMatch(read(rel), /StealthIPv6/, rel);
 });
 
-test('the build lists the source, and the gtest runs in a suite the candidate filter selects', () => {
+test('the build lists the source, and the gtest runs in a suite the candidate filter selects', (t) => {
   assert.match(read('netwerk/base/moz.build'), /UNIFIED_SOURCES \+= \["StealthIPv6Literal\.cpp"\]\s+# STEALTH-HOOK\(network\/ipv6-literal\)/);
   assert.match(read('netwerk/test/gtest/moz.build'), /include\("stealth\.build"\)  # STEALTH-HOOK\(network\/socks\)/);
   assert.match(read('netwerk/test/gtest/stealth.build'), /SOURCES \+= \[[^\]]*"TestStealthIPv6Literal\.cpp",/);
@@ -203,6 +221,11 @@ test('the build lists the source, and the gtest runs in a suite the candidate fi
   assert.match(test, /TEST\(StealthDeclaredNetwork, AnIPv4MappedAddressIsLeftAloneBehindAProxyAndOnTheProxyHop\)/);
   for (const row of ['2001:db8::1', '::1', 'fe80::1', 'ff02::1', '::ffff:192.0.2.4', '::ffff:127.0.0.1', '::ffff:0:192.0.2.4', '::192.0.2.4', '"::"', '192.0.2.4'])
     assert.ok(test.includes(row), row);
-  assert.match(read('.github/workflows/release.yml'), /StealthDeclaredNetwork\.\*/);
-  assert.match(read('scripts/release_plan.py'), /StealthDeclaredNetwork\.\*/);
+  // The candidate filter and the plan name the suite (checked where each file exists).
+  for (const rel of ['.github/workflows/release.yml', 'scripts/release_plan.py']) {
+    if (fs.existsSync(path.join(TREE, rel)))
+      assert.match(read(rel), /StealthDeclaredNetwork\.\*/, rel);
+    else
+      t.diagnostic(`${rel} is absent from this tree: its candidate-filter check is skipped`);
+  }
 });

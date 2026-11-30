@@ -25,9 +25,6 @@
               '../nrappkit/src/util/libekr',
               '../nrappkit/src/port/generic/include',
 
-              # transport dir — for nr_stealth_network.h
-              '../..',
-
               # INTERNAL
               "./src/crypto",
               "./src/ice",
@@ -79,6 +76,13 @@
                 # STUN
                 "./src/stun/addrs.cpp",
                 "./src/stun/addrs.h",
+                "./src/stun/addrs-bsd.cpp",
+                "./src/stun/addrs-bsd.h",
+                "./src/stun/addrs-netlink.cpp",
+                "./src/stun/addrs-netlink.h",
+                "./src/stun/addrs-netlink-wireless.cpp",
+                "./src/stun/addrs-win32.cpp",
+                "./src/stun/addrs-win32.h",
                 "./src/stun/nr_socket_turn.cpp",
                 "./src/stun/nr_socket_turn.h",
                 "./src/stun/nr_socket_buffered_stun.cpp",
@@ -113,11 +117,8 @@
 
           'defines' : [
               'SANITY_CHECKS',
-              'USE_TURN',
-              'USE_ICE',
               'USE_RFC_3489_BACKWARDS_COMPATIBLE',
               'USE_STUN_PEDANTIC',
-              'USE_TURN',
               'NR_SOCKET_IS_VOID_PTR',
               'restrict=',
               'R_PLATFORM_INT_TYPES=<stdint.h>',
@@ -175,8 +176,6 @@
                 'defines' : [
                     'WIN32',
                     '_WINSOCK_DEPRECATED_NO_WARNINGS',
-                    'USE_ICE',
-                    'USE_TURN',
                     'USE_RFC_3489_BACKWARDS_COMPATIBLE',
                     'USE_STUN_PEDANTIC',
                     '_CRT_SECURE_NO_WARNINGS',

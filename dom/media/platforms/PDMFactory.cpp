@@ -31,7 +31,6 @@
 #include "mozilla/gfx/gfxVars.h"
 #include "mozilla/ipc/UtilityMediaServiceParent.h"
 #include "mozilla/layers/ImageBridgeChild.h"
-#include "StealthMediaDeclaration.h"
 #include "nsIXULRuntime.h"  // for BrowserTabsRemoteAutostart
 #include "nsPrintfCString.h"
 
@@ -59,6 +58,8 @@
 #include <functional>
 
 #include "FFVPXRuntimeLinker.h"
+
+#include "StealthMediaDeclaration.h"  // STEALTH-HOOK(fingerprint/media/decode-declaration)
 
 using DecodeSupport = mozilla::media::DecodeSupport;
 using DecodeSupportSet = mozilla::media::DecodeSupportSet;
@@ -490,10 +491,7 @@ DecodeSupportSet PDMFactory::SupportsMimeType(
 DecodeSupportSet PDMFactory::Supports(
     const SupportDecoderParams& aParams,
     DecoderDoctorDiagnostics* aDiagnostics) const {
-  // STEALTH-HOOK(fingerprint/media/decode-declaration)
-  if (auto declared = StealthDeclaredDecodeSupportSet(aParams.MimeType())) {
-    return *declared;
-  }
+  if (DecodeSupportSet declared; StealthDeclaredDecodeSupportFor(aParams, &declared)) return declared;  // STEALTH-HOOK(fingerprint/media/decode-declaration)
   if (mEMEPDM) {
     return mEMEPDM->Supports(aParams, aDiagnostics);
   }
@@ -511,10 +509,7 @@ DecodeSupportSet PDMFactory::Supports(
 
 RefPtr<PDMSupportsDecoderPromise> PDMFactory::SupportsAsync(
     const SupportDecoderParams& aParams) const {
-  // STEALTH-HOOK(fingerprint/media/decode-declaration)
-  if (auto declared = StealthDeclaredDecodeSupportSet(aParams.MimeType())) {
-    return PDMSupportsDecoderPromise::CreateAndResolve(*declared, __func__);
-  }
+  if (auto declared = StealthDeclaredDecodeSupportAsyncFor(aParams)) return declared;  // STEALTH-HOOK(fingerprint/media/decode-declaration)
   if (mEMEPDM) {
     return mEMEPDM->SupportsAsync(aParams);
   }

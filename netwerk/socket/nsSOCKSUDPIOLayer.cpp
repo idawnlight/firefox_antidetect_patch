@@ -57,7 +57,6 @@
 #include "prnetdb.h"
 #include "nsXULAppAPI.h"
 #include "nsIOService.h"
-#include "mozilla/net/SocketProcessParent.h"
 
 namespace mozilla {
 namespace net {
@@ -118,7 +117,7 @@ size_t BuildFrame(const PRNetAddr* aTo, const void* aBuf, PRInt32 aAmount, uint8
 
 // The relay as this socket reaches it: the datagrams go to the relay, so the family that counts is the socket's (the
 // destination of a datagram may be IPv6 or IPv4 whatever the relay, RFC 1928 section 7). An AF_INET6 socket reaches an IPv4
-// relay by its IPv4-mapped address; an AF_INET socket does not reach an IPv6 relay (false).
+// relay by its IPv4-mapped address; an AF_INET socket does not reach an IPv6 relay (false). aOut may be aRelay itself.
 bool RelayForSocket(const PRNetAddr& aRelay, PRUint16 aSocketFamily, PRNetAddr* aOut);
 
 class SocksUdpAssociation;
@@ -1156,15 +1155,17 @@ bool FromTheRelay(const PRNetAddr& aRelay, const PRNetAddr& aSource) {
 }
 
 bool RelayForSocket(const PRNetAddr& aRelay, PRUint16 aSocketFamily, PRNetAddr* aOut) {
-  *aOut = aRelay;
-  if (!aSocketFamily || aSocketFamily == aRelay.raw.family) {
+  // aOut may be aRelay: only the copy is read after aOut is written.
+  const PRNetAddr relay = aRelay;
+  *aOut = relay;
+  if (!aSocketFamily || aSocketFamily == relay.raw.family) {
     return true;
   }
-  if (aSocketFamily == PR_AF_INET6 && aRelay.raw.family == PR_AF_INET) {
+  if (aSocketFamily == PR_AF_INET6 && relay.raw.family == PR_AF_INET) {
     memset(aOut, 0, sizeof(*aOut));
     aOut->ipv6.family = PR_AF_INET6;
-    aOut->ipv6.port = aRelay.inet.port;
-    PR_ConvertIPv4AddrToIPv6(aRelay.inet.ip, &aOut->ipv6.ip);
+    aOut->ipv6.port = relay.inet.port;
+    PR_ConvertIPv4AddrToIPv6(relay.inet.ip, &aOut->ipv6.ip);
     return true;
   }
   return false;
@@ -1271,12 +1272,13 @@ PRInt32 PR_CALLBACK SocksUdpSendTo(PRFileDesc* fd, const void* buf,
   }
   // The destination may be IPv6 behind an IPv4 relay (RFC 1928 section 7): the frame says so (ATYP 4) and the datagram
   // goes to the relay in the family of the socket.
-  if (!RelayForSocket(relay, socketFamily, &relay)) {
+  PRNetAddr relayForSocket;
+  if (!RelayForSocket(relay, socketFamily, &relayForSocket)) {
     PR_SetError(PR_ADDRESS_NOT_SUPPORTED_ERROR, 0);
     return -1;
   }
   PRInt32 sent = (fd->lower->methods->sendto)(
-      fd->lower, frame, hlen + amount, flags, &relay, timeout);
+      fd->lower, frame, hlen + amount, flags, &relayForSocket, timeout);
   if (sent < 0) return sent;
   if ((size_t)sent < hlen) {
     PR_SetError(PR_IO_ERROR, 0);
@@ -1562,61 +1564,6 @@ struct WarmSent {
 };
 StaticAutoPtr<WarmSent> sWarmSent;
 
-// The proxies whose message to the socket process is queued on the main thread and not yet decided: a page that opens a hundred
-// SOCKS connections queues one message, not a hundred. Taken off when the main thread has decided (told, or not needed). Any thread.
-StaticMutex sWarmQueuedMutex;
-StaticAutoPtr<nsTArray<ProxyKey>> sWarmQueued MOZ_GUARDED_BY(sWarmQueuedMutex);
-bool sWarmQueuedShutDown MOZ_GUARDED_BY(sWarmQueuedMutex) = false;
-
-void RegisterWarmQueuedShutdown() {
-  auto hook = [] {
-    RunOnShutdown(
-        [] {
-          nsTArray<ProxyKey> doomed;
-          StaticMutexAutoLock lock(sWarmQueuedMutex);
-          sWarmQueuedShutDown = true;
-          if (sWarmQueued) {
-            doomed = std::move(*sWarmQueued);
-            sWarmQueued = nullptr;
-          }
-        },
-        ShutdownPhase::XPCOMShutdown);
-  };
-  if (NS_IsMainThread()) {
-    if (!ApplicationIsShuttingDown()) hook();
-    return;
-  }
-  NS_DispatchToMainThread(NS_NewRunnableFunction("WarmQueued::RegisterShutdown", [hook] {
-    if (!ApplicationIsShuttingDown()) hook();
-  }));
-}
-
-bool WarmQueueEnter(const ProxyKey& aKey) {
-  StaticMutexAutoLock lock(sWarmQueuedMutex);
-  if (sWarmQueuedShutDown || ApplicationIsShuttingDown()) {
-    return false;
-  }
-  if (!sWarmQueued) {
-    sWarmQueued = new nsTArray<ProxyKey>();
-    RegisterWarmQueuedShutdown();
-  }
-  if (sWarmQueued->Contains(aKey)) {
-    return false;
-  }
-  if (sWarmQueued->Length() >= kPoolKeys) {
-    sWarmQueued->RemoveElementAt(0);
-  }
-  sWarmQueued->AppendElement(aKey);
-  return true;
-}
-
-void WarmQueueLeave(const ProxyKey& aKey) {
-  StaticMutexAutoLock lock(sWarmQueuedMutex);
-  if (sWarmQueued) {
-    sWarmQueued->RemoveElement(aKey);
-  }
-}
-
 }  // namespace
 
 bool nsSOCKSUDPIOLayerFirstWarmForProcess(uint64_t aProcessId, const nsACString& aHost, int32_t aPort, const nsACString& aUser,
@@ -1669,54 +1616,13 @@ bool nsSOCKSUDPIOLayerWarmTheSocketProcess(uint64_t aProcessId, const nsACString
 
 bool nsSOCKSUDPIOLayerSocketProcessMakesTheIceSockets() {
   MOZ_ASSERT(NS_IsMainThread());
-  // The conditions under which the sockets of a PeerConnection are made in the socket process (MediaTransportHandler::Create) and
-  // the socket process is launched at all (nsIOService::LaunchSocketProcess). NOT nsIOService::UseSocketProcess(): that one asks
-  // whether HTTP runs in the socket process, which it does not by default, and the PeerConnections' sockets are there all the same.
-  return XRE_IsParentProcess() && StaticPrefs::network_process_enabled() &&
-         Preferences::GetBool("media.peerconnection.mtransport_process", false) && !PR_GetEnv("MOZ_DISABLE_SOCKET_PROCESS");
+  // Firefox 161 removed the standalone socket process; ICE sockets live in the parent process.
+  return false;
 }
 
 namespace {
 
-// Parent process: the sockets of the PeerConnections are made in the SOCKET process, which opens no SOCKS5 connection of Necko's, so
-// nothing there would ever warm the pool before its first socket: the parent, where Necko does open them, says so ONCE per proxy and
-// per socket process. It is an advance and nothing more: the pool of that process takes care of itself from the first socket on (a
-// taken association is replaced, one the proxy closes is replaced), so there is no timer and no message repeated. If the socket
-// process is not up yet the message waits for it (CallOrWaitForSocketProcess), and nothing waits on this thread.
 void WarmTheSocketProcess(const nsACString& aHost, int32_t aPort, const nsACString& aUser, const nsACString& aPass) {
-  if (!XRE_IsParentProcess()) {
-    return;
-  }
-  ProxyKey key;
-  key.mHost = aHost;
-  key.mPort = aPort;
-  key.mUser = aUser;
-  key.mPass = aPass;
-  if (!WarmQueueEnter(key)) {
-    return;
-  }
-  NS_DispatchToMainThread(NS_NewRunnableFunction(
-      "WarmTheSocketProcess", [key, host = nsCString(aHost), aPort, user = nsCString(aUser), pass = nsCString(aPass)] {
-        // The key leaves the queue NOW, whatever follows: it only keeps a page's hundred SOCKS connections from queueing a hundred messages
-        // at once, and a socket process that never calls back (it failed to start) must not leave the proxy unannounced for good. A second
-        // message for the same process is refused by nsSOCKSUDPIOLayerFirstWarmForProcess.
-        WarmQueueLeave(key);
-        if (!nsSOCKSUDPIOLayerSocketProcessMakesTheIceSockets()) {
-          return;
-        }
-        RefPtr<nsIOService> io = nsIOService::GetInstance();
-        if (!io) {
-          return;
-        }
-        io->CallOrWaitForSocketProcess([host, aPort, user, pass] {
-          RefPtr<SocketProcessParent> actor = SocketProcessParent::GetSingleton();
-          if (actor) {
-            nsSOCKSUDPIOLayerWarmTheSocketProcess(static_cast<uint64_t>(actor->OtherPid()), host, aPort, user, pass, [&] {
-              return actor->SendStealthWarmSocksUdp(host, aPort, user, pass);
-            });
-          }
-        });
-      }));
 }
 
 }  // namespace
@@ -1794,6 +1700,14 @@ bool nsSOCKSUDPIOLayerIsOn(PRFileDesc* aFd) {
   return aFd && gIdentity != PR_INVALID_IO_LAYER &&
          PR_GetIdentitiesLayer(aFd, gIdentity) != nullptr;
 }
+
+bool StealthSocksUdpLayerFailed(PRFileDesc* aFd, nsIProxyInfo* aSocksProxy) {
+  return aSocksProxy && NS_FAILED(StealthPutSocksUdpLayer(aFd, aSocksProxy));
+}
+
+void StealthSocksUdpBorn(PRFileDesc* aFd) { nsSOCKSUDPIOLayerSocketBorn(aFd); }
+
+bool StealthSocksUdpHasNoHandle(PRFileDesc* aFd) { return nsSOCKSUDPIOLayerIsOn(aFd); }
 
 }  // namespace net
 }  // namespace mozilla

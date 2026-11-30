@@ -53,7 +53,6 @@
  **************************************************************/
 
 #include "nsWindow.h"
-#include "StealthFullscreenWin.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 
 #include <appmodel.h>
 #include <commctrl.h>
@@ -217,6 +216,8 @@
 #include "mozilla/layers/KnowsCompositor.h"
 #include "mozilla/webrender/WebRenderAPI.h"
 
+#include "StealthFullscreenWin.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+
 using namespace mozilla;
 using namespace mozilla::dom;
 using namespace mozilla::gfx;
@@ -248,6 +249,7 @@ nsWindow* nsWindow::sCurrentWindow = nullptr;
 bool nsWindow::sJustGotDeactivate = false;
 bool nsWindow::sJustGotActivate = false;
 bool nsWindow::sIsInMouseCapture = false;
+TimeStamp nsWindow::sLastAppDeactivationTime;
 
 // Urgent-message reentrancy depth for the static `WindowProc` callback.
 //
@@ -890,8 +892,8 @@ void nsWindow::SendAnAPZEvent(InputData& aEvent) {
     // Give the swipe tracker a first pass at the event. If a new pan gesture
     // has been started since the beginning of the swipe, the swipe tracker
     // will know to ignore the event.
-    nsEventStatus status =
-        mSwipeTracker->ProcessEvent(aEvent.AsPanGestureInput());
+    nsEventStatus status = mSwipeTracker->ProcessEvent(
+        aEvent.AsPanGestureInput(), SwipeInputSource::Touchpad);
     if (status == nsEventStatus_eConsumeNoDefault) {
       return;
     }
@@ -913,6 +915,9 @@ void nsWindow::SendAnAPZEvent(InputData& aEvent) {
     WidgetWheelEvent event = panInput.ToWidgetEvent(this);
     if (mAPZC) {
       event = MayStartSwipe(panInput, result);
+      if (!panInput.ShouldDispatchToContentAfterAPZ()) {
+        return;
+      }
     }
 
     ProcessUntransformedAPZEvent(&event, result);
@@ -937,7 +942,7 @@ void nsWindow::RecreateDirectManipulationIfNeeded() {
     return;
   }
 
-  mDmOwner = MakeUnique<DirectManipulationOwner>(this);
+  mDmOwner = std::make_unique<DirectManipulationOwner>(this);
 
   LayoutDeviceIntRect bounds = mBounds;
   mDmOwner->Init(bounds);
@@ -3408,6 +3413,12 @@ void nsWindow::TryDwmResizeHack() {
 
   // ---------------------------------------------------------------------------
 
+  // No renderer yet (e.g. sizemode=fullscreen before first paint): skip without
+  // using up the one-shot flag.
+  if (!mWindowRenderer) {
+    return;
+  }
+
   // Regardless of preferences or heuristics, only apply the hack if this is the
   // first time we've entered fullscreen across the entire Firefox session.
   // (Subsequent transitions to fullscreen, even with different windows, don't
@@ -5764,6 +5775,9 @@ bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,
     } break;
 
     case WM_ACTIVATEAPP: {
+      if (!wParam) {
+        sLastAppDeactivationTime = TimeStamp::Now();
+      }
       // Bug 1851991: Sometimes this can be called before gfxPlatform::Init
       // when a window is created very early. In that case we just forego
       // setting this and accept the GPU process might briefly run at a lower
@@ -5809,7 +5823,7 @@ bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,
                    std::max((int32_t)mmi->ptMinTrackSize.y, minH));
       mmi->ptMaxTrackSize.x = std::min((int32_t)mmi->ptMaxTrackSize.x, maxW);
       mmi->ptMaxTrackSize.y = std::min((int32_t)mmi->ptMaxTrackSize.y, maxH);
-      mozilla::widget::StealthDeclaredFullscreenTrackSize(*this, mFrameState->GetSizeMode() == nsSizeMode_Fullscreen, mmi);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+      mozilla::widget::StealthDeclaredFullscreenTrackSize(*this, lParam);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
     } break;
 
     case WM_SETFOCUS: {
@@ -6679,7 +6693,7 @@ void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {
       }
     }
   }
-  mozilla::widget::StealthHoldDeclaredFullscreen(*this, mFrameState->GetSizeMode() == nsSizeMode_Fullscreen, info);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+  mozilla::widget::StealthHoldDeclaredFullscreen(*this, info);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 
   // When waking from sleep or switching out of tablet mode, Windows 10
   // Version 1809 will reopen popup windows that should be hidden. Detect
@@ -8628,7 +8642,7 @@ nsresult nsWindow::SynthesizeNativeTouchPoint(
     }
 
     if (!mSynthesizedTouchInput) {
-      mSynthesizedTouchInput = MakeUnique<MultiTouchInput>();
+      mSynthesizedTouchInput = std::make_unique<MultiTouchInput>();
     }
 
     WidgetEventTime time = CurrentMessageWidgetEventTime();
@@ -8656,8 +8670,8 @@ nsresult nsWindow::SynthesizeNativeTouchPoint(
     }
 
     if (!entry) {
-      entry.Insert(MakeUnique<PointerInfo>(aPointerId, aPoint,
-                                           PointerInfo::PointerType::TOUCH));
+      entry.Insert(std::make_unique<PointerInfo>(
+          aPointerId, aPoint, PointerInfo::PointerType::TOUCH));
     } else {
       if (entry.Data()->mType != PointerInfo::PointerType::TOUCH) {
         return NS_ERROR_UNEXPECTED;
@@ -8744,8 +8758,8 @@ nsresult nsWindow::SynthesizeNativePenInput(
     }
 
     if (!entry) {
-      entry.Insert(MakeUnique<PointerInfo>(aPointerId, aPoint,
-                                           PointerInfo::PointerType::PEN));
+      entry.Insert(std::make_unique<PointerInfo>(
+          aPointerId, aPoint, PointerInfo::PointerType::PEN));
     } else {
       if (entry.Data()->mType != PointerInfo::PointerType::PEN) {
         return NS_ERROR_UNEXPECTED;

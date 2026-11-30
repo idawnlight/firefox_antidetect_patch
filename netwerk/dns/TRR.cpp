@@ -4,6 +4,8 @@
 
 #include "TRR.h"
 
+#include <memory>
+
 #include "DNS.h"
 #include "DNSUtils.h"
 #include "ObliviousHttpChannel.h"
@@ -17,9 +19,7 @@
 #include "mozilla/StaticPrefs_network.h"
 #include "mozilla/TimeStamp.h"
 #include "mozilla/Tokenizer.h"
-#include "mozilla/UniquePtr.h"
 #include "mozilla/glean/NetwerkDnsMetrics.h"
-#include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/doh)
 #include "nsCharSeparatedTokenizer.h"
 #include "nsContentUtils.h"
 #include "nsHostResolver.h"
@@ -44,6 +44,8 @@
 // Put DNSLogging.h at the end to avoid LOG being overwritten by other headers.
 #include "DNSLogging.h"
 #include "mozilla/glean/NetwerkMetrics.h"
+
+#include "StealthTRRRequest.h"  // STEALTH-HOOK(network/doh)
 
 namespace mozilla {
 namespace net {
@@ -79,8 +81,7 @@ TRR::TRR(AHostResolver* aResolver, nsHostRecord* aRec, enum TrrType aType)
       mTarget(DefaultTarget()) {
   mHost = aRec->host;
   mPB = aRec->pb;
-  MOZ_DIAGNOSTIC_ASSERT(XRE_IsParentProcess() || XRE_IsSocketProcess(),
-                        "TRR must be in parent or socket process");
+  MOZ_DIAGNOSTIC_ASSERT(XRE_IsParentProcess(), "TRR must be in parent process");
 }
 
 // when following CNAMEs
@@ -95,8 +96,7 @@ TRR::TRR(AHostResolver* aResolver, nsHostRecord* aRec, nsCString& aHost,
       mCnameLoop(aLoopCount),
       mOriginSuffix(aRec ? aRec->originSuffix : ""_ns),
       mTarget(DefaultTarget()) {
-  MOZ_DIAGNOSTIC_ASSERT(XRE_IsParentProcess() || XRE_IsSocketProcess(),
-                        "TRR must be in parent or socket process");
+  MOZ_DIAGNOSTIC_ASSERT(XRE_IsParentProcess(), "TRR must be in parent process");
 }
 
 // to verify a domain
@@ -112,8 +112,7 @@ TRR::TRR(AHostResolver* aResolver, nsACString& aHost, enum TrrType aType,
       mOriginSuffix(aOriginSuffix),
       mUseFreshConnection(aUseFreshConnection),
       mTarget(aTarget) {
-  MOZ_DIAGNOSTIC_ASSERT(XRE_IsParentProcess() || XRE_IsSocketProcess(),
-                        "TRR must be in parent or socket process");
+  MOZ_DIAGNOSTIC_ASSERT(XRE_IsParentProcess(), "TRR must be in parent process");
 }
 
 void TRR::HandleTimeout() {
@@ -135,9 +134,8 @@ TRR::Notify(nsITimer* aTimer) {
 
 NS_IMETHODIMP
 TRR::Run() {
-  MOZ_ASSERT_IF(XRE_IsParentProcess() && TRRService::Get(),
+  MOZ_ASSERT_IF(TRRService::Get(),
                 NS_IsMainThread() || TRRService::Get()->IsOnTRRThread());
-  MOZ_ASSERT_IF(XRE_IsSocketProcess(), NS_IsMainThread());
 
   if ((TRRService::Get() == nullptr) || NS_FAILED(SendHTTPRequest())) {
     RecordReason(TRRSkippedReason::TRR_SEND_FAILED);
@@ -149,7 +147,7 @@ TRR::Run() {
 
 DNSPacket* TRR::GetOrCreateDNSPacket() {
   if (!mPacket) {
-    mPacket = MakeUnique<DNSPacket>();
+    mPacket = std::make_unique<DNSPacket>();
   }
 
   return mPacket.get();
@@ -305,8 +303,7 @@ nsresult TRR::SendHTTPRequest() {
     LOG(("TRR:SendHTTPRequest: NewChannel failed!\n"));
     return rv;
   }
-  rv = StealthApplyTRRContextToChannel(channel, StealthTRRContextOfSuffix(mOriginSuffix));  // STEALTH-HOOK(network/doh)
-  NS_ENSURE_SUCCESS(rv, rv);  // STEALTH-HOOK(network/doh)
+  if (StealthTRRApplyContext(mOriginSuffix, channel, &rv)) return rv;  // STEALTH-HOOK(network/doh)
 
   auto loadFlags = nsIRequest::LOAD_ANONYMOUS | nsIRequest::INHIBIT_CACHING |
                    nsIRequest::LOAD_BYPASS_CACHE |
@@ -356,7 +353,7 @@ nsresult TRR::SendHTTPRequest() {
   // When using OHTTP, the we can't use cached connection info, since we
   // need to connect to the relay, not the TRR server.
   if (UseDefaultServer() && !useOHTTP &&
-      StaticPrefs::network_trr_async_connInfo() && StealthTRRContextOfSuffix(mOriginSuffix).isNothing()) {  // STEALTH-HOOK(network/doh)
+      StealthTRRConnInfoUsable(mOriginSuffix, StaticPrefs::network_trr_async_connInfo())) {  // STEALTH-HOOK(network/doh)
     RefPtr<nsHttpConnectionInfo> trrConnInfo =
         TRRService::Get()->TRRConnectionInfo();
     if (trrConnInfo) {

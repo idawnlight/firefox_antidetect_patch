@@ -55,14 +55,9 @@ class gfxHarfBuzzShaper : public gfxFontShaper {
                                  hb_font_extents_t* extents, void* user_data);
 
  public:
-  // STEALTH-HOOK(fingerprint/fonts/metrics)
-  bool GetDesignGlyphExtents(uint16_t aGID, int32_t& aXBearing,
-                             int32_t& aYBearing, int32_t& aWidth,
-                             int32_t& aHeight) const;
-  bool GetDesignAdvance(uint16_t aGID, int32_t& aAdvance) const;
-
   explicit gfxHarfBuzzShaper(gfxFont* aFont);
   virtual ~gfxHarfBuzzShaper();
+  friend struct StealthDesignFontAccess;  // STEALTH-HOOK(fingerprint/fonts/metrics)
 
   // Returns whether the shaper has been successfully initialized.
   bool IsInitialized() const { return mHBFont != nullptr; }
@@ -172,10 +167,7 @@ class gfxHarfBuzzShaper : public gfxFontShaper {
 
   // size-specific font object, owned by the gfxHarfBuzzShaper
   hb_font_t* mHBFont = nullptr;
-
-  // STEALTH-HOOK(fingerprint/fonts/metrics)
-  mutable hb_font_t* mDesignFont = nullptr;
-  hb_font_t* GetDesignFont() const;
+  mutable hb_font_t* mDesignFont = nullptr;  // STEALTH-HOOK(fingerprint/fonts/metrics)
 
   // Held for the duration of ShapeText(): the shaper (and its hb_buffer_t)
   // is shared across threads via the global gfxFontCache, so concurrent

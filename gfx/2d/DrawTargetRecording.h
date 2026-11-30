@@ -6,8 +6,9 @@
 #define MOZILLA_GFX_DRAWTARGETRECORDING_H_
 
 #include "2D.h"
-#include "StealthCanvasProjection.h"
 #include "DrawEventRecorder.h"
+
+#include "StealthCanvasProjection.h"  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
 
 class nsICanvasRenderingContextInternal;
 
@@ -318,6 +319,7 @@ class DrawTargetRecording final : public DrawTarget {
    */
   already_AddRefed<SourceSurface> OptimizeSourceSurface(
       SourceSurface* aSurface) const override;
+  already_AddRefed<SourceSurface> StealthProjectedSurface(SourceSurface* aSurface, bool aPremultiplied, const StealthCanvasNoise& aNoise);  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
 
   /*
    * Create a SourceSurface for a type of NativeSurface. This may fail if the
@@ -427,14 +429,6 @@ class DrawTargetRecording final : public DrawTarget {
 
   already_AddRefed<SourceSurface> CreateExternalSourceSurface(
       const IntSize& aSize, SurfaceFormat aFormat);
-
- public:
-  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
-  already_AddRefed<SourceSurface> StealthProjectedSurface(
-      SourceSurface* aSurface, bool aPremultiplied,
-      const StealthCanvasNoise& aNoise);
-
- private:
 
   friend class ::nsICanvasRenderingContextInternal;
 

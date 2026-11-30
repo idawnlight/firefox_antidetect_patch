@@ -76,9 +76,9 @@
 #include "nsIAppWindow.h"
 #include "nsIXULBrowserWindow.h"
 #include "ReferrerInfo.h"
+
 #include "JugglerWindowSize.h"  // STEALTH-HOOK(automation/window-size)
-// STEALTH-HOOK(fingerprint/screen-window/popup-position)
-#include "StealthWindowPlacement.h"
+#include "StealthWindowPlacement.h"  // STEALTH-HOOK(fingerprint/screen-window/popup-position)
 
 using namespace mozilla;
 using namespace mozilla::dom;
@@ -1905,8 +1905,7 @@ uint32_t nsWindowWatcher::CalculateChromeFlagsForContent(
     return nsIWebBrowserChrome::CHROME_DOCUMENT_PICTURE_IN_PICTURE_FLAGS;
   }
   *aIsPopupRequested = ShouldOpenPopup(aFeatures);
-  // STEALTH-HOOK(automation/window-size)
-  return *aIsPopupRequested ? mozilla::JugglerPopupChromeFlags(aFeatures)
+  return *aIsPopupRequested ? mozilla::JugglerPopupChromeFlags(aFeatures, nsIWebBrowserChrome::CHROME_MINIMAL_POPUP)  // STEALTH-HOOK(automation/window-size)
                             : nsIWebBrowserChrome::CHROME_ALL;
 }
 
@@ -2326,11 +2325,6 @@ static void SizeOpenedWindow(nsIDocShellTreeOwner* aTreeOwner,
     top = *aSizeSpec.mTop;
   }
 
-  // STEALTH-HOOK(fingerprint/screen-window/popup-position)
-  const bool stealthPlaced = mozilla::StealthPlacePopupAtDefault(
-      aIsCallerChrome, treeOwnerAsWin, aSizeSpec.mLeft.isSome(),
-      aSizeSpec.mTop.isSome(), left, top);
-
   // Set up width
   if (aSizeSpec.mOuterWidth) {
     width = *aSizeSpec.mOuterWidth;
@@ -2347,8 +2341,8 @@ static void SizeOpenedWindow(nsIDocShellTreeOwner* aTreeOwner,
     height = *aSizeSpec.mInnerHeight;
   }
 
-  // STEALTH-HOOK(fingerprint/screen-window/popup-position)
-  bool positionSpecified = aSizeSpec.PositionSpecified() || stealthPlaced;
+  bool positionSpecified = aSizeSpec.PositionSpecified();
+  mozilla::StealthPlacePopupAtDefault(aIsCallerChrome, treeOwnerAsWin, aSizeSpec, left, top, positionSpecified);  // STEALTH-HOOK(fingerprint/screen-window/popup-position)
 
   // Check security state for use in determining window dimensions
   bool enabled = false;

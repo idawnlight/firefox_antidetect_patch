@@ -5,7 +5,6 @@
 #include "nsChromeRegistry.h"
 #include "nsChromeRegistryChrome.h"
 #include "nsChromeRegistryContent.h"
-#include "mozilla/net/StealthBranding.h"  // STEALTH-HOOK(fingerprint/js-surface/branding)
 
 #include "nsCOMPtr.h"
 #include "nsComponentManagerUtils.h"
@@ -28,6 +27,8 @@
 #include "mozilla/StyleSheet.h"
 #include "mozilla/StyleSheetInlines.h"
 #include "mozilla/dom/Location.h"
+
+#include "mozilla/net/StealthBranding.h"  // STEALTH-HOOK(fingerprint/js-surface/branding)
 
 nsChromeRegistry* nsChromeRegistry::gChromeRegistry;
 
@@ -267,8 +268,7 @@ nsChromeRegistry::ConvertChromeURL(nsIURI* aChromeURI, nsIURI** aResult) {
     return NS_ERROR_FILE_NOT_FOUND;
   }
 
-  // STEALTH-HOOK(fingerprint/js-surface/branding)
-  return mozilla::net::StealthBrandingResolveChromeURL(path, baseURI, aResult);
+  return mozilla::net::StealthBrandingChromeURL(NS_NewURI(aResult, path, nullptr, baseURI), aResult);  // STEALTH-HOOK(fingerprint/js-surface/branding)
 }
 
 ////////////////////////////////////////////////////////////////////////

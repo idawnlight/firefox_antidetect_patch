@@ -4,7 +4,6 @@
 
 // Needs to be first.
 #include "Navigator.h"
-#include "StealthDeclarationGate.h"
 
 #include "Geolocation.h"
 #include "base/basictypes.h"
@@ -43,7 +42,6 @@
 #include "mozilla/StaticPrefs_network.h"
 #include "mozilla/StaticPrefs_pdfjs.h"
 #include "mozilla/StaticPrefs_privacy.h"
-#include "mozilla/StaticPrefs_zoom.h"
 #include "mozilla/StaticPtr.h"
 #include "mozilla/StorageAccess.h"
 #include "mozilla/dom/AudioSession.h"
@@ -118,6 +116,8 @@
 #include "mozilla/dom/WindowGlobalChild.h"
 #include "mozilla/intl/LocaleService.h"
 #include "mozilla/webgpu/Instance.h"
+
+#include "StealthHardwareProfile.h"  // STEALTH-HOOK(fingerprint/hardware/profile)
 
 namespace mozilla::dom {
 
@@ -691,12 +691,7 @@ bool Navigator::GlobalPrivacyControl() {
 }
 
 uint64_t Navigator::HardwareConcurrency() {
-  // STEALTH-HOOK(fingerprint/hardware/profile)
-  {
-    int32_t hwc = StaticPrefs::zoom_stealth_hw_concurrency();
-    if (hwc > 0) return uint64_t(hwc);
-  }
-
+  if (uint64_t stealthCores; StealthHardwareConcurrency(&stealthCores)) return stealthCores;  // STEALTH-HOOK(fingerprint/hardware/profile)
   workerinternals::RuntimeService* rts =
       workerinternals::RuntimeService::GetOrCreateService();
   if (!rts) {
@@ -906,12 +901,7 @@ uint32_t Navigator::MaxTouchPoints(CallerType aCallerType) {
     return bc->Top()->GetMaxTouchPointsOverride();
   }
 
-  // STEALTH-HOOK(fingerprint/hardware/profile)
-  if (aCallerType != CallerType::System &&
-      mozilla::gfx::StealthEngineActive()) {
-    mozilla::gfx::StealthAssertDeclarationsComplete();
-    return uint32_t(mozilla::StaticPrefs::zoom_stealth_max_touch_points());
-  }
+  if (uint32_t stealthTouch; StealthMaxTouchPoints(aCallerType, &stealthTouch)) return stealthTouch;  // STEALTH-HOOK(fingerprint/hardware/profile)
 
   // The maxTouchPoints is going to reveal the detail of users' hardware. So,
   // we will spoof it into 0 if fingerprinting resistance is on.

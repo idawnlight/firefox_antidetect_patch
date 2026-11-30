@@ -1210,7 +1210,7 @@ void InitSwapChain(gl::GLContext& gl, gl::SwapChain& swapChain,
   }
   if (!swapChain.mFactory) {
     NS_WARNING("Failed to make an ideal SurfaceFactory.");
-    swapChain.mFactory = MakeUnique<gl::SurfaceFactory_Basic>(gl);
+    swapChain.mFactory = std::make_unique<gl::SurfaceFactory_Basic>(gl);
   }
   MOZ_ASSERT(swapChain.mFactory);
   if (useAsync) {
@@ -2763,10 +2763,7 @@ webgl::CompileResult WebGLContext::GetCompileResult(
       return;
     }
     // TODO: These could be large and should be made fallible.
-    // STEALTH-HOOK(fingerprint/webgl/shader-language)
-    const auto& perLaPagina = shader.ObjectCodePerLaPagina();
-    ret.translatedSource = ToCString(
-        perLaPagina.empty() ? info->mObjectCode : perLaPagina);
+    ret.translatedSource = ToCString(StealthPageObjectCode(shader, info->mObjectCode));  // STEALTH-HOOK(fingerprint/webgl/shader-language)
     ret.log = ToCString(shader.CompileLog());
     if (!shader.IsCompiled()) return;
     ret.success = true;

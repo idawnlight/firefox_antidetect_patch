@@ -14,30 +14,52 @@ class FontData final {
   // caller MUST NOT delete it or assume anything further about its lifetime.
   FontData(const uint8_t*&& aData, uint32_t aLength)
       : mData(aData), mLength(aLength) {}
-  // STEALTH-HOOK(fingerprint/fonts/bundle): bytes lent by the bundle cache.
-  enum class Borrowed { Yes };
-  FontData(const uint8_t* aData, uint32_t aLength, Borrowed)
-      : mData(aData), mLength(aLength), mBorrowed(true) {}
+  enum class Borrowed { Yes };  // STEALTH-HOOK(fingerprint/fonts/bundle)
 
   FontData() = delete;
+  explicit FontData(const uint8_t* aData, uint32_t aLength, Borrowed);  // STEALTH-HOOK(fingerprint/fonts/bundle)
   FontData(const FontData& aOther) = delete;
 
+#ifdef XP_MACOSX
+  // This is NS_INLINE_DECL_THREADSAFE_REFCOUNTING without the leak checking,
+  // because Core Graphics may hold on to font instances past the point where
+  // we want to check for leaks.
+  MozExternalRefCountType AddRef(void) {
+    MOZ_ASSERT_TYPE_OK_FOR_REFCOUNTING(FontData);
+    MOZ_ASSERT(int32_t(mRefCnt) >= 0, "illegal refcnt");
+    nsrefcnt count = ++mRefCnt;
+    return (nsrefcnt)count;
+  }
+  MozExternalRefCountType Release(void) {
+    MOZ_ASSERT(int32_t(mRefCnt) > 0, "dup release");
+    nsrefcnt count = --mRefCnt;
+    if (count == 0) {
+      delete this;
+      return 0;
+    }
+    return count;
+  }
+  using HasThreadSafeRefCnt = std::true_type;
+
+ protected:
+  ::mozilla::ThreadSafeAutoRefCnt mRefCnt;
+
+ public:
+#else
   NS_INLINE_DECL_THREADSAFE_REFCOUNTING(FontData)
+#endif
 
   const uint8_t* Data() const { return mData; }
   uint32_t Length() const { return mLength; }
+  friend uint8_t* StealthFontDataOwned(const FontData*, uint8_t*);  // STEALTH-HOOK(fingerprint/fonts/bundle)
 
  private:
   // Private destructor: this should only be destroyed by Release().
-  ~FontData() {
-    if (!mBorrowed) {  // STEALTH-HOOK(fingerprint/fonts/bundle)
-      free(const_cast<uint8_t*>(mData));
-    }
-  }
+  ~FontData() { free(StealthFontDataOwned(this, const_cast<uint8_t*>(mData))); }  // STEALTH-HOOK(fingerprint/fonts/bundle)
 
   const uint8_t* const mData;
-  uint32_t const mLength;
   bool const mBorrowed = false;  // STEALTH-HOOK(fingerprint/fonts/bundle)
+  uint32_t const mLength;
 };
 
 #endif  // GFX_FONT_DATA_H

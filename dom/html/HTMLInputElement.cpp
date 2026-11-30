@@ -17,6 +17,7 @@
 #include "mozilla/DebugOnly.h"
 #include "mozilla/EventDispatcher.h"
 #include "mozilla/EventStateManager.h"
+#include "mozilla/FocusModel.h"
 #include "mozilla/MappedDeclarationsBuilder.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/MouseEvents.h"
@@ -98,7 +99,6 @@
 #include "mozilla/dom/FileSystemEntry.h"
 #include "nsDirectoryServiceDefs.h"
 #include "nsIContentPrefService2.h"
-#include "nsIDocShell.h"
 #include "nsIFile.h"
 #include "nsIMIMEService.h"
 #include "nsIObserverService.h"
@@ -126,6 +126,8 @@
 #ifdef ACCESSIBILITY
 #  include "nsAccessibilityService.h"
 #endif
+
+#include "StealthFileChooser.h"  // STEALTH-HOOK(automation/file-chooser)
 
 NS_IMPL_NS_NEW_HTML_ELEMENT_CHECK_PARSER(Input)
 
@@ -999,14 +1001,7 @@ nsresult HTMLInputElement::InitFilePicker(FilePickerType aType) {
                          nullptr);
   }
 
-  // STEALTH-HOOK(automation/file-chooser)
-  if (nsIDocShell* ds = doc->GetDocShell()) {
-    bool interceptFileChooser = false;
-    ds->GetFileInputInterceptionEnabled(&interceptFileChooser);
-    if (interceptFileChooser) {
-      return NS_OK;
-    }
-  }
+  if (StealthFileChooserIntercepted(doc)) return NS_OK;  // STEALTH-HOOK(automation/file-chooser)
 
   if (!oldFiles.IsEmpty() && aType != FILE_PICKER_DIRECTORY) {
     nsAutoString path;
@@ -2496,7 +2491,7 @@ void HTMLInputElement::OpenDateTimePicker(const DateTimeValue& aInitialValue) {
     return;
   }
 
-  mDateTimeInputBoxValue = MakeUnique<DateTimeValue>(aInitialValue);
+  mDateTimeInputBoxValue = std::make_unique<DateTimeValue>(aInitialValue);
   nsContentUtils::DispatchChromeEvent(this, u"MozOpenDateTimePicker"_ns,
                                       CanBubble::eYes, Cancelable::eYes);
 }
@@ -4946,11 +4941,8 @@ void HTMLInputElement::HandleTypeChange(FormControlType aNewType,
       }
     }
     // We should update our mapped attribute mapping function.
-    if (mAttrs.HasAttrs() && !mAttrs.IsPendingMappedAttributeEvaluation()) {
-      mAttrs.InfallibleMarkAsPendingPresAttributeEvaluation();
-      if (auto* doc = GetComposedDoc()) {
-        doc->ScheduleForPresAttrEvaluation(this);
-      }
+    if (mAttrs.HasAttrs()) {
+      ScheduleForPresAttrEvaluationIfNeeded();
     }
   }
 
@@ -6662,7 +6654,7 @@ bool HTMLInputElement::IsHTMLFocusable(IsFocusableFlags aFlags,
     return true;
   }
 
-  if (IsDisabled()) {
+  if (!(aFlags & IsFocusableFlags::IgnoreDisabled) && IsDisabled()) {
     *aIsFocusable = false;
     return true;
   }

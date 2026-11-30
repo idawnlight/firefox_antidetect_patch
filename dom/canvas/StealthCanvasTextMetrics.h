@@ -202,7 +202,7 @@ inline UniquePtr<TextMetrics> StealthHostIndepTextMetrics(
   // bundled 7.04). So there was nothing host-dependent to protect against,
   // and the cross-OS diff after this change is what says so rather than
   // this comment.
-  return MakeUnique<TextMetrics>(
+  return std::make_unique<TextMetrics>(
       aTotalWidth,
       aInk.mLeft,  // the real ink box, not the advance
       aInk.mRight,

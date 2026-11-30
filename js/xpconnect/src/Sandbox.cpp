@@ -63,12 +63,10 @@
 #include "nsJSUtils.h"
 #include "nsNetUtil.h"
 #include "nsPIDOMWindowInlines.h"
-#include "StealthSandbox.h"  // STEALTH-HOOK(automation/hybrid-xrays)
 #include "WrapperFactory.h"
 #include "xpc_make_class.h"
 #include "xpcprivate.h"
 #include "XPCWrapper.h"
-#include "XrayWrapper.h"  // STEALTH-HOOK(automation/hybrid-xrays)
 
 #include "js/Array.h"             // JS::GetArrayLength, JS::IsArrayObject
 #include "js/CallAndConstruct.h"  // JS::Call, JS::IsCallable
@@ -107,13 +105,15 @@
 #include "mozilla/dom/XMLHttpRequest.h"
 #include "mozilla/dom/XMLSerializerBinding.h"
 #include "mozilla/ExtensionPolicyService.h"
-#include "mozilla/intl/StealthSessionPrefs.h"  // STEALTH-HOOK(fingerprint/locale-time/timezone)
 #include "mozilla/ipc/BackgroundUtils.h"
 #include "mozilla/ipc/PBackgroundSharedTypes.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/NullPrincipal.h"
 #include "mozilla/ResultExtensions.h"
 #include "mozilla/StaticPrefs_extensions.h"
+
+#include "mozilla/intl/StealthSessionPrefs.h"  // STEALTH-HOOK(fingerprint/locale-time/timezone)
+#include "StealthSandbox.h"  // STEALTH-HOOK(automation/hybrid-xrays)
 
 using namespace mozilla;
 using namespace mozilla::dom;
@@ -825,14 +825,9 @@ bool SandboxProxyHandler::getPropertyDescriptorImpl(
     if (!JS_GetOwnPropertyDescriptorById(cx, obj, id, desc_)) {
       return false;
     }
-  } else if (xpc::IsHybridXrayWrapper(obj)) {
-    // STEALTH-HOOK(automation/hybrid-xrays)
-    if (!xpc::HybridXrayGetBareName(cx, obj, id, desc_)) {
-      return false;
-    }
   } else {
     Rooted<JSObject*> holder(cx);
-    if (!JS_GetPropertyDescriptorById(cx, obj, id, desc_, &holder)) {
+    if (!mozilla::StealthGetPropertyDescriptor(cx, obj, id, desc_, &holder)) {  // STEALTH-HOOK(automation/hybrid-xrays)
       return false;
     }
   }
@@ -1334,11 +1329,8 @@ nsresult xpc::CreateSandboxObject(JSContext* cx, MutableHandleValue vp,
   auto& creationOptions = realmOptions.creationOptions();
 
   bool isSystemPrincipal = principal->IsSystemPrincipal();
+  if (!mozilla::StealthCheckHybridXrays(cx, principal, options)) return NS_ERROR_INVALID_ARG;  // STEALTH-HOOK(automation/hybrid-xrays)
 
-  // STEALTH-HOOK(automation/hybrid-xrays)
-  if (!xpc::StealthCheckHybridXrays(cx, principal, options)) {
-    return NS_ERROR_INVALID_ARG;
-  }
   if (isSystemPrincipal) {
     options.forceSecureContext = true;
   }
@@ -1396,10 +1388,8 @@ nsresult xpc::CreateSandboxObject(JSContext* cx, MutableHandleValue vp,
       const nsCString& localeOverride =
           window->GetBrowsingContext()->Top()->GetLanguageOverride();
       if (!localeOverride.IsEmpty()) {
-        // STEALTH-HOOK(fingerprint/locale-time/timezone)
-        nsAutoCString primaryLocale;
-        mozilla::intl::PrimaryLanguageTag(localeOverride, primaryLocale);
-        realmOptions.behaviors().setLocaleOverride(primaryLocale.get());
+        realmOptions.behaviors().setLocaleOverride(
+            mozilla::intl::StealthPrimaryLanguageTag(PromiseFlatCString(localeOverride)).get());  // STEALTH-HOOK(fingerprint/locale-time/timezone)
       }
 
       const nsAString& timezoneOverride =
@@ -1444,8 +1434,7 @@ nsresult xpc::CreateSandboxObject(JSContext* cx, MutableHandleValue vp,
     MOZ_RELEASE_ASSERT(priv->isUAWidgetCompartment == options.isUAWidgetScope);
     MOZ_RELEASE_ASSERT(priv->hasExclusiveExpandos == hasExclusiveExpandos);
     MOZ_RELEASE_ASSERT(priv->wantXrays == wantXrays);
-    // STEALTH-HOOK(automation/hybrid-xrays)
-    MOZ_RELEASE_ASSERT(priv->hybridXrays == options.hybridXrays);
+    MOZ_RELEASE_ASSERT(priv->hybridXrays == options.hybridXrays);  // STEALTH-HOOK(automation/hybrid-xrays)
   } else {
     CompartmentPrivate* priv = CompartmentPrivate::Get(sandbox);
     priv->allowWaivers = options.allowWaivers;
@@ -1453,8 +1442,7 @@ nsresult xpc::CreateSandboxObject(JSContext* cx, MutableHandleValue vp,
     priv->isUAWidgetCompartment = options.isUAWidgetScope;
     priv->hasExclusiveExpandos = hasExclusiveExpandos;
     priv->wantXrays = wantXrays;
-    // STEALTH-HOOK(automation/hybrid-xrays)
-    priv->hybridXrays = options.hybridXrays;
+    mozilla::StealthSetHybridXrays(priv, options);  // STEALTH-HOOK(automation/hybrid-xrays)
   }
 
   {
@@ -2057,9 +2045,7 @@ bool SandboxOptions::Parse() {
   /* All option names must be ASCII-only. */
   bool ok = ParseObject("sandboxPrototype", &proto) &&
             ParseObject("associatedWindow", &associatedWindow) &&
-            ParseBoolean("wantXrays", &wantXrays) &&
-            // STEALTH-HOOK(automation/hybrid-xrays)
-            ParseBoolean("hybridXrays", &hybridXrays) &&
+            StealthParseHybridXrays(ParseBoolean("wantXrays", &wantXrays)) &&  // STEALTH-HOOK(automation/hybrid-xrays)
             ParseBoolean("allowWaivers", &allowWaivers) &&
             ParseBoolean("wantComponents", &wantComponents) &&
             ParseBoolean("wantExportHelpers", &wantExportHelpers) &&

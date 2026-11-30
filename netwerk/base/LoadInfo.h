@@ -520,10 +520,9 @@ class LoadInfo final : public nsILoadInfo {
 
   dom::UserNavigationInvolvement mUserNavigationInvolvement =
       dom::UserNavigationInvolvement::None;
+  uint64_t mJugglerLoadIdentifier = 0;  // STEALTH-HOOK(automation/navigation)
 
   bool mSkipHTTPSUpgrade = false;
-
-  uint64_t mJugglerLoadIdentifier = 0;
 };
 // This is exposed solely for testing purposes and should not be used outside of
 // LoadInfo

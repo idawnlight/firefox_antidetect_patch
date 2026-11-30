@@ -18,7 +18,6 @@
 #include "PseudoStyleType.h"
 #include "RegionBuilder.h"
 #include "RetainedDisplayListBuilder.h"
-#include "StealthSurfaceFlags.h"  // STEALTH-HOOK(fingerprint/canvas/as-drawn)
 #include "TextDrawTarget.h"
 #include "UnitTransforms.h"
 #include "ViewportFrame.h"
@@ -88,6 +87,7 @@
 #include "mozilla/dom/Document.h"
 #include "mozilla/dom/DocumentInlines.h"
 #include "mozilla/dom/Element.h"
+#include "mozilla/dom/HTMLAreaElement.h"
 #include "mozilla/dom/HTMLBodyElement.h"
 #include "mozilla/dom/HTMLCanvasElement.h"
 #include "mozilla/dom/HTMLImageElement.h"
@@ -173,6 +173,8 @@
 #else
 #  include <unistd.h>
 #endif
+
+#include "StealthSurfaceFlags.h"  // STEALTH-HOOK(fingerprint/canvas/as-drawn)
 
 using namespace mozilla;
 using namespace mozilla::dom;
@@ -1046,6 +1048,15 @@ const nsIFrame* nsLayoutUtils::GetPrimaryFrameFromStyleFrame(
     const nsIFrame* aStyleFrame) {
   return nsLayoutUtils::GetPrimaryFrameFromStyleFrame(
       const_cast<nsIFrame*>(aStyleFrame));
+}
+
+/* static */
+nsIFrame* nsLayoutUtils::GetPrimaryOrAreaImageFrame(
+    const nsIContent* aContent) {
+  if (const auto* area = HTMLAreaElement::FromNode(aContent)) {
+    return area->GetImageFrame();
+  }
+  return aContent->GetPrimaryFrame();
 }
 
 /*static*/
@@ -2674,7 +2685,6 @@ nsresult nsLayoutUtils::GetFramesForArea(RelativeTo aRelativeTo,
   nsDisplayItem::HitTestState hitTestState;
   list.HitTest(&builder, aRect, &hitTestState, &aOutFrames);
 
-  builder.SetIsDestroying();
   list.DeleteAll(&builder);
   builder.EndFrame();
   return NS_OK;
@@ -2909,7 +2919,7 @@ static void DumpBeforePaintDisplayList(UniquePtr<std::stringstream>& aStream,
     // Flush stream now to avoid reordering dump output relative to
     // messages dumped by PaintRoot below.
     fprint_stderr(gfxUtils::sDumpPaintFile, *aStream);
-    aStream = MakeUnique<std::stringstream>();
+    aStream = std::make_unique<std::stringstream>();
   }
 }
 
@@ -2941,10 +2951,7 @@ struct TemporaryDisplayListBuilder {
                               const bool aBuildCaret)
       : mBuilder(aFrame, aBuilderMode, aBuildCaret) {}
 
-  ~TemporaryDisplayListBuilder() {
-    mBuilder.SetIsDestroying();
-    mList.DeleteAll(&mBuilder);
-  }
+  ~TemporaryDisplayListBuilder() { mList.DeleteAll(&mBuilder); }
 
   nsDisplayListBuilder mBuilder;
   nsDisplayList mList;
@@ -3334,7 +3341,7 @@ void nsLayoutUtils::PaintFrame(gfxContext* aRenderingContext, nsIFrame* aFrame,
 
   UniquePtr<std::stringstream> ss;
   if (consoleNeedsDisplayList) {
-    ss = MakeUnique<std::stringstream>();
+    ss = std::make_unique<std::stringstream>();
     *ss << "Display list for " << uri << "\n";
     DumpBeforePaintDisplayList(ss, builder, list, visibleRect);
   }
@@ -7497,7 +7504,7 @@ SurfaceFromElementResult nsLayoutUtils::SurfaceFromElement(
     pAlphaType =
         nullptr;  // Coersce GetSurfaceSnapshot to give us Opaque/Premult only.
   }
-  result.mSourceSurface = StealthCanvasSnapshot(aElement, aSurfaceFlags, pAlphaType, aTarget);  // STEALTH-HOOK(fingerprint/canvas/as-drawn)
+  result.mSourceSurface = aElement->StealthGetSurfaceSnapshot(aSurfaceFlags, pAlphaType, aTarget);  // STEALTH-HOOK(fingerprint/canvas/as-drawn)
   if (!result.mSourceSurface) {
     // If the element doesn't have a context then we won't get a snapshot. The
     // canvas spec wants us to not error and just draw nothing, so return an

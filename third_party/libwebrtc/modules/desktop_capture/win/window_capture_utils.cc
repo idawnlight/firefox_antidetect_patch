@@ -22,7 +22,6 @@
 #include "modules/desktop_capture/desktop_capture_types.h"
 #include "modules/desktop_capture/desktop_capturer.h"
 #include "modules/desktop_capture/desktop_geometry.h"
-#include "modules/desktop_capture/win/StealthWindowInputDesktop.h"  // STEALTH-HOOK(platform/hidden-desktop)
 #include "modules/desktop_capture/win/scoped_gdi_object.h"
 #include "rtc_base/checks.h"
 #include "rtc_base/logging.h"
@@ -451,10 +450,6 @@ bool WindowCaptureHelperWin::IsWindowOnCurrentDesktop(HWND hwnd) {
 bool WindowCaptureHelperWin::IsWindowVisibleOnCurrentDesktop(HWND hwnd) {
   return IsWindowValidAndVisible(hwnd) && IsWindowOnCurrentDesktop(hwnd) &&
          !IsWindowCloaked(hwnd);
-}
-
-bool WindowCaptureHelperWin::IsWindowOnInputDesktop(HWND hwnd) {  // STEALTH-HOOK(platform/hidden-desktop)
-  return StealthIsWindowOnInputDesktop(hwnd);
 }
 
 // A cloaked window is composited but not visible to the user.

@@ -123,6 +123,7 @@ class OffscreenCanvas final : public DOMEventTargetHelper,
 
   already_AddRefed<gfx::SourceSurface> GetSurfaceSnapshot(
       gfxAlphaType* aOutAlphaType = nullptr);
+  already_AddRefed<gfx::SourceSurface> GetSurfaceSnapshotAsDrawn(gfxAlphaType* aOutAlphaType = nullptr);  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
 
   static already_AddRefed<OffscreenCanvas> CreateFromCloneData(
       nsIGlobalObject* aGlobal, OffscreenCanvasCloneData* aData);

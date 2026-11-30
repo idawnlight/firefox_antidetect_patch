@@ -9,7 +9,6 @@
 #include "mozilla/Array.h"
 #include "mozilla/Services.h"
 #include "mozilla/StaticPtr.h"
-#include "mozilla/StealthGeolocation.h"  // STEALTH-HOOK(fingerprint/geolocation/no-host-provider)
 #include "mozilla/dom/BrowsingContext.h"
 #include "mozilla/dom/ContentParent.h"
 #include "mozilla/dom/Geolocation.h"
@@ -20,6 +19,8 @@
 #include "nsISupportsPrimitives.h"
 #include "nsPIDOMWindowInlines.h"
 #include "nsXULAppAPI.h"
+
+#include "mozilla/StealthGeolocation.h"  // STEALTH-HOOK(fingerprint/geolocation/no-host-provider)
 
 namespace mozilla::dom {
 
@@ -218,11 +219,8 @@ void PermissionObserver::RemoveSink(PermissionStatusSink* aSink) {
 
 /* static */
 void PermissionObserver::EnsureMonitoringInParent(PermissionName aName) {
+  if (StealthSkipsPermissionMonitor(aName)) return;  // STEALTH-HOOK(fingerprint/geolocation/no-host-provider)
   MOZ_ASSERT(XRE_IsParentProcess());
-  if (aName == PermissionName::Geolocation &&
-      StealthSystemLocationDeclaredOn()) {  // STEALTH-HOOK(fingerprint/geolocation/no-host-provider): declared on, never changes
-    return;
-  }
   EnsureOSMonitoring(aName);
 }
 

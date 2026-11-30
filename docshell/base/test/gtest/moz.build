@@ -5,5 +5,6 @@
 UNIFIED_SOURCES += [
     "TestFilterStatusForErrorPage.cpp",
 ]
+include("stealth.build")  # STEALTH-HOOK(automation/navigation)
 
 FINAL_LIBRARY = "xul-gtest"

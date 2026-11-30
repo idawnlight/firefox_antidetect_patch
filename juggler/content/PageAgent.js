@@ -101,8 +101,8 @@ export class PageAgent {
     this._reportWorkers();
 
     if (this._frameTree.isPageReady()) {
-      this._browserPage.emit('pageReady', {});
       const mainFrame = this._frameTree.mainFrame();
+      this._browserPage.emit('pageReady', {frameId: mainFrame.id()});
       const domWindow = mainFrame.domWindow();
       const document = domWindow ? domWindow.document : null;
       const readyState = document ? document.readyState : null;
@@ -139,7 +139,7 @@ export class PageAgent {
       helper.on(this._frameTree, 'documentrestored', this._onDocumentRestored.bind(this)),
       helper.on(this._frameTree, 'navigationaborted', this._onNavigationAborted.bind(this)),
       helper.on(this._frameTree, 'samedocumentnavigation', this._onSameDocumentNavigation.bind(this)),
-      helper.on(this._frameTree, 'pageready', () => this._browserPage.emit('pageReady', {})),
+      helper.on(this._frameTree, 'pageready', () => this._browserPage.emit('pageReady', {frameId: this._frameTree.mainFrame().id()})),
       helper.on(this._frameTree, 'workercreated', this._onWorkerCreated.bind(this)),
       helper.on(this._frameTree, 'workerdestroyed', this._onWorkerDestroyed.bind(this)),
       helper.on(this._frameTree, 'websocketcreated', event => this._browserPage.emit('webSocketCreated', event)),
@@ -194,7 +194,7 @@ export class PageAgent {
       this._runtime.events.onExecutionContextDestroyed(this._onExecutionContextDestroyed.bind(this)),
       this._runtime.events.onBindingCalled(this._onBindingCalled.bind(this)),
       browserChannel.register('page', {
-        // Answered at once, with nothing: the answer leaves after what this end had queued (PageHandler._confirmCut).
+        // Answered at once, with nothing: the answer leaves after what this end had queued (PageHandler._confirmCut, _holdLoadBehindBarrier).
         barrier: () => undefined,
         adoptNode: this._adoptNode.bind(this),
         describeNode: this._describeNode.bind(this),
@@ -203,7 +203,6 @@ export class PageAgent {
         frameViewport: this._frameViewport.bind(this),
         elementAtom: this._elementAtom.bind(this),
         dispatchKeyEvent: this._dispatchKeyEvent.bind(this),
-        dispatchDragEvent: this._dispatchDragEvent.bind(this),
         armLanding: this._armLanding.bind(this),
         dispatchTapEvent: this._dispatchTapEvent.bind(this),
         getFrameQuads: this._getFrameQuads.bind(this),
@@ -480,11 +479,15 @@ export class PageAgent {
   // process says so because it is the one that sees the end of the load in order with the documents it inserts: a
   // navigation whose document was inserted before the load was cut (a page that navigates from its first script) has
   // committed, and is not aborted.
-  _onNavigationAborted(frame, navigationId, errorText) {
+  //
+  // `reporter`: {browsingContextId, childId}, the docShell that saw the end and this process. The parent knows from which
+  // docShell it moved a navigation, and does not take for the navigation's end what that docShell says of it afterwards.
+  _onNavigationAborted(frame, navigationId, errorText, reporter) {
     const aborted = {
       frameId: frame.id(),
       navigationId,
       errorText,
+      reporter,
     };
     tracePageAgent('page-agent', 'frameNavigationAborted', aborted);
     this._framesChannel.emit('frameNavigationAborted', aborted);
@@ -597,8 +600,8 @@ export class PageAgent {
   _elementAtom({frameId, objectId, atom}) {
     const element = this._xrayElement(frameId, objectId);
     const win = element.documentGlobal;
-    const {ATOM_SOURCES} = ChromeUtils.importESModule(
-        'chrome://remote/content/marionette/atom.sys.mjs');
+    const ATOM_SOURCES = ChromeUtils.importESModule(
+        'resource://gre/modules/juggler/StealthAtoms.sys.mjs').stealthAtomSources();
     const sandbox = Cu.Sandbox(win, {sandboxPrototype: win, sameZoneAs: win,
                                      wantXrays: true, wantComponents: false});
     const run = Cu.evalInSandbox('(' + ATOM_SOURCES[atom] + ')', sandbox);
@@ -1179,29 +1182,6 @@ export class PageAgent {
     return { type, landed, seen: landing.seen, on: landed ? '' : describe(t) };
   }
 
-
-  async _dispatchDragEvent({type, x, y, modifiers}) {
-    const session = this._getCurrentDragSession();
-    const dropEffect = session.dataTransfer.dropEffect;
-
-    if ((type === 'drop' && dropEffect !== 'none') || type ===  'dragover') {
-      // [B212]: this used to call jugglerSendMouseEvent, which could never
-      // work. A drag event is a WidgetDragEvent, and the mouse synthesizer
-      // rejects every type outside its ten mouse strings with
-      // NS_ERROR_FAILURE - so `dragover` failed on every call, the drop never
-      // reached the target, and the failure also stopped the mouseup behind
-      // it. jugglerSendDragEvent is the drag door, built to mirror the
-      // platform's own drop target rather than the synthesized-for-tests path.
-      const win = this._frameTree.mainFrame().domWindow();
-      win.windowUtils.jugglerSendDragEvent(type, x, y, modifiers);
-      return;
-    }
-    if (type === 'dragend') {
-      const session = this._getCurrentDragSession();
-      session?.endDragSession(true);
-      return;
-    }
-  }
 
   async _insertText({text}) {
     // No stroke and no plan, but the text comes in its place among the keys: never before a key that waits.

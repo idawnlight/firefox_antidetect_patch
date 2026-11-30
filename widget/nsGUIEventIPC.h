@@ -24,6 +24,8 @@
 #include "mozilla/ipc/URIUtils.h"  // for ParamTraits<nsIURI*>
 #include "mozilla/layers/LayersMessageUtils.h"
 
+#include "ipc/StealthMouseEventIPC.h"  // STEALTH-HOOK(automation/input)
+
 namespace IPC {
 
 template <>
@@ -165,7 +167,7 @@ struct ParamTraits<mozilla::WidgetMouseEventBase> {
     WriteParam(aWriter, aParam.mButtons);
     WriteParam(aWriter, aParam.mPressure);
     WriteParam(aWriter, aParam.mInputSource);
-    WriteParam(aWriter, aParam.mJugglerEventId);
+    WriteParam(aWriter, aParam.mJugglerEventId);  // STEALTH-HOOK(automation/input)
   }
 
   static bool ReadForDerivedClass(MessageReader* aReader,
@@ -176,8 +178,7 @@ struct ParamTraits<mozilla::WidgetMouseEventBase> {
            ReadParam(aReader, &aResult->mButton) &&
            ReadParam(aReader, &aResult->mButtons) &&
            ReadParam(aReader, &aResult->mPressure) &&
-           ReadParam(aReader, &aResult->mInputSource) &&
-           ReadParam(aReader, &aResult->mJugglerEventId);
+           StealthReadJugglerEventId(aReader, aResult, ReadParam(aReader, &aResult->mInputSource));  // STEALTH-HOOK(automation/input)
   }
 };
 
@@ -930,6 +931,7 @@ struct ParamTraits<mozilla::MultiTouchInput> {
     WriteParam(aWriter, aParam.mType);
     WriteParam(aWriter, aParam.mTouches);
     WriteParam(aWriter, aParam.mHandledByAPZ);
+    WriteParam(aWriter, aParam.mMayTriggerSwipe);
     WriteParam(aWriter, aParam.mScreenOffset);
     WriteParam(aWriter, aParam.mButton);
     WriteParam(aWriter, aParam.mButtons);
@@ -942,6 +944,7 @@ struct ParamTraits<mozilla::MultiTouchInput> {
            ReadParam(aReader, &aResult->mType) &&
            ReadParam(aReader, &aResult->mTouches) &&
            ReadParam(aReader, &aResult->mHandledByAPZ) &&
+           ReadParam(aReader, &aResult->mMayTriggerSwipe) &&
            ReadParam(aReader, &aResult->mScreenOffset) &&
            ReadParam(aReader, &aResult->mButton) &&
            ReadParam(aReader, &aResult->mButtons) &&

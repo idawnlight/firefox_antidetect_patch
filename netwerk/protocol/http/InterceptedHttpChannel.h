@@ -66,6 +66,8 @@ class InterceptedHttpChannel final
 
  private:
   friend class HttpAsyncAborter<InterceptedHttpChannel>;
+  bool StealthOwnsInterception();  // STEALTH-HOOK(automation/network-interception)
+  nsresult StealthInterceptAgain(bool aBypass);  // STEALTH-HOOK(automation/network-interception)
 
   UniquePtr<nsHttpResponseHead> mSynthesizedResponseHead;
   nsCOMPtr<nsIChannel> mRedirectChannel;
@@ -88,12 +90,10 @@ class InterceptedHttpChannel final
   uint64_t mResumeStartPos;
   nsCString mResumeEntityId;
   nsString mStatusHost;
+  bool mServiceWorkerResetBypass{true};  // STEALTH-HOOK(automation/network-interception)
   Atomic<bool> mCallingStatusAndProgress;
   bool mInterceptionReset{false};
-  // STEALTH-HOOK(automation/network-interception)
-  bool mInterceptAfterServiceWorkerResets{false};
-  bool mServiceWorkerResetBypass{true};
-  nsresult StealthInterceptAgain(bool aBypass);
+  bool mInterceptAfterServiceWorkerResets{false};  // STEALTH-HOOK(automation/network-interception)
 
   /**
    *  InterceptionTimeStamps is used to record the time stamps of the

@@ -10,7 +10,6 @@
 #include "ServiceWorkerManager.h"
 #include "ServiceWorkerRegistrationInfo.h"
 #include "ServiceWorkerUtils.h"
-#include "StealthWorkerDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/workers)
 #include "js/ErrorReport.h"
 #include "mozIThirdPartyUtil.h"
 #include "mozilla/Assertions.h"
@@ -94,6 +93,8 @@
 #include "nsStreamUtils.h"
 #include "nsStringStream.h"
 #include "nsThreadUtils.h"
+
+#include "StealthServiceWorkerDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/workers)
 
 extern mozilla::LazyLogModule sWorkerTelemetryLog;
 
@@ -1050,8 +1051,8 @@ nsresult ServiceWorkerPrivate::SendCookieChangeEvent(
 
   if (mInfo->State() == ServiceWorkerState::Activating) {
     UniquePtr<PendingFunctionalEvent> pendingEvent =
-        MakeUnique<PendingCookieChangeEvent>(this, std::move(aRegistration),
-                                             std::move(args));
+        std::make_unique<PendingCookieChangeEvent>(
+            this, std::move(aRegistration), std::move(args));
 
     mPendingFunctionalEvents.AppendElement(std::move(pendingEvent));
 
@@ -1110,7 +1111,7 @@ RefPtr<PushHandledPromise> ServiceWorkerPrivate::SendPushEvent(
   }
 
   if (mInfo->State() == ServiceWorkerState::Activating) {
-    UniquePtr<PendingPushEvent> pendingEvent = MakeUnique<PendingPushEvent>(
+    auto pendingEvent = std::make_unique<PendingPushEvent>(
         this, std::move(aRegistration), std::move(args));
     RefPtr<PushHandledPromise> promise = pendingEvent->Promise();
 
@@ -1306,9 +1307,9 @@ nsresult ServiceWorkerPrivate::SendFetchEvent(
 
   if (mInfo->State() == ServiceWorkerState::Activating) {
     UniquePtr<PendingFunctionalEvent> pendingEvent =
-        MakeUnique<PendingFetchEvent>(this, std::move(registration),
-                                      std::move(args), std::move(aChannel),
-                                      std::move(preloadResponsePromises));
+        std::make_unique<PendingFetchEvent>(
+            this, std::move(registration), std::move(args), std::move(aChannel),
+            std::move(preloadResponsePromises));
 
     mPendingFunctionalEvents.AppendElement(std::move(pendingEvent));
 
@@ -1990,8 +1991,7 @@ void ServiceWorkerPrivate::RefreshRemoteWorkerData(
   serviceWorkerData.descriptor() = mInfo->Descriptor().ToIPC();
   serviceWorkerData.registrationDescriptor() =
       aRegistration->Descriptor().ToIPC();
-  // STEALTH-HOOK(fingerprint/locale-time/workers)
-  StealthWorkerDeclaration(mInfo->Principal(), mRemoteWorkerData);
+  StealthWorkerDeclaration(mInfo->Principal(), mRemoteWorkerData);  // STEALTH-HOOK(fingerprint/locale-time/workers)
 }
 
 RefPtr<FetchServicePromises> ServiceWorkerPrivate::SetupNavigationPreload(

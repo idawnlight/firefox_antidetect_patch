@@ -4,7 +4,7 @@
 
 import { RemoteSettings } from "resource://services-settings/remote-settings.sys.mjs";
 
-import { X509 } from "resource://gre/modules/psm/X509.sys.mjs";
+import { X509 } from "moz-src:///security/manager/ssl/X509.sys.mjs";
 
 const SECURITY_STATE_BUCKET = "security-state";
 const SECURITY_STATE_SIGNER = "onecrl.content-signature.mozilla.org";
@@ -248,9 +248,7 @@ export var RemoteSecuritySettings = {
    * @returns {object} instantiated clients for security remote settings.
    */
   init() {
-    // STEALTH-HOOK(stillborn/security-state)
-    const { StealthSecurityState } = ChromeUtils.importESModule("resource://gre/modules/psm/StealthSecurityState.sys.mjs");
-    if (StealthSecurityState.ownsSync()) { return this; }
+    if (ChromeUtils.importESModule("resource://gre/modules/psm/StealthSecurityState.sys.mjs").StealthSecurityState.ownsSync()) return this;  // STEALTH-HOOK(stillborn/security-state)
     // Avoid repeated initialization (work-around for bug 1730026).
     if (this._initialized) {
       return this;

@@ -211,13 +211,11 @@ class nsCSPSrcVisitor;
 
 void CSP_PercentDecodeStr(const nsAString& aEncStr, nsAString& outDecStr);
 bool CSP_ShouldResponseInheritCSP(nsIChannel* aChannel);
+bool CSP_IsBypassedFor(const mozilla::dom::Document& aDoc);  // STEALTH-HOOK(automation/bypass-csp)
 bool CSP_ShouldURIInheritCSP(nsIURI* aURI);
 
 void CSP_ApplyMetaCSPToDoc(mozilla::dom::Document& aDoc,
                            const nsAString& aPolicyStr);
-
-// STEALTH-HOOK(automation/bypass-csp)
-bool CSP_IsBypassedFor(const mozilla::dom::Document& aDoc);
 
 // Checks if the URI is "chrome://browser/content/browser.xhtml"
 bool CSP_IsBrowserXHTML(nsIURI* aURI);
@@ -765,6 +763,11 @@ class nsCSPPolicy {
   bool visitDirectiveSrcs(CSPDirective aDir, nsCSPSrcVisitor* aVisitor) const;
 
   bool allowsAllInlineBehavior(CSPDirective aDir) const;
+
+  // Bug 2072122: Trusted Types readiness experiment only, to be removed.
+  // Whether this is a strict CSP: the directive governing script elements
+  // contains 'strict-dynamic' and base-uri is 'none'.
+  bool isStrict() const;
 
   /*
    * Implements step 2.1 to 2.7 of

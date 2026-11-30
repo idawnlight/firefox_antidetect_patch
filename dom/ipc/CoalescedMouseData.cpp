@@ -9,6 +9,8 @@
 #include "mozilla/StaticPrefs_dom.h"
 #include "nsRefreshDriver.h"
 
+#include "StealthJugglerCoalesce.h"  // STEALTH-HOOK(automation/input)
+
 using namespace mozilla;
 using namespace mozilla::dom;
 
@@ -22,12 +24,12 @@ void CoalescedMouseData::Coalesce(const WidgetMouseEvent& aMouseOrPointerEvent,
     mCoalescedInputEvent = [&]() -> UniquePtr<WidgetMouseEvent> {
       if (aMouseOrPointerEvent.mClass == ePointerEventClass) {
         MOZ_DIAGNOSTIC_ASSERT(aMouseOrPointerEvent.AsPointerEvent());
-        return MakeUnique<WidgetPointerEvent>(
+        return std::make_unique<WidgetPointerEvent>(
             static_cast<const WidgetPointerEvent&>(
                 *aMouseOrPointerEvent.AsPointerEvent()));
       }
       MOZ_DIAGNOSTIC_ASSERT(!aMouseOrPointerEvent.AsPointerEvent());
-      return MakeUnique<WidgetMouseEvent>(aMouseOrPointerEvent);
+      return std::make_unique<WidgetMouseEvent>(aMouseOrPointerEvent);
     }();
     mCoalescedInputEvent->mCallbackId = aMouseOrPointerEvent.mCallbackId;
     mGuid = aGuid;
@@ -47,10 +49,7 @@ void CoalescedMouseData::Coalesce(const WidgetMouseEvent& aMouseOrPointerEvent,
     mCoalescedInputEvent->mTimeStamp = aMouseOrPointerEvent.mTimeStamp;
     mCoalescedInputEvent->mRefPoint = aMouseOrPointerEvent.mRefPoint;
     mCoalescedInputEvent->mPressure = aMouseOrPointerEvent.mPressure;
-    // Stealthfox [B217]: the coalesced event acks the LAST id folded into it,
-    // which is the one a caller waiting on "has my move landed" holds.
-    mCoalescedInputEvent->mJugglerEventId =
-        aMouseOrPointerEvent.mJugglerEventId;
+    StealthCoalesceJugglerEventId(*mCoalescedInputEvent, aMouseOrPointerEvent);  // STEALTH-HOOK(automation/input)
     mCoalescedInputEvent->AssignPointerHelperData(aMouseOrPointerEvent);
     // Accumulate motion across coalesced events. Without this,
     // the dispatched event would report only the first motion,

@@ -12,6 +12,8 @@ UNIFIED_SOURCES += [
     "TestSanitizeRenderer.cpp",
     "TestWebGLTextureUploadInit.cpp",
 ]
+UNIFIED_SOURCES += ["TestStealthWebGLParams.cpp"]  # STEALTH-HOOK(fingerprint/webgl/parameters)
+UNIFIED_SOURCES += ["TestStealthCanvasPageSnapshot.cpp"]  # STEALTH-HOOK(fingerprint/canvas/text-metrics)
 
 include("/ipc/chromium/chromium-config.mozbuild")
 

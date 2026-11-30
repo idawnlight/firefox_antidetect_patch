@@ -11,9 +11,9 @@
 
 #include "GLDefs.h"
 #include "GLSLANG/ShaderLang.h"
-// STEALTH-HOOK(fingerprint/webgl/shader-language)
-#include "StealthWebGLShaderLanguage.h"
 #include "nsString.h"
+
+#include "StealthWebGLShaderLanguage.h"  // STEALTH-HOOK(fingerprint/webgl/shader-language)
 
 namespace mozilla::webgl {
 

@@ -5,8 +5,8 @@
 #include "SpeechSynthesis.h"
 #include "mozilla/dom/SpeechSynthesisVoiceBinding.h"
 #include "nsSynthVoiceRegistry.h"
-// STEALTH-HOOK(fingerprint/media/speech-voices)
-#include "StealthSpeechVoice.h"
+
+#include "StealthSpeechVoice.h"  // STEALTH-HOOK(fingerprint/media/speech-voices)
 
 namespace mozilla::dom {
 
@@ -32,14 +32,12 @@ JSObject* SpeechSynthesisVoice::WrapObject(JSContext* aCx,
 nsISupports* SpeechSynthesisVoice::GetParentObject() const { return mParent; }
 
 void SpeechSynthesisVoice::GetVoiceURI(nsString& aRetval) const {
-  // STEALTH-HOOK(fingerprint/media/speech-voices)
-  if (StealthVoiceRetailURI(mUri, aRetval)) return;
+  if (StealthVoiceRetailURI(mUri, aRetval)) return;  // STEALTH-HOOK(fingerprint/media/speech-voices)
   aRetval = mUri;
 }
 
 void SpeechSynthesisVoice::GetName(nsString& aRetval) const {
-  // STEALTH-HOOK(fingerprint/media/speech-voices)
-  if (StealthVoiceName(mUri, aRetval)) return;
+  if (StealthVoiceName(mUri, aRetval)) return;  // STEALTH-HOOK(fingerprint/media/speech-voices)
   DebugOnly<nsresult> rv =
       nsSynthVoiceRegistry::GetInstance()->GetVoiceName(mUri, aRetval);
   NS_WARNING_ASSERTION(NS_SUCCEEDED(rv),
@@ -47,8 +45,7 @@ void SpeechSynthesisVoice::GetName(nsString& aRetval) const {
 }
 
 void SpeechSynthesisVoice::GetLang(nsString& aRetval) const {
-  // STEALTH-HOOK(fingerprint/media/speech-voices)
-  if (StealthVoiceLang(mUri, aRetval)) return;
+  if (StealthVoiceLang(mUri, aRetval)) return;  // STEALTH-HOOK(fingerprint/media/speech-voices)
   DebugOnly<nsresult> rv =
       nsSynthVoiceRegistry::GetInstance()->GetVoiceLang(mUri, aRetval);
   NS_WARNING_ASSERTION(NS_SUCCEEDED(rv),
@@ -56,8 +53,7 @@ void SpeechSynthesisVoice::GetLang(nsString& aRetval) const {
 }
 
 bool SpeechSynthesisVoice::LocalService() const {
-  // STEALTH-HOOK(fingerprint/media/speech-voices)
-  if (Maybe<bool> stealth = StealthVoiceLocal(mUri)) return *stealth;
+  if (bool stealth = false; StealthVoiceLocal(mUri, &stealth)) return stealth;  // STEALTH-HOOK(fingerprint/media/speech-voices)
   bool isLocal;
   DebugOnly<nsresult> rv =
       nsSynthVoiceRegistry::GetInstance()->IsLocalVoice(mUri, &isLocal);
@@ -68,8 +64,7 @@ bool SpeechSynthesisVoice::LocalService() const {
 }
 
 bool SpeechSynthesisVoice::Default() const {
-  // STEALTH-HOOK(fingerprint/media/speech-voices)
-  if (Maybe<bool> stealth = StealthVoiceDefault(mUri)) return *stealth;
+  if (bool stealth = false; StealthVoiceDefault(mUri, &stealth)) return stealth;  // STEALTH-HOOK(fingerprint/media/speech-voices)
   bool isDefault;
   DebugOnly<nsresult> rv =
       nsSynthVoiceRegistry::GetInstance()->IsDefaultVoice(mUri, &isDefault);

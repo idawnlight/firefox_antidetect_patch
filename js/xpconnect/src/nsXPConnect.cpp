@@ -11,7 +11,6 @@
 #include "mozilla/dom/DOMException.h"
 #include "mozilla/dom/Exceptions.h"
 #include "mozilla/dom/Promise.h"
-#include "mozilla/dom/StealthSessionDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/timezone)
 #include "mozilla/dom/WorkerCommon.h"
 #include "mozilla/glean/bindings/Glean.h"
 #include "mozilla/glean/bindings/GleanPings.h"
@@ -60,6 +59,8 @@
 #ifdef XP_IOS
 #  include <CoreFoundation/CoreFoundation.h>
 #endif
+
+#include "mozilla/dom/StealthSessionDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/timezone)
 
 using namespace mozilla;
 using namespace mozilla::dom;
@@ -555,9 +556,7 @@ void InitGlobalObjectOptions(JS::RealmOptions& aOptions,
     aOptions.behaviors().setLocaleOverride(
         PromiseFlatCString(aLanguageOverride).get());
   }
-  // STEALTH-HOOK(fingerprint/locale-time/timezone)
-  mozilla::dom::SetDeclaredRealmTimeAndLanguage(
-      aOptions, aForceUTC, aLocaleEnUS, aLanguageOverride, aTimezoneOverride);
+  mozilla::dom::SetDeclaredRealmTimeAndLanguage(aOptions, aForceUTC, aLocaleEnUS, aLanguageOverride, aTimezoneOverride);  // STEALTH-HOOK(fingerprint/locale-time/timezone)
 }
 
 bool InitGlobalObject(JSContext* aJSContext, JS::Handle<JSObject*> aGlobal,

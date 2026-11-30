@@ -54,7 +54,6 @@ pref_groups = [
     "image",
     "intl",
     "javascript",
-    "juggler",
     "layers",
     "layout",
     "logging",
@@ -93,6 +92,7 @@ pref_groups = [
     "widget",
     "zoom",
 ]
+pref_groups += ["juggler"]  # STEALTH-HOOK(platform/prefs)
 if CONFIG["OS_TARGET"] == "Android":
     pref_groups += [
         "android",
@@ -130,6 +130,7 @@ UNIFIED_SOURCES += [
     "Preferences.cpp",
     "SharedPrefMap.cpp",
 ]
+UNIFIED_SOURCES += ["StealthPrefSanitize.cpp"]  # STEALTH-HOOK(platform/prefs)
 
 gen_all_tuple = tuple(gen_h + gen_cpp + gen_rs)
 

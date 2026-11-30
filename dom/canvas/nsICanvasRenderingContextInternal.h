@@ -137,6 +137,7 @@ class nsICanvasRenderingContextInternal : public nsISupports,
   // if one is returned.
   virtual already_AddRefed<mozilla::gfx::SourceSurface> GetSurfaceSnapshot(
       gfxAlphaType* out_alphaType = nullptr) = 0;
+  already_AddRefed<mozilla::gfx::SourceSurface> StealthGetSurfaceSnapshot();  // STEALTH-HOOK(fingerprint/canvas/text-metrics)
 
   // Like GetSurfaceSnapshot, but will attempt to optimize the snapshot for the
   // provided DrawTarget, which may be nullptr. By default, this will defer to
@@ -216,6 +217,14 @@ class nsICanvasRenderingContextInternal : public nsISupports,
 
   virtual void OnWindowDestroy() {}
 
+  // Notifications from CanvasShutdownManager, if registered with
+  // AddShutdownObserver.
+  virtual void OnShutdown() {}
+  virtual void OnRemoteCanvasLost() {}
+  virtual void OnRemoteCanvasRestored() {}
+  virtual void OnRemoteCanvasReset(
+      const nsTArray<mozilla::layers::RemoteTextureOwnerId>& aOwnerIds) {}
+
   virtual mozilla::layers::PersistentBufferProvider* GetBufferProvider() {
     return nullptr;
   }
@@ -249,6 +258,12 @@ class nsICanvasRenderingContextInternal : public nsISupports,
                          mozilla::CSSIntSize size) const;
 
  protected:
+  // Registers with CanvasShutdownManager to receive OnShutdown and
+  // OnRemoteCanvas* notifications. Returns false if the thread is shutting
+  // down.
+  bool AddShutdownObserver();
+  void RemoveShutdownObserver();
+
   RefPtr<mozilla::dom::HTMLCanvasElement> mCanvasElement;
   RefPtr<mozilla::dom::OffscreenCanvas> mOffscreenCanvas;
   RefPtr<nsRefreshDriver> mRefreshDriver;

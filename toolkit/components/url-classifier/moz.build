@@ -58,12 +58,12 @@ SOURCES += [
 
 EXTRA_JS_MODULES += [
     "SafeBrowsing.sys.mjs",
-    "StealthHashCompleterContext.sys.mjs",  # STEALTH-HOOK(network/doh)
     "UrlClassifierHashCompleter.sys.mjs",
     "UrlClassifierLib.sys.mjs",
     "UrlClassifierListManager.sys.mjs",
     "UrlClassifierRemoteSettingsService.sys.mjs",
 ]
+EXTRA_JS_MODULES += ["StealthHashCompleterContext.sys.mjs"]  # STEALTH-HOOK(network/doh)
 
 XPCOM_MANIFESTS += [
     "components.conf",

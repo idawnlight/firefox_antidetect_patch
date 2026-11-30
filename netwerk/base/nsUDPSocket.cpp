@@ -13,10 +13,7 @@
 #include "mozilla/dom/TypedArray.h"
 #include "mozilla/glean/NetwerkMetrics.h"
 #include "nsError.h"
-#include "StealthPcUdpProxy.h"  // STEALTH-HOOK(network/proxy-udp)
 #include "nsICancelable.h"
-#include "nsIProxyInfo.h"  // STEALTH-HOOK(network/proxy-udp)
-#include "nsSOCKSUDPIOLayer.h"  // STEALTH-HOOK(network/proxy-udp)
 #include "nsIDNSRecord.h"
 #include "nsIDNSService.h"
 #include "nsIOService.h"
@@ -36,6 +33,8 @@
 #include "prio.h"
 #include "private/pprio.h"
 #include "prnetdb.h"
+
+#include "nsSOCKSUDPIOLayer.h"  // STEALTH-HOOK(network/proxy-udp)
 
 #if defined(FUZZING)
 #  include "FuzzyLayer.h"
@@ -621,7 +620,7 @@ nsUDPSocket::InitWithAddress(const NetAddr* aAddr, nsIPrincipal* aPrincipal,
     return NS_ERROR_FAILURE;
   }
 
-  if (mSocksProxy && NS_FAILED(StealthPutSocksUdpLayer(mFD, mSocksProxy))) goto fail;  // STEALTH-HOOK(network/proxy-udp)
+  if (StealthSocksUdpLayerFailed(mFD, mSocksProxy)) goto fail;  // STEALTH-HOOK(network/proxy-udp)
 
 #ifdef FUZZING
   if (StaticPrefs::fuzzing_necko_enabled()) {
@@ -664,7 +663,7 @@ nsUDPSocket::InitWithAddress(const NetAddr* aAddr, nsIPrincipal* aPrincipal,
     NS_WARNING("failed to bind socket");
     goto fail;
   }
-  nsSOCKSUDPIOLayerSocketBorn(mFD);  // STEALTH-HOOK(network/proxy-udp): only a bound socket takes an association
+  StealthSocksUdpBorn(mFD);  // STEALTH-HOOK(network/proxy-udp)
 
   // get the resulting socket address, which may be different than what
   // we passed to bind.
@@ -692,13 +691,6 @@ nsUDPSocket::InitWithAddress(const NetAddr* aAddr, nsIPrincipal* aPrincipal,
 fail:
   Close();
   return NS_ERROR_FAILURE;
-}
-
-NS_IMETHODIMP
-nsUDPSocket::SetSocksProxy(nsIProxyInfo* aProxyInfo) {  // STEALTH-HOOK(network/proxy-udp)
-  NS_ENSURE_TRUE(mFD == nullptr, NS_ERROR_ALREADY_INITIALIZED);
-  mSocksProxy = aProxyInfo;
-  return NS_OK;
 }
 
 NS_IMETHODIMP
@@ -1276,10 +1268,7 @@ nsUDPSocket::SendWithAddress(const NetAddr* aAddr, const uint8_t* aData,
 
 int64_t nsUDPSocket::GetFileDescriptor() {
   MOZ_ASSERT(OnSocketThread(), "not on socket thread");
-  // STEALTH-HOOK(network/proxy-udp): a socket with the SOCKS UDP layer gives no OS handle: what writes on it would go direct.
-  if (nsSOCKSUDPIOLayerIsOn(mFD)) {
-    return -1;
-  }
+  if (StealthSocksUdpHasNoHandle(mFD)) return -1;  // STEALTH-HOOK(network/proxy-udp)
   return PR_FileDesc2NativeHandle(mFD);
 }
 

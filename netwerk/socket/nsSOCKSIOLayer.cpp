@@ -17,12 +17,13 @@
 #include "nsISocketProvider.h"
 #include "nsNamedPipeIOLayer.h"
 #include "nsNetCID.h"
-#include "StealthIPv6Literal.h"  // STEALTH-HOOK(network/ipv6-literal)
-#include "nsSOCKSUDPIOLayer.h"  // STEALTH-HOOK(network/proxy-udp)
 #include "nsString.h"
 #include "nsThreadUtils.h"
 #include "nspr.h"
 #include "private/pprio.h"
+
+#include "StealthIPv6Literal.h"  // STEALTH-HOOK(network/ipv6-literal)
+#include "nsSOCKSUDPIOLayer.h"  // STEALTH-HOOK(network/proxy-udp)
 
 using mozilla::LogLevel;
 using namespace mozilla::net;
@@ -520,7 +521,7 @@ PRStatus nsSOCKSSocketInfo::ConnectToProxy(PRFileDesc* fd) {
     PRNetAddr prProxy;
     NetAddrToPRNetAddr(&proxy, &prProxy);
     mProxyConnectAttempted = true;
-    status = StealthConnect(fd->lower, proxy, StealthConnectTarget::kSocksProxyHop, &prProxy, mTimeout);  // STEALTH-HOOK(network/ipv6-literal)
+    status = StealthHopConnect(this, fd->lower->methods->connect)(fd->lower, &prProxy, mTimeout);  // STEALTH-HOOK(network/ipv6-literal)
     if (status != PR_SUCCESS) {
       PRErrorCode c = PR_GetError();
 

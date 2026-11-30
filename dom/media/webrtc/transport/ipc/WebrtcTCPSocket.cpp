@@ -6,7 +6,6 @@
 
 #include "WebrtcTCPSocketCallback.h"
 #include "WebrtcTCPSocketLog.h"
-#include "mozilla/net/StealthDocumentChannel.h"  // STEALTH-HOOK(network/proxy-udp)
 #include "mozilla/StaticPrefs_media.h"
 #include "mozilla/dom/BrowserParent.h"
 #include "mozilla/dom/ContentProcessManager.h"
@@ -22,10 +21,12 @@
 #include "nsISocketTransport.h"
 #include "nsISocketTransportService.h"
 #include "nsIURIMutator.h"
+#include "nsNetUtil.h"
 #include "nsProxyRelease.h"
 #include "nsSocketTransportService2.h"
 #include "nsString.h"
-#include "transport/nr_stealth_network.h"  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
+
+#include "StealthWebrtcTcpSocket.h"  // STEALTH-HOOK(network/proxy-udp)
 
 namespace mozilla::net {
 
@@ -178,10 +179,11 @@ nsresult WebrtcTCPSocket::Open(
     spec += aHost;
   }
 
-  nsresult rv = NS_MutateURI(NS_STANDARDURLMUTATOR_CONTRACTID)
-                    .SetSpec(spec)
-                    .SetPort(aPort)
-                    .Finalize(mURI);
+  nsCOMPtr<nsIURI> uri;
+  nsresult rv = NS_NewURI(getter_AddRefs(uri), spec);
+  if (NS_SUCCEEDED(rv)) {
+    rv = NS_MutateURI(uri).SetPort(aPort).Finalize(mURI);
+  }
 
   if (NS_WARN_IF(NS_FAILED(rv))) {
     CloseWithReason(NS_ERROR_FAILURE);
@@ -218,19 +220,20 @@ nsresult WebrtcTCPSocket::DoProxyConfigLookup() {
     return rv;
   }
 
-  // The channel of the lookup carries the load info of the document, as the one of the HTTP proxy tunnel does
-  // (OpenWithHttpProxy): the proxy filters then see the context of the page, not the system principal's (context 0).
-  const uint32_t flags = nsIProtocolProxyService::RESOLVE_PREFER_HTTPS_PROXY |
-                         nsIProtocolProxyService::RESOLVE_ALWAYS_TUNNEL;
   nsCOMPtr<nsIChannel> channel;
-  rv = StealthNewChannelOfLoadInfo(mURI, flags, mProxyConfig->loadInfoArgs(),  // STEALTH-HOOK(network/proxy-udp)
-                                   getter_AddRefs(channel));
+  rv = NS_NewChannel(getter_AddRefs(channel), mURI,
+                     nsContentUtils::GetSystemPrincipal(),
+                     nsILoadInfo::SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL,
+                     nsIContentPolicy::TYPE_OTHER);
   if (NS_WARN_IF(NS_FAILED(rv))) {
     return rv;
   }
+  if (StealthSwapTcpLookupChannel(this, channel, &rv)) return rv;  // STEALTH-HOOK(network/proxy-udp)
 
-  rv = pps->AsyncResolve(channel, flags, this, nullptr,
-                         getter_AddRefs(mProxyRequest));
+  rv = pps->AsyncResolve(channel,
+                         nsIProtocolProxyService::RESOLVE_PREFER_HTTPS_PROXY |
+                             nsIProtocolProxyService::RESOLVE_ALWAYS_TUNNEL,
+                         this, nullptr, getter_AddRefs(mProxyRequest));
   if (NS_WARN_IF(NS_FAILED(rv))) {
     return rv;
   }
@@ -270,7 +273,7 @@ NS_IMETHODIMP WebrtcTCPSocket::OnProxyAvailable(nsICancelable* aRequest,
     }
   }
 
-  if (mozilla::StealthTcpDirectRefused(mProxyConfig.isSome(), NS_FAILED(aResult), aProxyinfo)) { CloseWithReason(NS_ERROR_FAILURE); return NS_OK; }  // STEALTH-HOOK(network/proxy-udp)
+  if (StealthTcpSocketRefusesDirect(this, aResult, aProxyinfo)) return NS_OK;  // STEALTH-HOOK(network/proxy-udp)
   OpenWithoutHttpProxy(nullptr);
 
   return NS_OK;
@@ -299,19 +302,13 @@ void WebrtcTCPSocket::OpenWithoutHttpProxy(nsIProxyInfo* aSocksProxyInfo) {
   }
 
   nsCString host;
-  int32_t port;
-
   nsresult rv = mURI->GetHost(host);
   if (NS_WARN_IF(NS_FAILED(rv))) {
     CloseWithReason(rv);
     return;
   }
 
-  rv = mURI->GetPort(&port);
-  if (NS_WARN_IF(NS_FAILED(rv))) {
-    CloseWithReason(rv);
-    return;
-  }
+  int32_t port = NS_GetRealPort(mURI);
 
   AutoTArray<nsCString, 1> socketTypes;
   if (mTls) {
@@ -336,10 +333,13 @@ void WebrtcTCPSocket::OpenWithoutHttpProxy(nsIProxyInfo* aSocksProxyInfo) {
     return;
   }
 
-  if (NS_WARN_IF(!mozilla::StealthTcpSocketBorn(mTransport, mProxyConfig.ptrOr(nullptr), mLocalAddress.get(), mLocalPort, &prAddr))) {  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
+  if (NS_WARN_IF(PR_SUCCESS !=
+                 PR_StringToNetAddr(mLocalAddress.get(), &prAddr))) {
     CloseWithReason(NS_ERROR_FAILURE);
     return;
   }
+
+  StealthTcpSocketBorn(this, &prAddr);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
 
   mozilla::net::NetAddr addr(&prAddr);
   rv = mTransport->Bind(&addr);
@@ -393,19 +393,46 @@ nsresult WebrtcTCPSocket::OpenWithHttpProxy() {
   MOZ_ASSERT(NS_IsMainThread(), "not on main thread");
   LOG("WebrtcTCPSocket::OpenWithHttpProxy {}\n", fmt::ptr(this));
   nsresult rv;
+  nsCOMPtr<nsIIOService> ioService;
+  ioService = do_GetService(NS_IOSERVICE_CONTRACTID, &rv);
+  if (NS_FAILED(rv)) {
+    LOG("WebrtcTCPSocket {}: io service missing\n", fmt::ptr(this));
+    return rv;
+  }
+
   nsCOMPtr<nsILoadInfo> loadInfo;
-  nsCOMPtr<nsIChannel> localChannel;
+
+  // FIXME: We don't know the remote type of the process which provided these
+  // LoadInfoArgs. Pass in `RemoteType::NotRemote()` as the origin process to
+  // blindly accept whatever value was passed by the other side for now, as we
+  // aren't using it for security checks here.
+  // If this code ever starts checking the triggering remote type, this needs to
+  // be changed.
+  rv = ipc::LoadInfoArgsToLoadInfo(mProxyConfig->loadInfoArgs(),
+                                   dom::RemoteType::NotRemote(),
+                                   getter_AddRefs(loadInfo));
+  if (NS_FAILED(rv)) {
+    LOG("WebrtcTCPSocket {}: could not init load info\n", fmt::ptr(this));
+    return rv;
+  }
+
   // -need to always tunnel since we're using a proxy
   // -there shouldn't be an opportunity to send cookies, but explicitly disallow
   // them anyway.
   // -the previous proxy tunnel didn't support redirects e.g. 307. don't need to
   // introduce new behavior. can't follow redirects on connect anyway.
-  rv = StealthNewChannelOfLoadInfo(  // STEALTH-HOOK(network/proxy-udp)
-      mURI,
+  nsCOMPtr<nsIChannel> localChannel;
+  rv = ioService->NewChannelFromURIWithProxyFlags(
+      mURI, mURI,
       nsIProtocolProxyService::RESOLVE_PREFER_HTTPS_PROXY |
           nsIProtocolProxyService::RESOLVE_ALWAYS_TUNNEL,
-      mProxyConfig->loadInfoArgs(), getter_AddRefs(localChannel),
-      getter_AddRefs(loadInfo));
+      loadInfo->LoadingNode(), loadInfo->GetLoadingPrincipal(),
+      loadInfo->TriggeringPrincipal(),
+      // We need this flag to allow loads from any origin since this channel
+      // is being used to CONNECT to an HTTP proxy.
+      nsILoadInfo::SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL,
+      nsIContentPolicy::TYPE_PROXIED_WEBRTC_MEDIA,
+      getter_AddRefs(localChannel));
   if (NS_FAILED(rv)) {
     LOG("WebrtcTCPSocket {}: bad open channel\n", fmt::ptr(this));
     return rv;
@@ -612,12 +639,6 @@ WebrtcTCPSocket::OnUpgradeFailed(nsresult aErrorCode) {
   CloseWithReason(aErrorCode);
 
   return NS_OK;
-}
-
-NS_IMETHODIMP
-WebrtcTCPSocket::OnWebSocketConnectionAvailable(
-    WebSocketConnectionBase* aConnection) {
-  return NS_ERROR_NOT_IMPLEMENTED;
 }
 
 // nsIRequestObserver (from nsIStreamListener)

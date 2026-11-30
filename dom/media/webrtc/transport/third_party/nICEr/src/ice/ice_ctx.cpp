@@ -52,7 +52,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "util.h"
 #include "addrs.h"
 #include "nr_socket_local.h"
-#include "nr_stealth_network.h"  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
+
+#include "nr_stealth_addrs.h"  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
 
 #define ICE_UFRAG_LEN 8
 #define ICE_PWD_LEN 32
@@ -60,9 +61,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 int LOG_ICE = 0;
 
 static int nr_ice_fetch_stun_servers(int ct, nr_ice_stun_server **out);
-#ifdef USE_TURN
 static int nr_ice_fetch_turn_servers(int ct, nr_ice_turn_server **out);
-#endif /* USE_TURN */
 static int nr_ice_ctx_pair_new_trickle_candidates(nr_ice_ctx *ctx, nr_ice_candidate *cand);
 static int no_op(void **obj) {
   return 0;
@@ -231,7 +230,6 @@ void nr_ice_ctx_set_socket_factory(nr_ice_ctx *ctx, nr_socket_factory *factory)
     ctx->socket_factory = factory;
   }
 
-#ifdef USE_TURN
 int nr_ice_fetch_turn_servers(int ct, nr_ice_turn_server **out)
   {
     int r,_status;
@@ -298,7 +296,6 @@ int nr_ice_fetch_turn_servers(int ct, nr_ice_turn_server **out)
     if (_status) free(servers);
     return(_status);
   }
-#endif /* USE_TURN */
 
 #define MAXADDRS 100 /* Ridiculously high */
   int nr_ice_ctx_create(char* label, UINT4 flags,
@@ -341,16 +338,12 @@ int nr_ice_fetch_turn_servers(int ct, nr_ice_turn_server **out)
       }
     }
 
-#ifdef USE_TURN
     /* Get the TURN servers */
     if(r=NR_reg_get_child_count(NR_ICE_REG_TURN_SRV_PRFX,
       (unsigned int *)&ctx->turn_server_ct_cfg)||ctx->turn_server_ct_cfg==0) {
       r_log(LOG_ICE,LOG_DEBUG,"ICE(%s): No TURN servers specified in nICEr registry", ctx->label);
       ctx->turn_server_ct_cfg=0;
     }
-#else
-    ctx->turn_server_ct_cfg=0;
-#endif /* USE_TURN */
 
     ctx->local_addrs=0;
     ctx->local_addr_ct=0;
@@ -361,7 +354,6 @@ int nr_ice_fetch_turn_servers(int ct, nr_ice_turn_server **out)
       ctx->turn_server_ct_cfg=31-ctx->stun_server_ct_cfg;
     }
 
-#ifdef USE_TURN
     if(ctx->turn_server_ct_cfg>0){
       if(r=nr_ice_fetch_turn_servers(ctx->turn_server_ct_cfg,&ctx->turn_servers_cfg)){
         ctx->turn_server_ct_cfg=0;
@@ -369,7 +361,6 @@ int nr_ice_fetch_turn_servers(int ct, nr_ice_turn_server **out)
         ABORT(r);
       }
     }
-#endif /* USE_TURN */
 
 
     ctx->Ta = 20;
@@ -568,14 +559,98 @@ static int nr_ice_ctx_pair_new_trickle_candidates(nr_ice_ctx *ctx, nr_ice_candid
     return(_status);
   }
 
-/* STEALTH-HOOK(fingerprint/webrtc/declared-network): the default address of a family is the declared
-   address of that family (nr_stealth_network.h), found in the list the parent sent, which is the
-   declaration. There is no route probe: no socket is connected and getsockname() is not read, so nothing of
-   the host's routing reaches the candidates. A family the declaration does not have has no default address,
-   as a machine without a route in that family has none. */
+/* Get the default address by creating a UDP socket, binding it to a wildcard
+   address, and connecting it to the remote IP. Because this is UDP, no packets
+   are sent. This lets us query the local address assigned to the socket by the
+   kernel.
+
+   If the context's remote address is NULL, then the application wasn't loaded
+   over the network, and we can fall back on connecting to a known public
+   address (namely Google's):
+
+   IPv4: 8.8.8.8
+   IPv6: 2001:4860:4860::8888
+*/
+static int nr_ice_get_default_address(nr_ice_ctx *ctx, int ip_version, nr_transport_addr* addrp)
+  {
+    int r,_status;
+    nr_transport_addr addr, known_remote_addr;
+    nr_transport_addr *remote_addr=ctx->target_for_default_local_address_lookup;
+    nr_socket *sock=0;
+
+    switch(ip_version) {
+      case NR_IPV4:
+        if ((r=nr_str_port_to_transport_addr("0.0.0.0", nullptr, 0, IPPROTO_UDP, &addr)))
+          ABORT(r);
+        if (!remote_addr || nr_transport_addr_is_loopback(remote_addr)) {
+          if ((r=nr_str_port_to_transport_addr("8.8.8.8", nullptr, 53, IPPROTO_UDP, &known_remote_addr)))
+            ABORT(r);
+          remote_addr=&known_remote_addr;
+        }
+        break;
+      case NR_IPV6:
+        if ((r=nr_str_port_to_transport_addr("::0", nullptr, 0, IPPROTO_UDP, &addr)))
+          ABORT(r);
+        if (!remote_addr || nr_transport_addr_is_loopback(remote_addr)) {
+          if ((r=nr_str_port_to_transport_addr("2001:4860:4860::8888", nullptr, 53, IPPROTO_UDP, &known_remote_addr)))
+            ABORT(r);
+          remote_addr=&known_remote_addr;
+        }
+        break;
+      default:
+        assert(0);
+        ABORT(R_INTERNAL);
+    }
+
+    if ((r=nr_socket_factory_create_socket(ctx->socket_factory, &addr, &sock)))
+      ABORT(r);
+    if ((r=nr_socket_connect(sock, remote_addr)))
+      ABORT(r);
+    if ((r=nr_socket_getaddr(sock, addrp)))
+      ABORT(r);
+
+    r_log(LOG_GENERIC, LOG_DEBUG, "Default address: %s", addrp->as_string);
+
+    _status=0;
+  abort:
+    nr_socket_destroy(&sock);
+    return(_status);
+  }
+
 static int nr_ice_get_default_local_address(nr_ice_ctx *ctx, int ip_version, nr_local_addr* addrs, int addr_ct, nr_local_addr *addrp)
   {
-    return nr_stealth_default_local_address(ip_version, addrs, addr_ct, addrp);
+    int r,_status;
+    nr_transport_addr default_addr;
+    int i;
+
+    if (int rv; nr_stealth_default_local_address_guard(ctx, ip_version, addrs, addr_ct, addrp, &rv)) return rv;  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
+
+    if ((r=nr_ice_get_default_address(ctx, ip_version, &default_addr)))
+        ABORT(r);
+
+    for (i=0; i < addr_ct; ++i) {
+      // if default addr is found in local addrs, copy the more fully
+      // complete local addr to the output arg.  Don't need to worry
+      // about comparing ports here.
+      if (!nr_transport_addr_cmp(&default_addr, &addrs[i].addr,
+                                 NR_TRANSPORT_ADDR_CMP_MODE_ADDR)) {
+        if ((r=nr_local_addr_copy(addrp, &addrs[i])))
+          ABORT(r);
+        break;
+      }
+    }
+
+    // if default addr is not in local addrs, just copy the transport addr
+    // to output arg.
+    if (i == addr_ct) {
+      if ((r=nr_transport_addr_copy(&addrp->addr, &default_addr)))
+        ABORT(r);
+      (void)strlcpy(addrp->addr.ifname, "default route", sizeof(addrp->addr.ifname));
+    }
+
+    _status=0;
+  abort:
+    return(_status);
   }
 
 /* if handed a IPv4 default_local_addr, looks for IPv6 address on same interface
@@ -670,13 +745,8 @@ int nr_ice_set_local_addresses(nr_ice_ctx *ctx,
     if ((!addr_ct) || (ctx->flags & NR_ICE_CTX_FLAGS_ONLY_DEFAULT_ADDRS)) {
       if (ctx->target_for_default_local_address_lookup) {
         /* Get just the default IPv4 or IPv6 addr */
-        /* STEALTH-HOOK(fingerprint/webrtc/declared-network): the family of the page's server is a property of the real
-           network path, which the declared machine hides. A machine declared without IPv6 whose page was reached over
-           IPv6 asks for the family it has: with no default address of the target's family the gathering found no
-           address at all (measured on the firefox-63 candidate, Windows, direct: zero candidates). */
         if(!nr_ice_get_default_local_address(
-               ctx, nr_stealth_default_family(ctx->target_for_default_local_address_lookup->ip_version,
-                                              local_addrs, addr_ct),
+               ctx, ctx->target_for_default_local_address_lookup->ip_version,
                local_addrs, addr_ct, &default_addrs[default_addr_ct])) {
           nr_local_addr *new_addr = &default_addrs[default_addr_ct];
 

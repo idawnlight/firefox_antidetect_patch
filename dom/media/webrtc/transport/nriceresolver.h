@@ -65,9 +65,9 @@ class NrIceResolver {
   nsresult Init();
   nr_resolver* AllocateResolver();
   void DestroyResolver();
+  const OriginAttributes& GetOriginAttributes() const;  // STEALTH-HOOK(network/doh)
   NS_INLINE_DECL_THREADSAFE_REFCOUNTING(NrIceResolver)
-  void SetOriginAttributes(const OriginAttributes& aAttrs) { mAttrs = aAttrs; }  // STEALTH-HOOK(network/doh)
-  const OriginAttributes& GetOriginAttributes() const { return mAttrs; }  // STEALTH-HOOK(network/doh)
+  void SetOriginAttributes(const OriginAttributes& aAttrs);  // STEALTH-HOOK(network/doh)
 
   int resolve(nr_resolver_resource* resource,
               int (*cb)(void* cb_arg, nr_transport_addr* addr), void* cb_arg,
@@ -109,8 +109,8 @@ class NrIceResolver {
     void* cb_arg_;
   };
 
-  OriginAttributes mAttrs;  // STEALTH-HOOK(network/doh)
   nr_resolver_vtbl* vtbl_;
+  OriginAttributes mAttrs;  // STEALTH-HOOK(network/doh)
   nsCOMPtr<nsIEventTarget> sts_thread_;
   nsCOMPtr<nsIDNSService> dns_;
 #ifdef DEBUG

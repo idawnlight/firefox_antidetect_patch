@@ -12,6 +12,7 @@
 #include "prtime.h"
 
 class nsAtom;
+class nsDocShell;
 
 namespace JS {
 class RealmOptions;
@@ -67,6 +68,13 @@ void GetDeclaredTimezone(BrowsingContext* aContext, nsAString& aZone);
 void GetDeclaredLanguage(BrowsingContext* aContext, nsACString& aLanguage);
 // Workers carry their owner's fields in WorkerLoadInfoData and fall to the
 // session's in WorkerPrivate, through the same intl::OrSession*.
+
+// The two values as BrowsingContext::DidSet reads them: the value of the field
+// (`aOverride`, of the top context itself) or, when it is empty, the session's
+// declaration. Same result as GetDeclaredLanguage / GetDeclaredTimezone of the
+// top BrowsingContext. Main thread only.
+nsCString StealthLanguageOrSession(const nsCString& aOverride);
+nsString StealthTimezoneOrSession(const nsString& aOverride);
 
 // The same for a document: its BrowsingContext, or the window it is scoped to
 // when it has none (a document made by DOMParser or XMLHttpRequest).
@@ -135,6 +143,17 @@ void SeedDeclaredTimezoneAndLanguage(BrowsingContext* aContext);
 void SetRealmDeclaredLocale(JS::Realm* aRealm, const nsACString& aLanguage);
 
 /**
+ * JS::SetRealmLocaleOverride for the realm of a window, with the declared
+ * language in the form the realm takes: Mozilla's caller (BrowsingContext::
+ * DidSet(LanguageOverride)) passes `PromiseFlatCString(languageOverride).get()`
+ * as it always did, which may be an Accept-Language list ("fr-FR, fr"); the
+ * realm's Intl default locale is a single BCP-47 tag, so it takes the list's
+ * primary tag, and the document of the window follows (SetRealmDeclaredLocale).
+ * `aLanguage` must not be empty. Main thread only.
+ */
+void StealthSetRealmLocaleOverride(JS::Realm* aRealm, const char* aLanguage);
+
+/**
  * `aTime` exploded as the local time of a page in `aDocument`, with
  * `tm_params` filled: UTC when resistFingerprinting asks for it, else the
  * declared zone's wall clock at that instant (daylight saving included),
@@ -146,6 +165,35 @@ void SetRealmDeclaredLocale(JS::Realm* aRealm, const nsACString& aLanguage);
  */
 void ExplodeLocalTime(PRTime aTime, const Document* aDocument,
                       PRExplodedTime* aExploded);
+
+/**
+ * What Document::GetFormattedTimeString (document.lastModified) and EXSLT's
+ * date:date-time() call in place of PR_ExplodeTime, with the parameters Mozilla
+ * chose: PR_GMTParameters (resistFingerprinting asks for UTC) is exploded as
+ * PR_ExplodeTime does, the declared zone not consulted. PR_LocalTimeParameters
+ * is the local time of a page in `aDocument`, with `tm_params` filled: the
+ * declared zone's wall clock at that instant (daylight saving included),
+ * computed with ICU. It replaces the C runtime's local time, which on Windows
+ * is the host's whatever `TZ` says ([B339]); that path remains only when
+ * nothing is declared. A zone ICU does not know is exploded as UTC, never as
+ * the host's. `aDocument` must not be null. Main thread only.
+ */
+void StealthExplodeTime(const Document* aDocument, PRTime aTime,
+                        PRTimeParamFn aParams, PRExplodedTime* aExploded);
+
+/**
+ * Document::GetFormattedTimeString (document.lastModified) is a static function
+ * of Mozilla's that has no document: StealthNoteTimeDocument, an anchor at each
+ * of its two callers, says whose time it is about to format (the caller's
+ * `this`), and the call of Mozilla's PR_ExplodeTime in it is
+ * StealthExplodeTime(aTime, aParams, aExploded), the same arguments, which takes
+ * that document and CLEARS it: the document it was given is the document of the
+ * one call that follows. Called with none noted (a caller no hook announced),
+ * it is PR_ExplodeTime itself, as Mozilla has it. Main thread only.
+ */
+void StealthNoteTimeDocument(const Document* aDocument);
+void StealthExplodeTime(PRTime aTime, PRTimeParamFn aParams,
+                        PRExplodedTime* aExploded);
 
 /**
  * STEALTHFOX: the language of a document's text that declares none is the
@@ -165,7 +213,7 @@ void ExplodeLocalTime(PRTime aTime, const Document* aDocument,
  * the context's language changes while the document lives
  * (SetRealmDeclaredLocale, from BrowsingContext::DidSet(LanguageOverride)).
  *
- * DocumentCharsetLanguage gives, for the atom EncodingToLang answered, the
+ * StealthDocumentCharsetLanguage gives, for the atom EncodingToLang answered, the
  * context's language (the top BrowsingContext's LanguageOverride, or the
  * session's) as an atom interned for the life of the process (a Document
  * holds the pointer without owning it) when the encoding has no language of
@@ -178,8 +226,13 @@ void ExplodeLocalTime(PRTime aTime, const Document* aDocument,
 nsAtom* ChooseCharsetLanguage(nsAtom* aFromCharset, nsAtom* aProcessLanguage,
                               nsAtom* aDeclared);
 nsAtom* InternedLanguage(const nsACString& aDeclared);
-nsAtom* DocumentCharsetLanguage(const Document* aDocument,
+nsAtom* StealthDocumentCharsetLanguage(const Document* aDocument,
                                 nsAtom* aFromCharset);
+
+// Document::SetContainer, right after it stored the container: the context is
+// known now, so the language of the text with no `lang` is computed again.
+// Nothing with no container. Main thread only.
+void StealthDocumentContainerSet(Document* aDocument, nsDocShell* aContainer);
 
 // Computes the document's language again; when it changed and the document is
 // already styled, flushes its font cache and restyles it, as a change of

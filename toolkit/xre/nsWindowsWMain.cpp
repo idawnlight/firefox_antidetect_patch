@@ -14,10 +14,11 @@
 #endif
 
 #include "mozilla/Char16.h"
-#include "StealthPipeStdio.h"  // STEALTH-HOOK(automation/pipe)
 #include "nsUTF8Utils.h"
 
 #include <windows.h>
+
+#include "StealthPipeStdio.h"  // STEALTH-HOOK(automation/pipe)
 
 #ifdef __MINGW32__
 

@@ -34,6 +34,7 @@
 #include "mozilla/dom/BlobBinding.h"
 #include "mozilla/dom/ContentList.h"
 #include "mozilla/dom/DOMCollectedFramesBinding.h"
+#include "mozilla/dom/DOMMozPromiseRequestHolder.h"
 #include "mozilla/dom/DOMRect.h"
 #include "mozilla/dom/DirectionalityUtils.h"
 #include "mozilla/dom/DocumentInlines.h"
@@ -62,12 +63,6 @@
 #include "nsGlobalWindowInner.h"
 #include "nsGlobalWindowOuter.h"
 #include "nsIDocShell.h"
-// STEALTH-HOOK(fingerprint/canvas/as-drawn)
-#include "StealthCanvasAsDrawn.h"
-// STEALTH-HOOK(fingerprint/input/event-birth)
-#include "StealthInputEventBirth.h"
-// STEALTH-HOOK(automation/input)
-#include "StealthJugglerInput.h"
 #include "nsIFrame.h"
 #include "nsIObjectLoadingContent.h"
 #include "nsIWidget.h"
@@ -151,6 +146,9 @@
 #ifdef XP_WIN
 #  undef GetClassName
 #endif
+
+#include "StealthInputEventBirth.h"  // STEALTH-HOOK(fingerprint/input/event-birth)
+#include "StealthJugglerInput.h"  // STEALTH-HOOK(automation/input)
 
 using namespace mozilla;
 using namespace mozilla::dom;
@@ -731,7 +729,7 @@ nsDOMWindowUtils::SendWheelEvent(float aX, float aY, double aDeltaX,
                                  int32_t aLineOrPageDeltaX,
                                  int32_t aLineOrPageDeltaY, uint32_t aOptions,
                                  nsISynthesizedEventCallback* aCallback,
-                                 double aLatency) {
+                                 double aLatency) {  // STEALTH-HOOK(fingerprint/input/event-birth)
   if (XRE_IsContentProcess() && aCallback &&
       ((aOptions & WHEEL_EVENT_ASYNC_ENABLED) ||
        StaticPrefs::test_events_async_enabled())) {
@@ -766,8 +764,7 @@ nsDOMWindowUtils::SendWheelEvent(float aX, float aY, double aDeltaX,
   wheelEvent.mCallbackId = notifier.SaveCallback();
   wheelEvent.mFlags.mIsSynthesizedForTests = true;
 
-  // STEALTH-HOOK(fingerprint/input/event-birth)
-  StealthSetInputEventBirth(wheelEvent, aLatency, GetDocument());
+  StealthSetInputEventBirth(wheelEvent, aLatency, GetDocument());  // STEALTH-HOOK(fingerprint/input/event-birth)
   nsPresContext* presContext = GetPresContext();
   NS_ENSURE_TRUE(presContext, NS_ERROR_FAILURE);
 
@@ -1202,6 +1199,17 @@ nsDOMWindowUtils::GetNativeMenuItemKeyEquivalent(const nsAString& aElementId,
 }
 
 NS_IMETHODIMP
+nsDOMWindowUtils::GetNativeMenuItemTitle(const nsAString& aElementId,
+                                         nsAString& aResult) {
+  nsCOMPtr<nsIWidget> widget = GetWidget();
+  if (!widget) {
+    return NS_ERROR_FAILURE;
+  }
+
+  return widget->GetNativeMenuItemTitle(aElementId, aResult);
+}
+
+NS_IMETHODIMP
 nsDOMWindowUtils::GetSelectionAsPlaintext(nsAString& aResult) {
   // Get the widget to send the event to.
   nsCOMPtr<nsIWidget> widget = GetWidget();
@@ -1413,8 +1421,7 @@ nsDOMWindowUtils::NodesFromRect(float aX, float aY, float aTopSize,
 static already_AddRefed<DataSourceSurface> CanvasToDataSourceSurface(
     HTMLCanvasElement* aCanvas) {
   MOZ_ASSERT(aCanvas);
-  // STEALTH-HOOK(fingerprint/canvas/as-drawn)
-  SurfaceFromElementResult result = StealthSurfaceFromCanvasAsDrawn(aCanvas);
+  SurfaceFromElementResult result = nsLayoutUtils::SurfaceFromElement(aCanvas);
   const RefPtr<SourceSurface> surf = result.GetSourceSurface();
   if (!surf) {
     return nullptr;
@@ -2648,29 +2655,34 @@ nsDOMWindowUtils::DefaultDevicesRoundTripLatency(Promise** aOutPromise) {
     return err.StealNSResult();
   }
 
-  NS_ADDREF(promise.get());
-  void* p = reinterpret_cast<void*>(promise.get());
-  NS_DispatchBackgroundTask(
-      NS_NewRunnableFunction("DefaultDevicesRoundTripLatency", [p]() {
-        double mean, stddev;
-        bool success =
-            CubebUtils::EstimatedLatencyDefaultDevices(&mean, &stddev);
+  using LatencyPromise = MozPromise<nsTArray<double>, nsresult, true>;
+  auto holder =
+      MakeRefPtr<DOMMozPromiseRequestHolder<LatencyPromise>>(inner->AsGlobal());
+  nsCOMPtr<nsISerialEventTarget> taskQueue;
+  nsresult rv = NS_CreateBackgroundTaskQueue("DefaultDevicesRoundTripLatency",
+                                             getter_AddRefs(taskQueue));
+  NS_ENSURE_SUCCESS(rv, rv);
 
-        NS_DispatchToMainThread(NS_NewRunnableFunction(
-            "DefaultDevicesRoundTripLatency", [p, success, mean, stddev]() {
-              Promise* promise = reinterpret_cast<Promise*>(p);
-              if (!success) {
-                promise->MaybeReject(NS_ERROR_FAILURE);
-                NS_RELEASE(promise);
-                return;
-              }
-              nsTArray<double> a;
-              a.AppendElement(mean);
-              a.AppendElement(stddev);
-              promise->MaybeResolve(a);
-              NS_RELEASE(promise);
-            }));
-      }));
+  InvokeAsync(
+      taskQueue, __func__,
+      []() {
+        double mean, stddev;
+        if (!CubebUtils::EstimatedLatencyDefaultDevices(&mean, &stddev)) {
+          return LatencyPromise::CreateAndReject(NS_ERROR_FAILURE, __func__);
+        }
+        return LatencyPromise::CreateAndResolve(nsTArray<double>{mean, stddev},
+                                                __func__);
+      })
+      ->Then(GetMainThreadSerialEventTarget(), __func__,
+             [holder, promise](LatencyPromise::ResolveOrRejectValue&& aValue) {
+               holder->Complete();
+               if (aValue.IsResolve()) {
+                 promise->MaybeResolve(aValue.ResolveValue());
+               } else {
+                 promise->MaybeReject(aValue.RejectValue());
+               }
+             })
+      ->Track(*holder);
 
   promise.forget(aOutPromise);
   return NS_OK;

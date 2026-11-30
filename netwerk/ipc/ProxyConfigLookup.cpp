@@ -4,9 +4,6 @@
 
 #include "ProxyConfigLookup.h"
 
-#include "ProxyConfigLookupChild.h"
-#include "mozilla/net/StealthDocumentChannel.h"  // STEALTH-HOOK(network/proxy-udp)
-#include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/doh)
 #include "mozilla/Components.h"
 #include "nsContentUtils.h"
 #include "nsICancelable.h"
@@ -17,6 +14,9 @@
 #include "nsNetUtil.h"
 #include "nsThreadUtils.h"
 
+#include "mozilla/net/StealthDocumentChannel.h"  // STEALTH-HOOK(network/proxy-udp)
+#include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/doh)
+
 namespace mozilla {
 namespace net {
 
@@ -24,57 +24,38 @@ namespace net {
 nsresult ProxyConfigLookup::Create(
     std::function<void(nsIProxyInfo*, nsresult)>&& aCallback, nsIURI* aURI,
     uint32_t aProxyResolveFlags, bool aIsTRRServiceChannel,
-    nsICancelable** aLookupCancellable,
-    const Maybe<LoadInfoArgs>& aLoadInfo,  // STEALTH-HOOK(network/proxy-udp)
-    const Maybe<OriginAttributes>& aOriginAttributes) {  // STEALTH-HOOK(network/doh)
+    nsICancelable** aLookupCancellable) {
+  StealthEnterLookupLoadInfo();  // STEALTH-HOOK(network/proxy-udp)
+  StealthEnterTRRLookupContext();  // STEALTH-HOOK(network/doh)
   MOZ_ASSERT(NS_IsMainThread());
 
   RefPtr<ProxyConfigLookup> lookUp = new ProxyConfigLookup(
-      std::move(aCallback), aURI, aProxyResolveFlags, aIsTRRServiceChannel,
-      aLoadInfo,  // STEALTH-HOOK(network/proxy-udp)
-      aOriginAttributes);  // STEALTH-HOOK(network/doh)
+      std::move(aCallback), aURI, aProxyResolveFlags, aIsTRRServiceChannel);
   return lookUp->DoProxyResolve(aLookupCancellable);
 }
 
 ProxyConfigLookup::ProxyConfigLookup(
     std::function<void(nsIProxyInfo*, nsresult)>&& aCallback, nsIURI* aURI,
-    uint32_t aProxyResolveFlags, bool aIsTRRServiceChannel,
-    const Maybe<LoadInfoArgs>& aLoadInfo,  // STEALTH-HOOK(network/proxy-udp)
-    const Maybe<OriginAttributes>& aOriginAttributes)  // STEALTH-HOOK(network/doh)
+    uint32_t aProxyResolveFlags, bool aIsTRRServiceChannel)
     : mCallback(std::move(aCallback)),
       mURI(aURI),
       mProxyResolveFlags(aProxyResolveFlags),
-      mIsTRRServiceChannel(aIsTRRServiceChannel),
-      mLoadInfo(aLoadInfo),  // STEALTH-HOOK(network/proxy-udp)
-      mOriginAttributes(aOriginAttributes) {}  // STEALTH-HOOK(network/doh)
+      mIsTRRServiceChannel(aIsTRRServiceChannel) {}
 
 ProxyConfigLookup::~ProxyConfigLookup() = default;
 
 nsresult ProxyConfigLookup::DoProxyResolve(nsICancelable** aLookupCancellable) {
-  if (!XRE_IsParentProcess()) {
-    RefPtr<ProxyConfigLookup> self = this;
-    bool result = ProxyConfigLookupChild::Create(
-        mURI, mProxyResolveFlags, mIsTRRServiceChannel,
-        [self](nsIProxyInfo* aProxyinfo, nsresult aResult) {
-          self->OnProxyAvailable(nullptr, nullptr, aProxyinfo, aResult);
-        },
-        mLoadInfo,  // STEALTH-HOOK(network/proxy-udp)
-        mOriginAttributes);  // STEALTH-HOOK(network/doh)
-    return result ? NS_OK : NS_ERROR_FAILURE;
-  }
-
   nsresult rv;
   nsCOMPtr<nsIChannel> channel;
-  rv = mLoadInfo ? StealthNewChannelOfLoadInfo(mURI, mProxyResolveFlags, mLoadInfo.ref(), getter_AddRefs(channel))  // STEALTH-HOOK(network/proxy-udp)
-                 : NS_NewChannel(getter_AddRefs(channel), mURI,
+  rv = NS_NewChannel(getter_AddRefs(channel), mURI,
                      nsContentUtils::GetSystemPrincipal(),
                      nsILoadInfo::SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL,
                      nsIContentPolicy::TYPE_OTHER);
   if (NS_FAILED(rv)) {
     return rv;
   }
-  rv = StealthApplyTRRContextToChannel(channel, mOriginAttributes);  // STEALTH-HOOK(network/doh)
-  NS_ENSURE_SUCCESS(rv, rv);  // STEALTH-HOOK(network/doh)
+  if (StealthSwapLookupChannel(mURI, mProxyResolveFlags, channel, &rv)) return rv;  // STEALTH-HOOK(network/proxy-udp)
+  if (StealthApplyTRRLookupContext(channel, &rv)) return rv;  // STEALTH-HOOK(network/doh)
 
   // The real requester is a TRRServiceChannel, which can't be handed to the
   // proxy service because it doesn't live on the main thread. Propagate the

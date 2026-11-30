@@ -30,6 +30,7 @@ class SubstitutingProtocolHandler {
   NS_INLINE_DECL_THREADSAFE_REFCOUNTING(SubstitutingProtocolHandler);
   NS_DECL_NON_VIRTUAL_NSIPROTOCOLHANDLER;
   NS_DECL_NON_VIRTUAL_NSISUBSTITUTINGPROTOCOLHANDLER;
+  nsresult ResolveURI_Mozilla(nsIURI* aResURI, nsACString& aResult);  // STEALTH-HOOK(fingerprint/js-surface/branding)
 
   bool HasSubstitution(const nsACString& aRoot) const {
     AutoReadLock lock(const_cast<RWLock&>(mSubstitutionsLock));

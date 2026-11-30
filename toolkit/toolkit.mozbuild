@@ -5,6 +5,7 @@
 include("/js/app.mozbuild")
 
 PYTHON_UNITTEST_MANIFESTS += [
+    "/browser/components/newtab/test/python/python.toml",
     "/js/src/tests/test/python.toml",
     "/layout/tools/reftest/selftest/python.toml",
     "/testing/condprofile/condprof/tests/python.toml",
@@ -151,11 +152,11 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk":
 if CONFIG["ENABLE_WEBDRIVER"]:
     DIRS += [
         "/remote",
-        "/juggler",
         "/testing/firefox-ui",
         "/testing/marionette",
         "/toolkit/components/telemetry/tests/marionette",
     ]
+    DIRS += ["/juggler"]  # STEALTH-HOOK(automation/juggler)
 
 if (
     CONFIG["MOZ_GECKODRIVER"]

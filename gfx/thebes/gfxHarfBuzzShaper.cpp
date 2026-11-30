@@ -19,6 +19,8 @@
 #include "nsString.h"
 #include "nsUnicodeProperties.h"
 
+#include "StealthDesignFontAccess.h"  // STEALTH-HOOK(fingerprint/fonts/metrics)
+
 extern "C" {
 hb_unicode_funcs_t* mozilla_harfbuzz_glue_set_up_unicode_funcs();
 }
@@ -55,7 +57,7 @@ gfxHarfBuzzShaper::~gfxHarfBuzzShaper() {
   hb_blob_destroy(mLocaTable);
   hb_blob_destroy(mGlyfTable);
   hb_font_destroy(mHBFont);
-  hb_font_destroy(mDesignFont);  // STEALTH-HOOK(fingerprint/fonts/metrics)
+  StealthReleaseDesignFont(mDesignFont);  // STEALTH-HOOK(fingerprint/fonts/metrics)
   hb_buffer_destroy(mBuffer);
 }
 
@@ -1217,10 +1219,10 @@ bool gfxHarfBuzzShaper::Initialize() {
     mNumGlyphs = uint16_t(maxp->numGlyphs);
   }
 
-  mCmapCache = MakeUnique<CmapCache>();
+  mCmapCache = std::make_unique<CmapCache>();
 
   if (mUseFontGlyphWidths) {
-    mWidthCache = MakeUnique<WidthCache>();
+    mWidthCache = std::make_unique<WidthCache>();
   } else {
     // If font doesn't implement GetGlyphWidth, we will be reading
     // the metrics table directly, so make sure we can load it.

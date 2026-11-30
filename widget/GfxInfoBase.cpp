@@ -4,7 +4,6 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 #include "GfxInfoBase.h"
-#include "StealthGfxFeatureStatus.h"  // STEALTH-HOOK(platform/declaration-gate)
 
 #include <mutex>  // std::call_once
 
@@ -40,6 +39,8 @@
 #include "nsUnicharUtils.h"
 #include "nsVersionComparator.h"
 #include "nsXULAppAPI.h"
+
+#include "StealthGfxFeatureStatus.h"  // STEALTH-HOOK(platform/declaration-gate)
 
 #ifdef MOZ_WIDGET_ANDROID
 #  include "AndroidBuild.h"
@@ -2078,7 +2079,7 @@ NS_IMETHODIMP GfxInfoBase::KillGPUProcessForTests() {
     return NS_ERROR_NOT_INITIALIZED;
   }
 
-  gpm->KillProcess();
+  gpm->KillProcessForTesting();
   return NS_OK;
 }
 

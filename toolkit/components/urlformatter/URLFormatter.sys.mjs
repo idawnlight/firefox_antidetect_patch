@@ -14,11 +14,8 @@
  */
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
-// STEALTH-HOOK(stillborn/api-keys)
-import {
-  stealthApplyApiKeyGetters,
-  stealthTrimApiKeys,
-} from "resource://gre/modules/StealthApiKeys.sys.mjs";
+
+import { StealthApplyApiKeys, StealthTrimApiKeys } from "resource://gre/modules/StealthApiKeys.sys.mjs";  // STEALTH-HOOK(stillborn/api-keys)
 
 const PREF_APP_DISTRIBUTION = "distribution.id";
 const PREF_APP_DISTRIBUTION_VERSION = "distribution.version";
@@ -183,7 +180,7 @@ nsURLFormatterService.prototype = {
   },
 
   trimSensitiveURLs: function uf_trimSensitiveURLs(aMsg) {
-    aMsg = stealthTrimApiKeys(aMsg); // STEALTH-HOOK(stillborn/api-keys)
+    aMsg = StealthTrimApiKeys(aMsg);  // STEALTH-HOOK(stillborn/api-keys)
     // Only the google API keys is sensitive for now.
     aMsg = AppConstants.MOZ_GOOGLE_LOCATION_SERVICE_API_KEY
       ? aMsg.replace(
@@ -200,5 +197,4 @@ nsURLFormatterService.prototype = {
   },
 };
 
-// STEALTH-HOOK(stillborn/api-keys)
-stealthApplyApiKeyGetters(nsURLFormatterService.prototype);
+StealthApplyApiKeys(nsURLFormatterService.prototype);  // STEALTH-HOOK(stillborn/api-keys)

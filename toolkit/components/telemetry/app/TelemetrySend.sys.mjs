@@ -17,8 +17,9 @@ import { ServiceRequest } from "resource://gre/modules/ServiceRequest.sys.mjs";
 
 import { TelemetryUtils } from "resource://gre/modules/TelemetryUtils.sys.mjs";
 import { clearTimeout, setTimeout } from "resource://gre/modules/Timer.sys.mjs";
+
 import * as StealthPingsender from "resource://gre/modules/StealthPingsender.sys.mjs"; // STEALTH-HOOK(stillborn/telemetry)
-export { PINGSENDER_ROUTE_ENV } from "resource://gre/modules/StealthPingsender.sys.mjs"; // STEALTH-HOOK(stillborn/telemetry)
+import { StealthRoutedProcess } from "resource://gre/modules/StealthPingsender.sys.mjs"; // STEALTH-HOOK(stillborn/telemetry)
 
 const lazy = {};
 
@@ -203,19 +204,14 @@ export function gzipCompressString(string) {
 
 const STANDALONE_PING_TIMEOUT = 30 * 1000; // 30 seconds
 
-export function sendStandalonePing(
-  endpoint,
-  payload,
-  extraHeaders = {},
-  notificationCallbacks = null // STEALTH-HOOK(stillborn/telemetry)
-) {
+export function sendStandalonePing(endpoint, payload, extraHeaders = {}) {
   return new Promise((resolve, reject) => {
     let request = new ServiceRequest({ mozAnon: true });
     request.mozBackgroundRequest = true;
     request.timeout = STANDALONE_PING_TIMEOUT;
 
     request.open("POST", endpoint, true);
-    StealthPingsender.attachCallbacks(request, notificationCallbacks); // STEALTH-HOOK(stillborn/telemetry)
+    StealthPingsender.attachRoute(request, endpoint); // STEALTH-HOOK(stillborn/telemetry)
     request.overrideMimeType("text/plain");
     request.setRequestHeader("Content-Type", "application/json; charset=UTF-8");
     request.setRequestHeader("Content-Encoding", "gzip");
@@ -1710,7 +1706,6 @@ export var TelemetrySendImpl = {
         (AppConstants.platform === "win" ? ".exe" : "");
       params = ["--backgroundtask", "pingsender"];
     }
-    ({ exeName, params } = StealthPingsender.invocation()); // STEALTH-HOOK(stillborn/telemetry)
 
     this._log.info(
       `Invoking '${exeName}${params.length ? " " + params.join(" ") : ""} ...'`
@@ -1726,6 +1721,6 @@ export var TelemetrySendImpl = {
     process.init(exe);
     process.startHidden = true;
     process.noShell = true;
-    StealthPingsender.runAsync(process, params, observer); // STEALTH-HOOK(stillborn/telemetry)
+    StealthRoutedProcess(process).runAsync(params, params.length, observer); // STEALTH-HOOK(stillborn/telemetry)
   },
 };

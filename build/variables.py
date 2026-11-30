@@ -86,12 +86,8 @@ def source_repo_header(output):
     # environment (see configure)
     import buildconfig
 
-    repo = os.environ.get("INVISIBLE_BUILD_SOURCE_REPOSITORY") or buildconfig.substs.get(
-        "MOZ_SOURCE_REPO"
-    )
-    changeset = os.environ.get("INVISIBLE_BUILD_SOURCE_COMMIT") or buildconfig.substs.get(
-        "MOZ_SOURCE_CHANGESET"
-    )
+    repo = buildconfig.substs.get("MOZ_SOURCE_REPO")
+    changeset = buildconfig.substs.get("MOZ_SOURCE_CHANGESET")
     source = ""
 
     if not repo:

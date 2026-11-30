@@ -84,8 +84,7 @@ static ShCompileOptions ChooseValidatorCompileOptions(
 
 ////////////////////////////////////////
 
-// STEALTH-HOOK(fingerprint/webgl/shader-language)
-ShShaderOutput webgl::ShaderOutputPerIlDriver(gl::GLContext* gl) {
+ShShaderOutput ShaderOutputForDriver(gl::GLContext* gl) {  // STEALTH-HOOK(fingerprint/webgl/shader-language)
   if (gl->IsGLES()) {
     return SH_ESSL_OUTPUT;
   }
@@ -118,12 +117,9 @@ ShShaderOutput webgl::ShaderOutputPerIlDriver(gl::GLContext* gl) {
 }
 
 std::unique_ptr<webgl::ShaderValidator> WebGLContext::CreateShaderValidator(
-    // STEALTH-HOOK(fingerprint/webgl/shader-language)
-    GLenum shaderType, bool aPerLaPagina) const {
+    GLenum shaderType) const {
   const auto spec = (IsWebGL2() ? SH_WEBGL2_SPEC : SH_WEBGL_SPEC);
-  // STEALTH-HOOK(fingerprint/webgl/shader-language)
-  const auto outputLanguage =
-      webgl::StealthShaderOutputLanguage(gl, aPerLaPagina);
+  const auto outputLanguage = StealthShaderOutputLanguage(gl, mStealthPerPage);  // STEALTH-HOOK(fingerprint/webgl/shader-language)
 
   ShBuiltInResources resources;
   sh::InitBuiltInResources(&resources);

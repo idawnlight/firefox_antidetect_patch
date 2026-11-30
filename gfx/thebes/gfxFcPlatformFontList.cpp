@@ -5,9 +5,9 @@
 #include "gfxFcPlatformFontList.h"
 
 #include "SharedFontList-impl.h"
-#include "StealthFcFontList.h"
 #include "gfxFT2Utils.h"
 #include "gfxFont.h"
+#include "gfxOTSUtils.h"
 #include "gfxPlatform.h"
 #include "mozilla/Components.h"
 #include "mozilla/FileUtils.h"
@@ -59,6 +59,8 @@
 #endif
 
 #include FT_MULTIPLE_MASTERS_H
+
+#include "StealthFcFontList.h"  // STEALTH-HOOK(fingerprint/fonts/font-list)
 
 using namespace mozilla;
 using namespace mozilla::gfx;
@@ -491,19 +493,16 @@ gfxFontconfigFontEntry::AutoHBFace gfxFontconfigFontEntry::GetHBFace() {
       index &= 0xFFFF;
       face = hb_face_create_from_file_or_fail((const char*)filename, index);
     } else {
-      // If we have an FT_Font with webfont user data attached, we can use
-      // hb_face_create to wrap that.
-      if (mFTFaceInitialized) {
-        if (const auto* ufd = GetUserFontData()) {
-          hb_blob_t* blob =
-              hb_blob_create((const char*)ufd->Data(), ufd->Length(),
-                             HB_MEMORY_MODE_READONLY, nullptr, nullptr);
-          // Currently the face index is always zero, as we don't support
-          // collections as webfonts.
-          face = hb_face_create(blob, 0);
-          // Drop our blob reference; the face will hold on to it.
-          hb_blob_destroy(blob);
-        }
+      // If we have webfont user data, we can use hb_face_create to wrap that.
+      if (const auto* ufd = GetUserFontData()) {
+        hb_blob_t* blob =
+            hb_blob_create((const char*)ufd->Data(), ufd->Length(),
+                           HB_MEMORY_MODE_READONLY, nullptr, nullptr);
+        // Currently the face index is always zero, as we don't support
+        // collections as webfonts.
+        face = hb_face_create(blob, 0);
+        // Drop our blob reference; the face will hold on to it.
+        hb_blob_destroy(blob);
       }
     }
     if (!face) {
@@ -512,8 +511,7 @@ gfxFontconfigFontEntry::AutoHBFace gfxFontconfigFontEntry::GetHBFace() {
       NS_WARNING(nsPrintfCString("fallback to gfxFontEntry::GetHBFace for %s",
                                  Name().get())
                      .get());
-      // STEALTH-HOOK(fingerprint/fonts/font-list)
-      face = StealthBaseHBFaceRef(this);
+      face = hb_face_reference(gfxFontEntry::GetHBFace());
       useTableCache = true;
     }
     AutoWriteLock lock(mLock);
@@ -630,8 +628,7 @@ nsresult gfxFontconfigFontEntry::ReadCMAP(FontInfoData* aFontInfoData) {
   if (NS_SUCCEEDED(rv)) {
     gfxPlatformFontList* pfl = gfxPlatformFontList::PlatformFontList();
     fontlist::FontList* sharedFontList = pfl->SharedFontList();
-    // STEALTH-HOOK(fingerprint/fonts/font-list)
-    if (ShouldPublishCharacterMap()) {
+    if (StealthPublishCharacterMap(this, !IsUserFont()) && mShmemFace) {  // STEALTH-HOOK(fingerprint/fonts/font-list)
       mShmemFace->SetCharacterMap(sharedFontList, charmap, mShmemFamily);
       if (TrySetShmemCharacterMap()) {
         setCharMap = false;
@@ -663,20 +660,18 @@ nsresult gfxFontconfigFontEntry::ReadCMAP(FontInfoData* aFontInfoData) {
 }
 
 bool gfxFontconfigFontEntry::HasFontTableInternal(uint32_t aTableTag) {
+  if (bool rv; StealthFaceDataHasTable(this, aTableTag, &rv)) return rv;  // STEALTH-HOOK(fingerprint/fonts/font-list)
   if (auto* ufd = GetUserFontData()) {
-    // STEALTH-HOOK(fingerprint/fonts/font-list)
-    return !!gfxFontUtils::FindTableDirEntry(
-        ufd->Data(), aTableTag, StealthTableFaceIndex(GetFTFace()));
+    return !!gfxFontUtils::FindTableDirEntry(ufd->Data(), aTableTag);
   }
   return gfxFT2FontEntryBase::FaceHasTable(GetFTFace(), aTableTag);
 }
 
 hb_blob_t* gfxFontconfigFontEntry::GetFontTableInternal(uint32_t aTableTag) {
+  if (hb_blob_t* rv; StealthFaceDataTable(this, aTableTag, &rv)) return rv;  // STEALTH-HOOK(fingerprint/fonts/font-list)
   // for data fonts, read directly from the font data
   if (auto* ufd = GetUserFontData()) {
-    // STEALTH-HOOK(fingerprint/fonts/font-list)
-    return gfxFontUtils::GetTableFromFontData(
-        ufd->Data(), aTableTag, StealthTableFaceIndex(GetFTFace()));
+    return gfxFontUtils::GetTableFromFontData(ufd->Data(), aTableTag);
   }
 
   // Use the cache only if it has already been created.
@@ -684,8 +679,7 @@ hb_blob_t* gfxFontconfigFontEntry::GetFontTableInternal(uint32_t aTableTag) {
     return gfxFontEntry::GetFontTableInternal(aTableTag);
   }
 
-  // STEALTH-HOOK(fingerprint/fonts/font-list)
-  auto* table = StealthHBFaceTable(this, aTableTag);
+  auto* table = hb_face_reference_table(GetHBFace(), aTableTag);
   return table != hb_blob_get_empty() ? table : nullptr;
 }
 
@@ -761,6 +755,7 @@ double gfxFontconfigFontEntry::GetAspect(uint8_t aSizeAdjustBasis) {
 
 static void PrepareFontOptions(FcPattern* aPattern, int* aOutLoadFlags,
                                unsigned int* aOutSynthFlags) {
+  StealthDeclareTextOptions(aPattern);  // STEALTH-HOOK(fingerprint/fonts/font-list)
   int loadFlags = FT_LOAD_DEFAULT;
   unsigned int synthFlags = 0;
 
@@ -1071,8 +1066,6 @@ gfxFont* gfxFontconfigFontEntry::CreateFontInstance(
     FcPatternAddBool(renderPattern, FC_EMBEDDED_BITMAP, FcFalse);
   }
 
-  // STEALTH-HOOK(fingerprint/fonts/font-list)
-  StealthDeclareTextOptions(renderPattern);
   int loadFlags;
   unsigned int synthFlags;
   PrepareFontOptions(renderPattern, &loadFlags, &synthFlags);
@@ -1090,8 +1083,7 @@ gfxFont* gfxFontconfigFontEntry::CreateFontInstance(
     }
     file = ToCharPtr(fcFile);
   }
-  // STEALTH-HOOK(fingerprint/fonts/font-list)
-  StealthDeclaredFontFile(renderPattern, file, index);
+  StealthDeclaredFontFile(renderPattern, file, index);  // STEALTH-HOOK(fingerprint/fonts/font-list)
 
   RefPtr<UnscaledFontFontconfig> unscaledFont;
   {
@@ -1108,8 +1100,7 @@ gfxFont* gfxFontconfigFontEntry::CreateFontInstance(
                                          : new UnscaledFontFontconfig(
                                                std::move(file), index, ftFace);
     mUnscaledFontCache.Add(unscaledFont);
-    // STEALTH-HOOK(fingerprint/fonts/font-list)
-    StealthPreferFileUnscaledFont(this, unscaledFont, file, index, ftFace);
+    StealthPreferFileUnscaledFont(this, unscaledFont, file, index, ftFace);  // STEALTH-HOOK(fingerprint/fonts/font-list)
   }
 
   gfxFont* newFont = new gfxFontconfigFont(
@@ -1136,9 +1127,9 @@ void gfxFontconfigFontEntry::InitSkrifaFontFace() {
   }
 
   const int index = GetPatternIndex(mFontPattern);
-  const uint8_t* data = static_cast<const uint8_t*>(file.Data());
-  const size_t size = file.Size();
-  if (SkrifaFontRef* font = skrifa_font_new_from_index(data, size, index)) {
+  const Span<const uint8_t> span = file.AsSpan();
+  if (SkrifaFontRef* font =
+          skrifa_font_new_from_index(span.data(), span.size(), index)) {
     SetSkrifaFont(font, std::move(file));
   }
 }
@@ -1160,8 +1151,8 @@ SharedFTFace* gfxFontconfigFontEntry::GetFTFace() {
 }
 
 FontData* gfxFontconfigFontEntry::GetUserFontData() {
-  if (auto* face = GetFTFace()) {
-    return face->GetFontData();
+  if (mUserFontData) {
+    return mUserFontData->mFontData;
   }
   return nullptr;
 }
@@ -1724,10 +1715,7 @@ void gfxFcPlatformFontList::AddPatternToFontList(
     }
   }
 
-  // STEALTH-HOOK(fingerprint/fonts/font-list)
-  if (!aFontFamily) {
-    return;
-  }
+  if (StealthDropPatternWithoutFamily(aFontFamily)) return;  // STEALTH-HOOK(fingerprint/fonts/font-list)
   // Add pointers to other localized family names. Most fonts
   // only have a single name, so the first call to GetString
   // will usually not match
@@ -1846,10 +1834,7 @@ nsresult gfxFcPlatformFontList::InitFontListForPlatform() {
   }
 #endif
 
-  // STEALTH-HOOK(fingerprint/fonts/font-list)
-  if (mStealthBundleOnly) {
-    return NS_OK;
-  }
+  if (StealthSkipsSystemFontSet(this)) return NS_OK;  // STEALTH-HOOK(fingerprint/fonts/font-list)
   // iterate over available fonts
   FcFontSet* systemFonts = FcConfigGetFonts(nullptr, FcSetSystem);
   AddFontSetFamilies(systemFonts, policy.get(), /* aAppFonts = */ false);
@@ -1963,10 +1948,7 @@ void gfxFcPlatformFontList::InitSharedFontListForPlatform() {
         std::move(timerId));
   }
 #endif
-  // STEALTH-HOOK(fingerprint/fonts/font-list): the parent shows the bundle to fontconfig first, a screenshot remakes its fonts from the path
-  if (mStealthBundleOnly && StealthPopulateSharedList(SharedFontList())) {
-    return;
-  }
+  if (StealthPopulateSharedList(this)) return;  // STEALTH-HOOK(fingerprint/fonts/font-list)
 
   UniquePtr<SandboxPolicy> policy;
 
@@ -2019,7 +2001,7 @@ void gfxFcPlatformFontList::InitSharedFontListForPlatform() {
                       keyName, aFamilyName, fontlist::Family::kNoIndex,
                       visibility,
                       /*bundled*/ aAppFont, /*badUnderline*/ false));
-                  return MakeUnique<FacesData>();
+                  return std::make_unique<FacesData>();
                 })
             .get();
 
@@ -2064,7 +2046,7 @@ void gfxFcPlatformFontList::InitSharedFontListForPlatform() {
                     visibility,
                     /*bundled*/ aAppFont, /*badUnderline*/ false));
 
-                return MakeUnique<FacesData>();
+                return std::make_unique<FacesData>();
               })
           .get()
           ->Add(fontlist::Face::InitData(initData), /* aSingleName = */ false);
@@ -2314,10 +2296,7 @@ gfxFcPlatformFontList::GetFilteredPlatformFontLists() {
 
 already_AddRefed<gfxFontEntry> gfxFcPlatformFontList::CreateFontEntry(
     fontlist::Face* aFace, const fontlist::Family* aFamily) {
-  // STEALTH-HOOK(fingerprint/fonts/font-list)
-  if (mStealthBundleOnly) {
-    return StealthCreateBundleFontEntry(aFace, aFamily, SharedFontList());
-  }
+  if (gfxPlatformFontList::StealthBundleOnly()) return StealthCreateBundleFontEntry(this, aFace, aFamily);  // STEALTH-HOOK(fingerprint/fonts/font-list)
   nsAutoCString desc(aFace->mDescriptor.AsString(SharedFontList()));
   FcPattern* pattern = FcNameParse((const FcChar8*)desc.get());
   RefPtr fe = MakeRefPtr<gfxFontconfigFontEntry>(desc, pattern);
@@ -2402,8 +2381,7 @@ void gfxFcPlatformFontList::GetFontList(nsAtom* aLangGroup,
     sansSerif = true;
   } else if (aGenericFamily.LowerCaseEqualsLiteral("monospace")) {
     monospace = true;
-  } else if (StaticPrefs::mathml_font_family_math_enabled() &&
-             aGenericFamily.LowerCaseEqualsLiteral("math")) {
+  } else if (aGenericFamily.LowerCaseEqualsLiteral("math")) {
     math = true;
   } else if (aGenericFamily.LowerCaseEqualsLiteral("cursive") ||
              aGenericFamily.LowerCaseEqualsLiteral("fantasy")) {
@@ -2465,7 +2443,22 @@ already_AddRefed<gfxFontEntry> gfxFcPlatformFontList::MakePlatformFont(
     const nsACString& aFontName, WeightRange aWeightForEntry,
     WidthRange aWidthForEntry, SlantStyleRange aStyleForEntry,
     FontData* aFontData) {
-  RefPtr<SharedFTFace> face = Factory::NewSharedFTFaceFromData(aFontData, 0);
+  // Make a copy of the font data with shaping tables stripped, and use this
+  // to instantiate the FreeType face; we only need this face to support
+  // rasterization, not shaping behaviors.
+  // We disable validation because the resource was already sanitized when
+  // initially downloaded; we're re-running OTS here purely to filter out the
+  // shaping-related tables.
+  gfxOTSExpandingMemoryStream<> output(aFontData->Length());
+  gfxOTSContext otsContext(/* aDropShapingTables = */ true,
+                           /* aDisableValidation = */ true);
+  if (!otsContext.Process(&output, aFontData->Data(), aFontData->Length())) {
+    return nullptr;
+  }
+  uint32_t length = output.Tell();
+  RefPtr ftFontData = MakeRefPtr<FontData>(
+      static_cast<const uint8_t*>(output.forget()), length);
+  RefPtr<SharedFTFace> face = Factory::NewSharedFTFaceFromData(ftFontData, 0);
   if (!face) {
     return nullptr;
   }
@@ -2485,14 +2478,10 @@ bool gfxFcPlatformFontList::FindAndAddFamiliesLocked(
     StyleGenericFontFamily aGeneric, const nsACString& aFamily,
     nsTArray<FamilyAndGeneric>* aOutput, FindFamiliesFlags aFlags,
     gfxFontStyle* aStyle, nsAtom* aLanguage, gfxFloat aDevToCssSize) {
+  if (gfxPlatformFontList::StealthBundleOnly()) return gfxPlatformFontList::FindAndAddFamiliesLocked(aFontVisibilityProvider, aGeneric, aFamily, aOutput, aFlags, aStyle, aLanguage, aDevToCssSize);  // STEALTH-HOOK(fingerprint/fonts/font-list)
   nsAutoCString familyName(aFamily);
   ToLowerCase(familyName);
 
-  if (mStealthBundleOnly) {  // STEALTH-HOOK(fingerprint/fonts/font-list)
-    return gfxPlatformFontList::FindAndAddFamiliesLocked(
-        aFontVisibilityProvider, aGeneric, aFamily, aOutput, aFlags, aStyle,
-        aLanguage, aDevToCssSize);
-  }
   if (!(aFlags & FindFamiliesFlags::eQuotedFamilyName)) {
     // deprecated generic names are explicitly converted to standard generics
     if (familyName.EqualsLiteral("sans") ||
@@ -2740,8 +2729,7 @@ void gfxFcPlatformFontList::AddGenericFonts(
     nsTArray<FamilyAndGeneric>& aFamilyList) {
   // TODO(eri): For now the math generic language uses the legacy
   // "serif.x-math". See `gfxPlatformFontList::AddGenericFonts`.
-  if (StaticPrefs::mathml_font_family_math_enabled() &&
-      aGenericType == StyleGenericFontFamily::Math) {
+  if (aGenericType == StyleGenericFontFamily::Math) {
     aGenericType = StyleGenericFontFamily::Serif;
     aLanguage = nsGkAtoms::x_math;
   }
@@ -2764,20 +2752,21 @@ void gfxFcPlatformFontList::AddGenericFonts(
       aLanguage == nsGkAtoms::x_math) {
     nsAtom* langGroup = GetLangGroup(aLanguage);
     nsAutoCString fontlistValue;
-    mFontPrefs->LookupName(PrefName(generic, langGroup), fontlistValue);
+    AutoLock lock(mLock);
+    GetFontPrefs()->LookupName(PrefName(generic, langGroup), fontlistValue);
     if (fontlistValue.IsEmpty()) {
       // The font name list may have two or more family names as comma
       // separated list.  In such case, not matching with generic font
       // name is fine because if the list prefers specific font, we
       // should try to use the pref with complicated path.
-      mFontPrefs->LookupNameList(PrefName(generic, langGroup), fontlistValue);
+      GetFontPrefs()->LookupNameList(PrefName(generic, langGroup),
+                                     fontlistValue);
     }
     if (!fontlistValue.IsEmpty()) {
       if (!fontlistValue.EqualsLiteral("serif") &&
           !fontlistValue.EqualsLiteral("sans-serif") &&
           !fontlistValue.EqualsLiteral("monospace") &&
-          !(StaticPrefs::mathml_font_family_math_enabled() &&
-            fontlistValue.EqualsLiteral("math"))) {
+          !fontlistValue.EqualsLiteral("math")) {
         usePrefFontList = true;
       } else {
         // serif, sans-serif, monospace or math was specified
@@ -2787,8 +2776,7 @@ void gfxFcPlatformFontList::AddGenericFonts(
   }
 
   // when pref fonts exist, use standard pref font lookup
-  // STEALTH-HOOK(fingerprint/fonts/font-list)
-  if (usePrefFontList || mStealthBundleOnly) {
+  if (StealthUsePrefFontList(this, usePrefFontList)) {  // STEALTH-HOOK(fingerprint/fonts/font-list)
     gfxPlatformFontList::AddGenericFonts(aFontVisibilityProvider, aGenericType,
                                          aLanguage, aFamilyList);
     if (!isSystemUi) {
@@ -2875,8 +2863,9 @@ gfxPlatformFontList::PrefFontList* gfxFcPlatformFontList::FindGenericFamilies(
           }
 
           // -- select the fonts to be used for the generic
-          auto prefFonts = MakeUnique<PrefFontList>();  // can be empty but in
-                                                        // practice won't happen
+          auto prefFonts =
+              std::make_unique<PrefFontList>();  // can be empty but in
+                                                 // practice won't happen
           uint32_t limit = StaticPrefs::
               gfx_font_rendering_fontconfig_max_generic_substitutions();
           bool foundFontWithLang = false;
@@ -2989,7 +2978,7 @@ struct MozLangGroupData {
   const char* defaultLang;
 };
 
-const MozLangGroupData MozLangGroups[] = {
+constexpr MozLangGroupData kMozLangGroups[] = {
     // clang-format off
   {nsGkAtoms::x_western, "en"},
   {nsGkAtoms::x_cyrillic, "ru"},
@@ -3061,14 +3050,11 @@ void gfxFcPlatformFontList::GetSampleLangForGroup(nsAtom* aLanguage,
   // set up lang string
   const MozLangGroupData* mozLangGroup = nullptr;
 
-  if (aLanguage != nsGkAtoms::x_math ||
-      StaticPrefs::mathml_font_family_math_enabled()) {
-    // -- look it up in the list of moz lang groups
-    for (const auto& MozLangGroup : MozLangGroups) {
-      if (aLanguage == MozLangGroup.mozLangGroup) {
-        mozLangGroup = &MozLangGroup;
-        break;
-      }
+  // -- look it up in the list of moz lang groups
+  for (const auto& group : kMozLangGroups) {
+    if (aLanguage == group.mozLangGroup) {
+      mozLangGroup = &group;
+      break;
     }
   }
 

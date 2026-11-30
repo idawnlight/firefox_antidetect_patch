@@ -28,7 +28,6 @@
 #include "mozilla/ProfilerLabels.h"
 #include "mozilla/StaticPrefs_layout.h"
 
-#include "StealthBundleFontList.h"  // STEALTH-HOOK(fingerprint/fonts/bundle)
 using namespace mozilla;
 using namespace mozilla::gfx;
 using namespace mozilla::unicode;
@@ -164,11 +163,6 @@ bool gfxFontEntry::SetSkrifaFont(SkrifaFontRef* aSkrifaFont) {
 }
 #endif
 
-// STEALTH-HOOK(fingerprint/fonts/bundle)
-bool gfxFontEntry::ShouldPublishCharacterMap() const {
-  return StealthBundleFontList::ShouldPublishCharacterMap(*this);
-}
-
 bool gfxFontEntry::TrySetShmemCharacterMap() {
   auto* pfl = gfxPlatformFontList::PlatformFontList();
   // Hold the platform-fontlist lock so InitFontList() cannot reset
@@ -301,6 +295,7 @@ already_AddRefed<gfxFont> gfxFontEntry::FindOrMakeFont(
   if (!newFont) {
     return nullptr;
   }
+  newFont->InitMetrics();
   if (!newFont->Valid()) {
     newFont->Destroy();
     return nullptr;
@@ -401,7 +396,7 @@ bool gfxFontEntry::TryGetSVGData(const gfxFont* aFont) {
 
     // gfxSVGGlyphs will hb_blob_destroy() the table when it is finished
     // with it.
-    mSVGGlyphs = MakeUnique<gfxSVGGlyphs>(svgTable, this);
+    mSVGGlyphs = std::make_unique<gfxSVGGlyphs>(svgTable, this);
     mSVGInitialized = true;
   }
 
@@ -798,7 +793,7 @@ bool gfxFontEntry::SupportsOpenTypeFeature(Script aScript,
                                            uint32_t aFeatureTag) {
   MutexAutoLock lock(mFeatureInfoLock);
   if (!mSupportedFeatures) {
-    mSupportedFeatures = MakeUnique<nsTHashMap<nsUint32HashKey, bool>>();
+    mSupportedFeatures = std::make_unique<nsTHashMap<nsUint32HashKey, bool>>();
   }
 
   // note: high-order three bytes *must* be unique for each feature
@@ -860,7 +855,7 @@ const hb_set_t* gfxFontEntry::InputsForOpenTypeFeature(Script aScript,
                                                        uint32_t aFeatureTag) {
   MutexAutoLock lock(mFeatureInfoLock);
   if (!mFeatureInputs) {
-    mFeatureInputs = MakeUnique<nsTHashMap<nsUint32HashKey, hb_set_t*>>();
+    mFeatureInputs = std::make_unique<nsTHashMap<nsUint32HashKey, hb_set_t*>>();
   }
 
   NS_ASSERTION(aFeatureTag == HB_TAG('s', 'u', 'p', 's') ||
@@ -917,7 +912,7 @@ bool gfxFontEntry::SupportsGraphiteFeature(uint32_t aFeatureTag) {
   MutexAutoLock lock(mFeatureInfoLock);
 
   if (!mSupportedFeatures) {
-    mSupportedFeatures = MakeUnique<nsTHashMap<nsUint32HashKey, bool>>();
+    mSupportedFeatures = std::make_unique<nsTHashMap<nsUint32HashKey, bool>>();
   }
 
   // note: high-order three bytes *must* be unique for each feature

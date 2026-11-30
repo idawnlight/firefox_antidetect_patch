@@ -6,7 +6,6 @@
 
 #include "../2d/AutoHelpersWin.h"
 #include "SharedFontList-impl.h"
-#include "StealthBundleFontList.h"  // STEALTH-HOOK(fingerprint/fonts/font-list)
 #include "gfxDWriteCommon.h"
 #include "gfxDWriteFonts.h"
 #include "gfxRect.h"
@@ -33,6 +32,8 @@
 #include "nsServiceManagerUtils.h"
 #include "nsUnicharUtils.h"
 #include "nsWindowsHelpers.h"
+
+#include "StealthFontListHooks.h"  // STEALTH-HOOK(fingerprint/fonts/font-list)
 
 #define StandardFonts
 #include "StandardFonts-win10.inc"
@@ -537,8 +538,7 @@ nsresult gfxDWriteFontEntry::ReadCMAP(FontInfoData* aFontInfoData) {
     }
     gfxPlatformFontList* pfl = gfxPlatformFontList::PlatformFontList();
     fontlist::FontList* sharedFontList = pfl->SharedFontList();
-    // STEALTH-HOOK(fingerprint/fonts/font-list)
-    if (ShouldPublishCharacterMap()) {
+    if (StealthPublishCharacterMap(this, !IsUserFont()) && mShmemFace) {  // STEALTH-HOOK(fingerprint/fonts/font-list)
       mShmemFace->SetCharacterMap(sharedFontList, charmap, mShmemFamily);
       if (TrySetShmemCharacterMap()) {
         setCharMap = false;
@@ -663,11 +663,7 @@ void gfxDWriteFontEntry::GetVariationInstancesInternal(
 
 #if MOZ_FONTATIONS
 void gfxDWriteFontEntry::InitSkrifaFontFace() {
-  RefPtr<IDWriteFontFace> face;
-  {
-    AutoReadLock lock(mLock);
-    face = mFontFace;
-  }
+  RefPtr<IDWriteFontFace> face = mFontFace;
   if (!face) {
     if (!mFont || FAILED(mFont->CreateFontFace(getter_AddRefs(face)))) {
       return;
@@ -711,9 +707,9 @@ void gfxDWriteFontEntry::InitSkrifaFontFace() {
     if (!mappedFile.IsValid()) {
       break;
     }
-    const uint8_t* const data = static_cast<const uint8_t*>(mappedFile.Data());
-    const size_t size = mappedFile.Size();
-    if (auto* skf = skrifa_font_new_from_index(data, size, face->GetIndex())) {
+    const Span<const uint8_t> span = mappedFile.AsSpan();
+    if (auto* skf = skrifa_font_new_from_index(span.data(), span.size(),
+                                               face->GetIndex())) {
       SetSkrifaFont(skf, std::move(mappedFile));
     }
     return;
@@ -786,10 +782,8 @@ gfxFont* gfxDWriteFontEntry::CreateFontInstance(
     // Only pass in the underlying IDWriteFont if the unscaled font doesn't
     // reflect a data font. This signals whether or not we can safely query
     // a descriptor to represent the font for various transport use-cases.
-    // STEALTH-HOOK(fingerprint/fonts/font-list)
     unscaledFont =
-        new UnscaledFontDWrite(fontFace, !mIsDataUserFont ? mFont : nullptr,
-                               mBundleFilePath);
+        StealthWithBundlePath(mBundleFilePath, new UnscaledFontDWrite(fontFace, !mIsDataUserFont ? mFont : nullptr));  // STEALTH-HOOK(fingerprint/fonts/font-list)
     if (useBoldSim) {
       mUnscaledFontBold = unscaledFont;
     } else {
@@ -838,10 +832,9 @@ nsresult gfxDWriteFontEntry::CreateFontFace(
         hr = mFont->CreateFontFace(getter_AddRefs(mFontFace));
       } else if (mFontFile) {
         IDWriteFontFile* fontFile = mFontFile.get();
-        // STEALTH-HOOK(fingerprint/fonts/font-list)
         hr = Factory::GetDWriteFactory()->CreateFontFace(
-            mFaceType, 1, &fontFile, mBundleFaceIndex,
-            DWRITE_FONT_SIMULATIONS_NONE, getter_AddRefs(mFontFace));
+            mFaceType, 1, &fontFile, StealthFaceIndex(mBundleFaceIndex, 0), DWRITE_FONT_SIMULATIONS_NONE,  // STEALTH-HOOK(fingerprint/fonts/font-list)
+            getter_AddRefs(mFontFace));
       } else {
         MOZ_ASSERT_UNREACHABLE("invalid font entry");
         return NS_ERROR_FAILURE;
@@ -1134,9 +1127,7 @@ static void GetPostScriptNameFromNameTable(IDWriteFontFace* aFace,
 
 already_AddRefed<gfxFontEntry> gfxDWriteFontList::CreateFontEntry(
     fontlist::Face* aFace, const fontlist::Family* aFamily) {
-  if (mStealthBundleOnly) {  // STEALTH-HOOK(fingerprint/fonts/font-list)
-    return CreateStealthBundleFontEntry(aFace, aFamily);
-  }
+  if (gfxPlatformFontList::StealthBundleOnly()) return CreateStealthBundleFontEntry(aFace, aFamily);  // STEALTH-HOOK(fingerprint/fonts/font-list)
   IDWriteFontCollection* collection =
 #ifdef MOZ_BUNDLED_FONTS
       aFamily->IsBundled() ? mBundledFonts : mSystemFonts;
@@ -1403,11 +1394,7 @@ void gfxDWriteFontList::AppendFamiliesFromCollection(
 void gfxDWriteFontList::GetFacesInitDataForFamily(
     const fontlist::Family* aFamily, nsTArray<fontlist::Face::InitData>& aFaces,
     bool aLoadCmaps) const {
-  if (mStealthBundleOnly) {  // STEALTH-HOOK(fingerprint/fonts/font-list)
-    StealthBundleFontList::Get()->GetFaces(
-        aFamily->DisplayName().AsString(SharedFontList()), aFaces);
-    return;
-  }
+  if (StealthFacesForFamily(this, aFamily, aFaces)) return;  // STEALTH-HOOK(fingerprint/fonts/font-list)
   IDWriteFontCollection* collection =
 #ifdef MOZ_BUNDLED_FONTS
       aFamily->IsBundled() ? mBundledFonts : mSystemFonts;
@@ -1494,10 +1481,7 @@ bool gfxDWriteFontList::ReadFaceNames(const fontlist::Family* aFamily,
                                       const fontlist::Face* aFace,
                                       nsCString& aPSName,
                                       nsCString& aFullName) {
-  if (mStealthBundleOnly) {  // STEALTH-HOOK(fingerprint/fonts/font-list)
-    return gfxPlatformFontList::ReadFaceNames(aFamily, aFace, aPSName,
-                                              aFullName);
-  }
+  if (gfxPlatformFontList::StealthBundleOnly()) return gfxPlatformFontList::ReadFaceNames(aFamily, aFace, aPSName, aFullName);  // STEALTH-HOOK(fingerprint/fonts/font-list)
   IDWriteFontCollection* collection =
 #ifdef MOZ_BUNDLED_FONTS
       aFamily->IsBundled() ? mBundledFonts : mSystemFonts;
@@ -1576,11 +1560,7 @@ bool gfxDWriteFontList::ReadFaceNames(const fontlist::Family* aFamily,
 
 void gfxDWriteFontList::ReadFaceNamesForFamily(
     fontlist::Family* aFamily, bool aNeedFullnamePostscriptNames) {
-  if (mStealthBundleOnly) {  // STEALTH-HOOK(fingerprint/fonts/font-list)
-    gfxPlatformFontList::ReadFaceNamesForFamily(aFamily,
-                                                aNeedFullnamePostscriptNames);
-    return;
-  }
+  if (gfxPlatformFontList::StealthBundleOnly()) return gfxPlatformFontList::ReadFaceNamesForFamily(aFamily, aNeedFullnamePostscriptNames);  // STEALTH-HOOK(fingerprint/fonts/font-list)
   if (!aFamily->IsInitialized()) {
     if (!InitializeFamily(aFamily)) {
       return;
@@ -1719,13 +1699,9 @@ void gfxDWriteFontList::InitSharedFontListForPlatform() {
       forceClassicFams.Sort();
     }
     nsTArray<fontlist::Family::InitData> families;
-    if (mStealthBundleOnly) {  // STEALTH-HOOK(fingerprint/fonts/font-list)
-      families = StealthBundleFontList::Get()->Families().Clone();
-    } else {
-      AppendFamiliesFromCollection(mSystemFonts, families, &forceClassicFams);
-    }
+    StealthAppendFamiliesFromCollection(mSystemFonts, families, &forceClassicFams);  // STEALTH-HOOK(fingerprint/fonts/font-list)
 #ifdef MOZ_BUNDLED_FONTS
-    if (mBundledFonts && !mStealthBundleOnly) {
+    if (StealthBundledFontsApply(this, mBundledFonts)) {  // STEALTH-HOOK(fingerprint/fonts/font-list)
       TimeStamp start2 = TimeStamp::Now();
       AppendFamiliesFromCollection(mBundledFonts, families);
       TimeStamp end2 = TimeStamp::Now();
@@ -1741,11 +1717,8 @@ void gfxDWriteFontList::InitSharedFontListForPlatform() {
     return;
   }
 
-  // STEALTH-HOOK(fingerprint/fonts/font-list)
-  if (StealthBundleFontList::UsesHostSubstitutes(mStealthBundleOnly)) {
-    GetDirectWriteSubstitutes();
-    GetFontSubstitutes();
-  }
+  GetDirectWriteSubstitutes();
+  GetFontSubstitutes();
 }
 
 nsresult gfxDWriteFontList::InitFontListForPlatform() {
@@ -1797,12 +1770,8 @@ nsresult gfxDWriteFontList::InitFontListForPlatform() {
 
   const uint32_t kBundledCount = mFontFamilies.Count();
 
-  // STEALTH-HOOK(fingerprint/fonts/font-list)
-  if (!mStealthBundleOnly) {
-    GetFontsFromCollection(mSystemFonts);
-  }
-  // STEALTH-HOOK(fingerprint/fonts/font-list)
-  if (!mStealthBundleOnly && mFontFamilies.Count() == kBundledCount) {
+  GetFontsFromCollection(mSystemFonts);
+  if (StealthNoFontsFound(this, mFontFamilies.Count() == kBundledCount)) {  // STEALTH-HOOK(fingerprint/fonts/font-list)
     // If no fonts are found, something is out of whack, so bail.
     NS_ERROR("no fonts found in the system fontlist -- holy crap batman!");
     glean::fontlist::dwritefont_init_problem.AccumulateSingleSample(
@@ -1813,20 +1782,14 @@ nsresult gfxDWriteFontList::InitFontListForPlatform() {
   QueryPerformanceCounter(&t3);  // iterate over system fonts
 
   mOtherFamilyNamesInitialized = true;
-  // STEALTH-HOOK(fingerprint/fonts/font-list)
-  if (StealthBundleFontList::UsesHostSubstitutes(mStealthBundleOnly)) {
-    GetFontSubstitutes();
-  }
+  GetFontSubstitutes();
 
   // bug 642093 - DirectWrite does not support old bitmap (.fon)
   // font files, but a few of these such as "Courier" and "MS Sans Serif"
   // are frequently specified in shoddy CSS, without appropriate fallbacks.
   // By mapping these to TrueType equivalents, we provide better consistency
   // with both pre-DW systems and with IE9, which appears to do the same.
-  // STEALTH-HOOK(fingerprint/fonts/font-list)
-  if (StealthBundleFontList::UsesHostSubstitutes(mStealthBundleOnly)) {
-    GetDirectWriteSubstitutes();
-  }
+  GetDirectWriteSubstitutes();
 
   // bug 551313 - DirectWrite creates a Gill Sans family out of
   // poorly named members of the Gill Sans MT family containing
@@ -1947,6 +1910,7 @@ nsresult gfxDWriteFontList::InitFontListForPlatform() {
 
 void gfxDWriteFontList::GetFontsFromCollection(
     IDWriteFontCollection* aCollection) {
+  if (StealthSkipsHostCollection(this, aCollection, mSystemFonts)) return;  // STEALTH-HOOK(fingerprint/fonts/font-list)
   for (UINT32 i = 0; i < aCollection->GetFontFamilyCount(); i++) {
     RefPtr<IDWriteFontFamily> family;
     aCollection->GetFontFamily(i, getter_AddRefs(family));
@@ -2046,6 +2010,7 @@ static void RemoveCharsetFromFontSubstitute(nsACString& aName) {
 #define MAX_VALUE_DATA 512
 
 nsresult gfxDWriteFontList::GetFontSubstitutes() {
+  if (StealthSkipsHostSubstitutes(this)) return NS_OK;  // STEALTH-HOOK(fingerprint/fonts/font-list)
   for (const FontSubstitute& fs : kFontSubstitutes) {
     nsAutoCString substituteName(fs.substituteName);
     nsAutoCString actualFontName(fs.actualFontName);
@@ -2113,12 +2078,12 @@ void gfxDWriteFontList::AddSubstitute(const nsCString& aSubstituteName,
     }
     if (SharedFontList()->FindFamily(aActualFontName,
                                      /*aPrimaryNameOnly*/ true)) {
-      substitutions.InsertOrUpdate(aSubstituteName,
-                                   MakeUnique<nsCString>(aActualFontName));
+      substitutions.InsertOrUpdate(
+          aSubstituteName, std::make_unique<nsCString>(aActualFontName));
     } else if (substitutions.Get(aActualFontName)) {
       substitutions.InsertOrUpdate(
           aSubstituteName,
-          MakeUnique<nsCString>(*substitutions.Get(aActualFontName)));
+          std::make_unique<nsCString>(*substitutions.Get(aActualFontName)));
     } else {
       mNonExistingFonts.AppendElement(aSubstituteName);
     }
@@ -2151,6 +2116,7 @@ static const FontSubstitution sDirectWriteSubs[] = {
     {"Script", "Mistral"}};
 
 void gfxDWriteFontList::GetDirectWriteSubstitutes() {
+  if (StealthSkipsHostSubstitutes(this)) return;  // STEALTH-HOOK(fingerprint/fonts/font-list)
   for (const auto& sub : sDirectWriteSubs) {
     nsAutoCString substituteName(sub.aliasName);
     BuildKeyNameFromFontName(substituteName);
@@ -2169,10 +2135,10 @@ void gfxDWriteFontList::GetDirectWriteSubstitutes() {
       BuildKeyNameFromFontName(actualFontName);
       if (SharedFontList()->FindFamily(actualFontName,
                                        /*aPrimaryNameOnly*/ true)) {
-        mSubstitutions.InsertOrUpdate(substituteName,
-                                      MakeUnique<nsCString>(actualFontName));
+        mSubstitutions.InsertOrUpdate(
+            substituteName, std::make_unique<nsCString>(actualFontName));
         mHardcodedSubstitutions.InsertOrUpdate(
-            substituteName, MakeUnique<nsCString>(actualFontName));
+            substituteName, std::make_unique<nsCString>(actualFontName));
       } else {
         mNonExistingFonts.AppendElement(substituteName);
       }
@@ -2755,10 +2721,7 @@ BundledFontLoader::CreateEnumeratorFromKey(
 
 already_AddRefed<IDWriteFontCollection>
 gfxDWriteFontList::CreateBundledFontsCollection(IDWriteFactory* aFactory) {
-  if (StealthBundleFontList::SkipsPlatformBundledCollection(  // STEALTH-HOOK(fingerprint/fonts/font-list)
-          SharedFontList() != nullptr, mStealthBundleOnly, XRE_IsParentProcess())) {
-    return nullptr;
-  }
+  if (StealthSkipsBundledCollection(this)) return nullptr;  // STEALTH-HOOK(fingerprint/fonts/font-list)
   nsCOMPtr<nsIFile> localDir;
   nsresult rv = NS_GetSpecialDirectory(NS_GRE_DIR, getter_AddRefs(localDir));
   if (NS_FAILED(rv)) {

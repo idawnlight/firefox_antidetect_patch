@@ -11,7 +11,6 @@
 #include "GLScreenBuffer.h"
 #include "ImageBitmap.h"
 #include "ImageBitmapRenderingContext.h"
-#include "StealthOffscreenSnapshot.h"  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
 #include "WebGLChild.h"
 #include "mozilla/Atomics.h"
 #include "mozilla/CheckedInt.h"
@@ -396,7 +395,7 @@ UniquePtr<OffscreenCanvasCloneData> OffscreenCanvas::ToCloneData(
     return nullptr;
   }
 
-  auto cloneData = MakeUnique<OffscreenCanvasCloneData>(
+  auto cloneData = std::make_unique<OffscreenCanvasCloneData>(
       mDisplay, mLang, mWidth, mHeight, mCompositorBackendType, mNeutered,
       mIsWriteOnly, mExpandedReader);
   SetNeutered();
@@ -600,14 +599,13 @@ already_AddRefed<Promise> OffscreenCanvas::ToBlob(JSContext* aCx,
   return promise.forget();
 }
 
-already_AddRefed<gfx::SourceSurface> OffscreenCanvas::GetSurfaceSnapshot(
+already_AddRefed<gfx::SourceSurface> OffscreenCanvas::GetSurfaceSnapshotAsDrawn(  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
     gfxAlphaType* const aOutAlphaType) {
   if (!mCurrentContext) {
     return nullptr;
   }
 
-  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
-  return CanvasUtils::StealthOffscreenSnapshot(this, aOutAlphaType);
+  return mCurrentContext->GetSurfaceSnapshot(aOutAlphaType);
 }
 
 void OffscreenCanvas::SetWriteOnly(RefPtr<nsIPrincipal>&& aExpandedReader) {

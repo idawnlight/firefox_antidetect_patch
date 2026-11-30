@@ -4,27 +4,21 @@
 
 #include "nr_socket_proxy_config.h"
 
-#include "StealthPcUdpProxy.h"
 #include "mozilla/net/WebrtcProxyConfig.h"
-#include "nsXULAppAPI.h"
+
+#include "StealthPcUdpProxy.h"  // STEALTH-HOOK(network/proxy-udp)
 
 namespace mozilla {
 
 class NrSocketProxyConfig::Private {
  public:
   net::WebrtcProxyConfig mProxyConfig;
-  RefPtr<net::PcUdpProxy> mUdpProxy;
+  RefPtr<net::PcUdpProxy> mStealthUdpProxy;  // STEALTH-HOOK(network/proxy-udp)
 };
 
 NrSocketProxyConfig::NrSocketProxyConfig(
     const net::WebrtcProxyConfig& aProxyConfig)
-    : mPrivate(new Private({aProxyConfig})) {
-  // The sockets of the ICE gather are made in the socket process (or in the parent); the lookup starts here, before
-  // the gather asks for the first of them.
-  if (XRE_IsSocketProcess() || XRE_IsParentProcess()) {
-    mPrivate->mUdpProxy = net::PcUdpProxy::Lookup(aProxyConfig.loadInfoArgs());
-  }
-}
+    : mPrivate(net::StealthPcUdpProxyOf(aProxyConfig, new Private({aProxyConfig}))) {}  // STEALTH-HOOK(network/proxy-udp)
 
 NrSocketProxyConfig::NrSocketProxyConfig(NrSocketProxyConfig&& aOrig)
     : mPrivate(std::move(aOrig.mPrivate)) {}
@@ -35,9 +29,7 @@ const net::WebrtcProxyConfig& NrSocketProxyConfig::GetConfig() const {
   return mPrivate->mProxyConfig;
 }
 
-RefPtr<net::PcUdpProxy> NrSocketProxyConfig::UdpProxy() const {
-  return mPrivate->mUdpProxy;
-}
+#include "StealthNrSocketProxyConfig.inc.h"  // STEALTH-HOOK(network/proxy-udp)
 
 bool NrSocketProxyConfig::GetForceProxy() const {
   return mPrivate->mProxyConfig.forceProxy();

@@ -88,10 +88,6 @@ class ModuleRecord final {
   bool IsXUL() const;
   bool IsTrusted() const;
 
-  // STEALTH-HOOK(platform/untrusted-modules)
-  static bool IsInDirectoryOf(const nsAString& aDllPath,
-                              const nsAString& aExePath);
-
   ModuleRecord(const ModuleRecord&) = delete;
   ModuleRecord(ModuleRecord&&) = delete;
 
@@ -433,7 +429,7 @@ struct ParamTraits<mozilla::UntrustedModulesData> {
     for (uint32_t curEventIdx = 0; curEventIdx < aResult->mNumEvents;
          ++curEventIdx) {
       auto newEvent =
-          mozilla::MakeUnique<mozilla::ProcessedModuleLoadEventContainer>();
+          std::make_unique<mozilla::ProcessedModuleLoadEventContainer>();
       if (!ReadEvent(aReader, &newEvent->mEvent, aResult->mModules)) {
         return false;
       }

@@ -43,7 +43,6 @@
 #include "mozilla/Preferences.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/StaticPrefs_media.h"
-#include "mozilla/StaticPrefs_zoom.h"
 #include "mozilla/dom/AnalyserNode.h"
 #include "mozilla/dom/AnalyserNodeBinding.h"
 #include "mozilla/dom/AudioBufferSourceNodeBinding.h"
@@ -84,6 +83,8 @@
 #include "nsPIDOMWindowInlines.h"
 #include "nsPrintfCString.h"
 #include "nsRFPService.h"
+
+#include "StealthAudioContextValues.h"  // STEALTH-HOOK(fingerprint/audio/context-values)
 
 extern mozilla::LazyLogModule gAutoplayPermissionLog;
 
@@ -187,8 +188,8 @@ AudioContext::AudioContext(nsPIDOMWindowInner* aWindow, bool aIsOffline,
   // Note: AudioDestinationNode needs an AudioContext that must already be
   // bound to the window.
   const bool allowedToStart = media::AutoplayPolicy::IsAllowedToPlay(*this);
-  mDestination =
-      new AudioDestinationNode(this, aIsOffline, aNumberOfChannels, aLength);
+  mDestination = new AudioDestinationNode(this, aIsOffline, allowedToStart,
+                                          aNumberOfChannels, aLength);
   mDestination->Init();
   // If an AudioContext is not allowed to start, we would postpone its state
   // transition from `suspended` to `running` until sites explicitly call
@@ -562,11 +563,7 @@ double AudioContext::OutputLatency() {
   if (mIsShutDown) {
     return 0.0;
   }
-  // STEALTH-HOOK(fingerprint/audio/context-values)
-  {
-    int32_t latency_ms = mozilla::StaticPrefs::zoom_stealth_audio_output_latency_ms();
-    if (latency_ms > 0) return latency_ms / 1000.0;
-  }
+  if (double stealth; StealthAudioOutputLatency(&stealth)) return stealth;  // STEALTH-HOOK(fingerprint/audio/context-values)
   // When reduceFingerprinting is enabled, return a latency figure that is
   // fixed, but plausible for the platform.
   double latency_s = 0.0;
@@ -722,11 +719,7 @@ void AudioContext::UnregisterActiveNode(AudioNode* aNode) {
 }
 
 uint32_t AudioContext::MaxChannelCount() const {
-  // STEALTH-HOOK(fingerprint/audio/context-values)
-  {
-    int32_t ch = mozilla::StaticPrefs::zoom_stealth_audio_max_channel_count();
-    if (ch > 0) return (uint32_t)ch;
-  }
+  if (uint32_t stealth; StealthAudioMaxChannelCount(&stealth)) return stealth;  // STEALTH-HOOK(fingerprint/audio/context-values)
   if (mShouldResistFingerprinting) {
     return 2;
   }

@@ -31,9 +31,9 @@
 #include "ErrorHandler.h"
 #include "LaunchUnelevated.h"
 #include "ProcThreadAttributes.h"
-// STEALTH-HOOK(automation/pipe)
-#include "StealthJugglerPipe.h"
 #include "../BrowserDefines.h"
+
+#include "StealthJugglerPipe.h"  // STEALTH-HOOK(automation/pipe)
 
 #if defined(MOZ_LAUNCHER_PROCESS)
 #  include "mozilla/LauncherRegistryInfo.h"
@@ -581,8 +581,7 @@ Maybe<int> LauncherMain(int& argc, wchar_t* argv[]) {
                          ::GetStdHandle(STD_ERROR_HANDLE)};
 
   attrs.AddInheritableHandles(stdHandles);
-  // STEALTH-HOOK(automation/pipe)
-  StealthAddJugglerPipeHandles(argc, argv, attrs);
+  StealthAddJugglerPipeHandles(argc, argv, attrs);  // STEALTH-HOOK(automation/pipe)
 
   DWORD creationFlags = CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT;
 

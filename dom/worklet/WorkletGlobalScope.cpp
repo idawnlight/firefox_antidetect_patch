@@ -8,7 +8,6 @@
 #include "mozilla/SchedulerGroup.h"
 #include "mozilla/dom/BindingUtils.h"
 #include "mozilla/dom/Console.h"
-#include "mozilla/dom/StealthSessionDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/workers)
 #include "mozilla/dom/WorkletGlobalScopeBinding.h"
 #include "mozilla/dom/WorkletImpl.h"
 #include "mozilla/dom/WorkletThread.h"
@@ -17,6 +16,8 @@
 #include "nsJSUtils.h"
 #include "nsRFPService.h"
 #include "nsThreadUtils.h"
+
+#include "StealthWorkletDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/workers)
 
 using JS::loader::ModuleLoaderBase;
 using mozilla::dom::loader::WorkletModuleLoader;
@@ -142,10 +143,7 @@ JS::RealmOptions WorkletGlobalScope::CreateRealmOptions() const {
     nsCString locale = nsRFPService::GetSpoofedJSLocale();
     options.behaviors().setLocaleOverride(locale.get());
   }
-  SetDeclaredRealmTimeAndLanguage(  // STEALTH-HOOK(fingerprint/locale-time/workers)
-      options, ShouldResistFingerprinting(RFPTarget::JSDateTimeUTC),
-      ShouldResistFingerprinting(RFPTarget::JSLocale),
-      mImpl->LoadInfo().Language(), mImpl->LoadInfo().Timezone());
+  StealthDeclareWorkletRealm(this, options);  // STEALTH-HOOK(fingerprint/locale-time/workers)
 
   // The SharedArrayBuffer global constructor property should not be present in
   // a fresh global object when shared memory objects aren't allowed (because

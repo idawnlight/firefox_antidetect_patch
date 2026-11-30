@@ -33,13 +33,14 @@
 #include "vm/JSScript.h"
 #include "vm/Realm.h"
 #include "vm/SavedFrame.h"
-#include "vm/StealthStackFrames.h"  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
 #include "vm/WrapperObject.h"
 
 #include "debugger/DebugAPI-inl.h"
 #include "gc/StableCellHasher-inl.h"
 #include "vm/GeckoProfiler-inl.h"
 #include "vm/JSContext-inl.h"
+
+#include "vm/StealthStackFrames.h"  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
 
 using mozilla::AddToHash;
 using mozilla::DebugOnly;
@@ -578,7 +579,7 @@ SavedFrame* SavedFrame::create(JSContext* cx) {
   cx->check(global);
 
   // Ensure that we don't try to capture the stack again in the
-  // `SavedStacksMetadataBuilder` for this new SavedFrame object, and
+  // `SavedStacks::buildAllocationMetadata` for this new SavedFrame object, and
   // accidentally cause O(n^2) behavior.
   SavedStacks::AutoReentrancyGuard guard(cx->realm()->savedStacks());
 
@@ -1064,7 +1065,7 @@ JS_PUBLIC_API bool BuildStackString(JSContext* cx, JSPrincipals* principals,
     bool skippedAsync;
     RootedTuple<js::SavedFrame*, js::SavedFrame*, js::SavedFrame*> roots(cx);
     RootedField<js::SavedFrame*, 0> frame(
-        roots, UnwrapSavedFrame(cx, principals, stack,
+        roots, StealthUnwrapVisibleFrame(cx, principals, stack,  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
                                 SavedFrameSelfHosted::Exclude, skippedAsync));
     if (!frame) {
       stringp.set(cx->runtime()->emptyString);
@@ -1079,15 +1080,10 @@ JS_PUBLIC_API bool BuildStackString(JSContext* cx, JSPrincipals* principals,
 
       parent = frame->getParent();
       bool skippedNextAsync;
-      nextFrame = js::GetFirstSubsumedFrame(cx, principals, parent,
+      nextFrame = StealthFirstVisibleFrame(cx, principals, parent,  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
                                             SavedFrameSelfHosted::Exclude,
                                             skippedNextAsync);
 
-      if (StealthIsJugglerFrameSource(frame->getSource())) {
-        frame = nextFrame;
-        skippedAsync = skippedNextAsync;
-        continue;
-      }  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
       switch (format) {
         case js::StackFormat::SpiderMonkey:
           if (!FormatSpiderMonkeyStackFrame(cx, sb, frame, indent,
@@ -1096,7 +1092,7 @@ JS_PUBLIC_API bool BuildStackString(JSContext* cx, JSPrincipals* principals,
           }
           break;
         case js::StackFormat::V8:
-          if (!FormatV8StackFrame(cx, sb, frame, indent, !nextFrame)) {
+          if (!FormatV8StackFrame(cx, sb, frame, indent, StealthIsLastFrame(!nextFrame))) {  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
             return false;
           }
           break;
@@ -1984,9 +1980,8 @@ void SavedStacks::setSamplingProbability(double probability) {
   bernoulli.setProbability(probability);
 }
 
-JSObject* SavedStacks::MetadataBuilder::build(
-    JSContext* cx, HandleObject target,
-    AutoEnterOOMUnsafeRegion& oomUnsafe) const {
+SavedFrame* SavedStacks::buildAllocationMetadata(
+    JSContext* cx, HandleObject target, AutoEnterOOMUnsafeRegion& oomUnsafe) {
   RootedObject obj(cx, target);
 
   SavedStacks& stacks = cx->realm()->savedStacks();
@@ -1996,12 +1991,12 @@ JSObject* SavedStacks::MetadataBuilder::build(
 
   Rooted<SavedFrame*> frame(cx);
   if (!stacks.saveCurrentStack(cx, &frame)) {
-    oomUnsafe.crash("SavedStacksMetadataBuilder");
+    oomUnsafe.crash("SavedStacks::buildAllocationMetadata");
   }
 
   if (!DebugAPI::onLogAllocationSite(cx, obj, frame,
                                      mozilla::TimeStamp::Now())) {
-    oomUnsafe.crash("SavedStacksMetadataBuilder");
+    oomUnsafe.crash("SavedStacks::buildAllocationMetadata");
   }
 
   auto recordAllocationCallback =
@@ -2024,8 +2019,6 @@ JSObject* SavedStacks::MetadataBuilder::build(
   MOZ_ASSERT_IF(frame, !frame->is<WrapperObject>());
   return frame;
 }
-
-const SavedStacks::MetadataBuilder SavedStacks::metadataBuilder;
 
 /* static */
 constinit ReconstructedSavedFramePrincipals

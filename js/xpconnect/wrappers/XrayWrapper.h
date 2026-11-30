@@ -382,6 +382,7 @@ class XrayWrapper : public Base {
   constexpr explicit XrayWrapper(unsigned flags)
       : Base(flags | WrapperFactory::IS_XRAY_WRAPPER_FLAG,
              /* aHasPrototype = */ true) {};
+  constexpr XrayWrapper(unsigned flags, bool aHasPrototype);  // STEALTH-HOOK(automation/hybrid-xrays)
 
   /* Standard internal methods. */
   virtual bool getOwnPropertyDescriptor(
@@ -442,8 +443,6 @@ class XrayWrapper : public Base {
   static const XrayWrapper singleton;
 
  protected:
-  // STEALTH-HOOK(automation/hybrid-xrays)
-  constexpr XrayWrapper(unsigned flags, bool aHasPrototype);
   bool getPropertyKeys(JSContext* cx, JS::Handle<JSObject*> wrapper,
                        unsigned flags, JS::MutableHandleIdVector props) const;
 };
@@ -508,7 +507,5 @@ JSObject* EnsureXrayExpandoObject(JSContext* cx, JS::HandleObject wrapper);
 extern JS::XrayJitInfo gXrayJitInfo;
 
 }  // namespace xpc
-// STEALTH-HOOK(automation/hybrid-xrays)
-#include "StealthHybridXray.h"
 
 #endif

@@ -184,9 +184,3 @@ TEST_F(TestStartupCache, WriteObject) {
   EXPECT_NS_SUCCEEDED(rv);
   ASSERT_TRUE(outSpec.Equals(spec));
 }
-
-// STEALTH-HOOK(platform/startup-cache): see FEATURE.md
-TEST(StartupCache, WritesNeverLowerIOPriority)
-{
-  EXPECT_FALSE(StartupCache::WritesMayLowerIOPriority());
-}

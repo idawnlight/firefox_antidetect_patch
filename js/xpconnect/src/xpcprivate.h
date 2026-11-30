@@ -362,6 +362,8 @@ class XPCJSContext final : public mozilla::CycleCollectedJSContext,
     IDX_LOCKS,
     IDX_SUPPRESSED,
     IDX_ERROR,
+    // Bug 2072122: Trusted Types readiness experiment only, to be removed.
+    IDX_REACT_DEVTOOLS_GLOBAL_HOOK,
     IDX_TOTAL_COUNT  // just a count of the above
   };
 
@@ -1279,7 +1281,7 @@ class XPCWrappedNativeTearOff final {
 
   XPCWrappedNativeTearOff* AddTearOff() {
     MOZ_ASSERT(!mNextTearOff);
-    mNextTearOff = mozilla::MakeUnique<XPCWrappedNativeTearOff>();
+    mNextTearOff = std::make_unique<XPCWrappedNativeTearOff>();
     return mNextTearOff.get();
   }
 
@@ -2250,7 +2252,6 @@ class MOZ_STACK_CLASS SandboxOptions : public OptionsBase {
                           JSObject* options = nullptr)
       : OptionsBase(cx, options),
         wantXrays(true),
-        hybridXrays(false),
         allowWaivers(true),
         wantComponents(true),
         wantExportHelpers(false),
@@ -2270,10 +2271,10 @@ class MOZ_STACK_CLASS SandboxOptions : public OptionsBase {
         alwaysUseFdlibm(false) {}
 
   virtual bool Parse() override;
+  bool StealthParseHybridXrays(bool aParsed);  // STEALTH-HOOK(automation/hybrid-xrays)
 
   bool wantXrays;
-  // STEALTH-HOOK(automation/hybrid-xrays)
-  bool hybridXrays;
+  bool hybridXrays = false;  // STEALTH-HOOK(automation/hybrid-xrays)
   bool allowWaivers;
   bool wantComponents;
   bool wantExportHelpers;
@@ -2555,15 +2556,17 @@ class CompartmentPrivate {
     JS::Compartment* compartment = JS::GetCompartment(object);
     return Get(compartment);
   }
+  bool StealthIsHybrid() const { return hybridXrays; }  // STEALTH-HOOK(automation/hybrid-xrays)
 
   bool CanShareCompartmentWith(nsIPrincipal* principal) {
+    if (this->StealthIsHybrid()) return false;  // STEALTH-HOOK(automation/hybrid-xrays)
     // Only share if we're same-origin with the principal.
     if (!originInfo.IsSameOrigin(principal)) {
       return false;
     }
 
     // Don't share if we have any weird state set.
-    return !wantXrays && !hybridXrays && !isWebExtensionContentScript &&
+    return !wantXrays && !isWebExtensionContentScript &&
            !isUAWidgetCompartment && mScope->XBLScopeStateMatches(principal);
   }
 
@@ -2573,9 +2576,7 @@ class CompartmentPrivate {
   // is deprecated, but is still the default for sandboxes for compatibity
   // reasons.
   bool wantXrays;
-
-  // STEALTH-HOOK(automation/hybrid-xrays)
-  bool hybridXrays;
+  bool hybridXrays = false;  // STEALTH-HOOK(automation/hybrid-xrays)
 
   // Controls whether this compartment is allowed to waive Xrays to content
   // that it subsumes. This should generally be true, except in cases where we

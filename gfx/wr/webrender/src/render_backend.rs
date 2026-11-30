@@ -17,7 +17,6 @@ use api::units::*;
 use api::channel::{single_msg_channel, Sender, Receiver};
 use crate::bump_allocator::ChunkPool;
 use crate::AsyncPropertySampler;
-use crate::box_shadow::BoxShadow;
 #[cfg(feature = "replay")]
 use crate::dl_interner::DlBuilderMap;
 #[cfg(any(feature = "capture", feature = "replay"))]
@@ -28,7 +27,7 @@ use crate::glyph_cache::GlyphCache;
 use crate::picture_textures::PictureTextures;
 use crate::render_api::{MemoryReport, TransactionMsg, ResourceUpdate, ApiMsg, FrameMsg, ClearCache, DebugCommand, ResourceCacheInit, WindowRegistration};
 use crate::texture_cache::TextureCache;
-use glyph_rasterizer::{GlyphRasterizer, SharedFontResources};
+use glyph_rasterizer::GlyphRasterizer;
 use crate::clip::{ClipIntern, PolygonIntern, ClipStoreScratchBuffer};
 use crate::filterdata::FilterDataIntern;
 #[cfg(any(feature = "capture", feature = "replay"))]
@@ -83,6 +82,8 @@ use core::time::Duration;
 use crate::util::{MaxRect, Recycler, VecHelper, drain_filter};
 #[cfg(feature = "debugger")]
 use crate::debugger::DebugQueryKind;
+
+mod stealth_shared_fonts;  // STEALTH-HOOK(platform/webrender-memory)
 
 #[cfg_attr(feature = "capture", derive(Serialize))]
 #[cfg_attr(feature = "replay", derive(Deserialize))]
@@ -175,6 +176,7 @@ macro_rules! declare_dl_stores {
         #[derive(Default)]
         pub struct DlStores {
             $( pub $field: crate::dl_interner::DlStore<$key, $template>, )*
+            uids: crate::dl_interner::DlUids,
         }
 
         impl DlStores {
@@ -192,7 +194,7 @@ macro_rules! declare_dl_stores {
                     let (ins, rem) = crate::dl_interner::count_dl_ops(&updates.$field);
                     totals.0 += ins;
                     totals.1 += rem;
-                    self.$field.apply(updates.$field);
+                    self.$field.apply(updates.$field, &mut self.uids);
                     profile.set(profiler::$gauge, self.$field.len());
                 )*
                 totals
@@ -204,8 +206,9 @@ macro_rules! declare_dl_stores {
             fn with_pending(&self, updates: &DlUpdates) -> DlStores {
                 let mut stores = DlStores {
                     $( $field: self.$field.clone(), )*
+                    uids: self.uids.clone(),
                 };
-                $( stores.$field.apply(updates.$field.clone()); )*
+                $( stores.$field.apply(updates.$field.clone(), &mut stores.uids); )*
                 stores
             }
 
@@ -351,44 +354,35 @@ impl DataStores {
             PrimitiveKind::Rectangle { handle } => {
                 &dl_stores.rectangles[handle].common
             }
-            PrimitiveKind::Image { data_handle, .. } => {
-                let prim_data = &self.image[data_handle];
-                &prim_data.common
+            PrimitiveKind::Image { handle } => {
+                &dl_stores.images[handle].common
             }
-            PrimitiveKind::ImageBorder { data_handle, .. } => {
-                let prim_data = &self.image_border[data_handle];
-                &prim_data.common
+            PrimitiveKind::ImageBorder { handle } => {
+                &dl_stores.image_borders[handle].common
             }
-            PrimitiveKind::LineDecoration { data_handle, .. } => {
-                let prim_data = &self.line_decoration[data_handle];
-                &prim_data.common
+            PrimitiveKind::LineDecoration { handle } => {
+                &dl_stores.line_decorations[handle].common
             }
-            PrimitiveKind::LinearGradient { data_handle, .. } => {
-                let prim_data = &self.linear_grad[data_handle];
-                &prim_data.common
+            PrimitiveKind::LinearGradient { handle } => {
+                &dl_stores.linear_gradients[handle].common
             }
-            PrimitiveKind::NormalBorder { data_handle, .. } => {
-                let prim_data = &self.normal_border[data_handle];
-                &prim_data.common
+            PrimitiveKind::NormalBorder { handle } => {
+                &dl_stores.normal_borders[handle].common
             }
             PrimitiveKind::Picture { .. } => {
                 panic!("BUG: picture prims don't have common data!");
             }
-            PrimitiveKind::RadialGradient { data_handle, .. } => {
-                let prim_data = &self.radial_grad[data_handle];
-                &prim_data.common
+            PrimitiveKind::RadialGradient { handle } => {
+                &dl_stores.radial_gradients[handle].common
             }
-            PrimitiveKind::ConicGradient { data_handle, .. } => {
-                let prim_data = &self.conic_grad[data_handle];
-                &prim_data.common
+            PrimitiveKind::ConicGradient { handle } => {
+                &dl_stores.conic_gradients[handle].common
             }
-            PrimitiveKind::TextRun { data_handle, .. }  => {
-                let prim_data = &self.text_run[data_handle];
-                &prim_data.common
+            PrimitiveKind::TextRun { handle } => {
+                &dl_stores.text_runs[handle].common
             }
-            PrimitiveKind::YuvImage { data_handle, .. } => {
-                let prim_data = &self.yuv_image[data_handle];
-                &prim_data.common
+            PrimitiveKind::YuvImage { handle } => {
+                &dl_stores.yuv_images[handle].common
             }
             PrimitiveKind::BackdropCapture { data_handle, .. } => {
                 let prim_data = &self.backdrop_capture[data_handle];
@@ -398,9 +392,8 @@ impl DataStores {
                 let prim_data = &self.backdrop_render[data_handle];
                 &prim_data.common
             }
-            PrimitiveKind::BoxShadow { data_handle, .. } => {
-                let prim_data = &self.box_shadow[data_handle];
-                &prim_data.common
+            PrimitiveKind::BoxShadow { handle } => {
+                &dl_stores.box_shadows[handle].common
             }
         }
     }
@@ -1012,12 +1005,7 @@ pub struct RenderBackend {
     /// from several pipelines - and so several documents and windows - live
     /// in one store and can be batched together.
     dl_stores: DlStores,
-    /// The font resources shared by every window of this backend's pool (the instance the pool's scene
-    /// builder has too). A window's resource cache clears a namespace's fonts out of them; this handle is
-    /// for a namespace whose window was unregistered first: `ApiMsg::UnregisterWindow` goes on the direct
-    /// channel and `ClearNamespace` through the low-priority scene builder, and the window took its
-    /// resource cache with it, so nobody else would ever take those fonts out.
-    fonts: SharedFontResources,
+    stealth_fonts: stealth_shared_fonts::RememberedFonts,  // STEALTH-HOOK(platform/webrender-memory)
     /// Ops for `dl_stores` from transactions that built no scene, per
     /// document, waiting for that document's next scene swap. The store may
     /// only advance together with a swap: the scene being drawn in the
@@ -1085,7 +1073,6 @@ impl RenderBackend {
         scene_tx: Sender<SceneBuilderRequest>,
         size_of_ops: Option<MallocSizeOfOps>,
         namespace_alloc_by_client: bool,
-        fonts: SharedFontResources,
     ) -> RenderBackend {
         RenderBackend {
             api_rx,
@@ -1095,7 +1082,7 @@ impl RenderBackend {
             document_to_window: FastHashMap::default(),
             last_touched_window: None,
             dl_stores: DlStores::default(),
-            fonts,
+            stealth_fonts: stealth_shared_fonts::RememberedFonts::empty(),  // STEALTH-HOOK(platform/webrender-memory)
             held_dl_updates: FastHashMap::default(),
             size_of_ops,
             namespace_alloc_by_client,
@@ -1109,6 +1096,7 @@ impl RenderBackend {
     /// the thread that ultimately owns them. The caller ships only
     /// [`ResourceCacheInit`] params across the api channel.
     pub fn register_window(&mut self, reg: Box<WindowRegistration>) {
+        stealth_shared_fonts::remember_fonts(self, &reg);  // STEALTH-HOOK(platform/webrender-memory)
         let WindowRegistration {
             id,
             result_tx,
@@ -1891,27 +1879,12 @@ impl RenderBackend {
         RenderBackendStatus::Continue
     }
 
-    /// A namespace's `RenderApi` was dropped: its resources and documents go.
-    ///
-    /// The resource cache of the window clears the images and glyphs (its own) and the fonts (shared by
-    /// the pool); when the window is no longer registered the shared fonts are cleared here, or they would
-    /// stay in the pool for as long as it lives: a web font of a closed page is up to a few MB, kept once
-    /// per distinct font.
-    fn clear_namespace(&mut self, backend_id: RenderBackendId, id: IdNamespace) {
-        if let Some(win) = self.windows.get_mut(&backend_id) {
-            win.resource_cache.clear_namespace(id);
-        } else {
-            self.fonts.clear_namespace(id);
-        }
-        self.documents.retain(|doc_id, _doc| doc_id.namespace_id != id);
-        self.document_to_window.retain(|doc_id, _| doc_id.namespace_id != id);
-    }
-
     fn process_scene_builder_result(
         &mut self,
         msg: SceneBuilderResult,
         frame_counter: &mut u32,
     ) -> RenderBackendStatus {
+        stealth_shared_fonts::clear_when_window_left(self, &msg);  // STEALTH-HOOK(platform/webrender-memory)
         tracy_rs::profile_scope!("sb_msg");
 
         match msg {
@@ -2002,7 +1975,11 @@ impl RenderBackend {
                 }
             }
             SceneBuilderResult::ClearNamespace(backend_id, id) => {
-                self.clear_namespace(backend_id, id);
+                if let Some(win) = self.windows.get_mut(&backend_id) {
+                    win.resource_cache.clear_namespace(id);
+                }
+                self.documents.retain(|doc_id, _doc| doc_id.namespace_id != id);
+                self.document_to_window.retain(|doc_id, _| doc_id.namespace_id != id);
             }
             SceneBuilderResult::DeleteDocument(document_id) => {
                 self.documents.remove(&document_id);
@@ -2794,7 +2771,6 @@ impl RenderBackend {
                 scene,
                 view: view.scene.clone(),
                 config: win.frame_config.clone(),
-                fonts: win.resource_cache.get_fonts(),
                 build_frame,
                 interners,
                 spatial_tree: scene_spatial_tree,
@@ -2819,54 +2795,5 @@ impl RenderBackend {
                 SceneBuilderRequest::LoadScenes(scenes_to_build)
             );
         }
-    }
-}
-
-#[cfg(test)]
-mod clear_namespace_tests {
-    use super::*;
-    use api::channel::unbounded_channel;
-    use api::{FontKey, FontTemplate};
-    use std::sync::Arc;
-
-    fn backend_with_a_font_of(namespace: u32) -> (RenderBackend, SharedFontResources) {
-        let mut fonts = SharedFontResources::new(IdNamespace(0));
-        let key = FontKey::new(IdNamespace(namespace), 1);
-        let template = FontTemplate::Raw(Arc::new(vec![1, 2, 3, 4]), 0);
-        let shared = fonts.font_keys.add_key(&key, &template).expect("a first font gets a shared key");
-        fonts.templates.add_font(shared, template);
-        let (_api_tx, api_rx) = unbounded_channel::<ApiMsg>();
-        let (scene_tx, _scene_rx) = unbounded_channel::<SceneBuilderRequest>();
-        let backend = RenderBackend::new(api_rx, scene_tx, None, false, fonts.clone());
-        (backend, fonts)
-    }
-
-    /// The message the scene builder sends the backend when a `RenderApi` was dropped, for a backend
-    /// that has no window registered under that id: `UnregisterWindow` came first.
-    #[test]
-    fn the_fonts_of_a_namespace_leave_the_shared_resources_when_its_window_is_gone() {
-        let (mut backend, fonts) = backend_with_a_font_of(7);
-        assert_eq!(fonts.templates.len(), 1);
-
-        let mut frames = 0;
-        backend.process_scene_builder_result(
-            SceneBuilderResult::ClearNamespace(RenderBackendId(1), IdNamespace(7)),
-            &mut frames,
-        );
-
-        assert_eq!(fonts.templates.len(), 0, "the font of a namespace whose window left stays in the pool for good");
-    }
-
-    #[test]
-    fn the_fonts_of_another_namespace_stay() {
-        let (mut backend, fonts) = backend_with_a_font_of(7);
-
-        let mut frames = 0;
-        backend.process_scene_builder_result(
-            SceneBuilderResult::ClearNamespace(RenderBackendId(1), IdNamespace(8)),
-            &mut frames,
-        );
-
-        assert_eq!(fonts.templates.len(), 1);
     }
 }

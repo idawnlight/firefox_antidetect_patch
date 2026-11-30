@@ -7,7 +7,6 @@
 #include "AppleUtils.h"
 #include "MainThreadUtils.h"
 #include "SharedFontList-impl.h"
-#include "StealthBundleFontList.h"  // STEALTH-HOOK(fingerprint/fonts/font-list)
 #include "gfxFontConstants.h"
 #include "gfxMacFont.h"
 #include "gfxUserFontSet.h"
@@ -341,8 +340,7 @@ nsresult CTFontEntry::ReadCMAP(FontInfoData* aFontInfoData) {
   if (NS_SUCCEEDED(rv)) {
     gfxPlatformFontList* pfl = gfxPlatformFontList::PlatformFontList();
     fontlist::FontList* sharedFontList = pfl->SharedFontList();
-    // STEALTH-HOOK(fingerprint/fonts/font-list)
-    if (ShouldPublishCharacterMap() && mShmemFamily) {
+    if (!IsUserFont() && mShmemFace && mShmemFamily) {
       mShmemFace->SetCharacterMap(sharedFontList, charmap, mShmemFamily);
       if (TrySetShmemCharacterMap()) {
         setCharMap = false;
@@ -528,9 +526,8 @@ void CTFontEntry::InitSkrifaFontFace() {
   }
 
   // Instantiate a Skrifa font, if the file is a single font face.
-  const uint8_t* data = static_cast<const uint8_t*>(file.Data());
-  const size_t size = file.Size();
-  if (auto* skf = skrifa_font_new(data, size)) {
+  const Span<const uint8_t> span = file.AsSpan();
+  if (auto* skf = skrifa_font_new(span.data(), span.size())) {
     SetSkrifaFont(skf, std::move(file));
     return;
   }
@@ -538,7 +535,8 @@ void CTFontEntry::InitSkrifaFontFace() {
   // Try to find a face that matches this entry's name, treating data as a
   // collection.
   uint32_t index = 0;
-  while (SkrifaFontRef* skf = skrifa_font_new_from_index(data, size, index++)) {
+  while (SkrifaFontRef* skf =
+             skrifa_font_new_from_index(span.data(), span.size(), index++)) {
     // Loop as long as we can create fonts for successive indexes until finding
     // the right face.
     nsAutoCString psname;
@@ -1108,11 +1106,6 @@ CoreTextFontList::~CoreTextFontList() {
 
 void CoreTextFontList::AddFamily(const nsACString& aFamilyName,
                                  FontVisibility aVisibility) {
-#ifdef MOZ_BUNDLED_FONTS  // STEALTH-HOOK(fingerprint/fonts/font-list)
-  if (StealthDropFamily(mStealthBundleOnly, mBundledFamilies, aFamilyName)) {
-    return;
-  }
-#endif
   nsAutoCString key;
   ToLowerCase(aFamilyName, key);
 
@@ -1306,13 +1299,6 @@ void CoreTextFontList::InitSharedFontListForPlatform() {
   gfxPlatformMac::WaitForFontRegistration();
 
   InitSystemFontNames();
-
-  // STEALTH-HOOK(fingerprint/fonts/font-list)
-  if (StealthSetBundledFamilyNames(mStealthBundleOnly, SharedFontList())) {
-    InitAliasesForSingleFaceList();
-    GetPrefsAndStartLoader();
-    return;
-  }
 
   if (XRE_IsParentProcess()) {
     // Only the parent process listens for OS font-changed notifications;
@@ -1780,13 +1766,6 @@ already_AddRefed<gfxFontFamily> CoreTextFontList::CreateFontFamily(
 
 already_AddRefed<gfxFontEntry> CoreTextFontList::CreateFontEntry(
     fontlist::Face* aFace, const fontlist::Family* aFamily) {
-  if (mStealthBundleOnly) {  // STEALTH-HOOK(fingerprint/fonts/font-list)
-    RefPtr fe = StealthBundledCTFontEntry(aFace, aFamily, SharedFontList());
-    if (fe) {
-      fe->InitializeFrom(aFace, aFamily);
-    }
-    return fe.forget();
-  }
   RefPtr fe = MakeRefPtr<CTFontEntry>(
       aFace->mDescriptor.AsString(SharedFontList()), aFace->mWeight, false,
       0.0);  // XXX standardFace, sizeHint
@@ -1882,10 +1861,6 @@ void CoreTextFontList::AddFaceInitData(
 void CoreTextFontList::GetFacesInitDataForFamily(
     const fontlist::Family* aFamily, nsTArray<fontlist::Face::InitData>& aFaces,
     bool aLoadCmaps) const {
-  if (mStealthBundleOnly) {  // STEALTH-HOOK(fingerprint/fonts/font-list)
-    StealthFacesForFamily(aFamily, SharedFontList(), aFaces);
-    return;
-  }
   auto name = aFamily->Key().AsString(SharedFontList());
   CrashReporter::AutoRecordAnnotation autoFontName(
       CrashReporter::Annotation::FontName, name);
@@ -2003,12 +1978,6 @@ void CoreTextFontList::InitSystemFontNames() {
 FontFamily CoreTextFontList::GetDefaultFontForPlatform(
     FontVisibilityProvider* aFontVisibilityProvider, const gfxFontStyle* aStyle,
     nsAtom* aLanguage) {
-  if (mStealthBundleOnly) {  // STEALTH-HOOK(fingerprint/fonts/font-list)
-    FontFamily f = FindFamily(aFontVisibilityProvider, StealthUiFamily());
-    if (!f.IsNull()) {
-      return f;
-    }
-  }
   AutoCFTypeRef<CTFontRef> font(CTFontCreateUIFontForLanguage(
       kCTFontUIFontUser, 0.0, nullptr));  // TODO: language
   AutoCFTypeRef<CFStringRef> name(CTFontCopyFamilyName(font));

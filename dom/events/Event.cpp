@@ -47,7 +47,6 @@
 #include "nsPIDOMWindowInlines.h"
 #include "nsPIWindowRoot.h"
 #include "nsRFPService.h"
-#include "StealthScreenCoords.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 
 namespace mozilla::dom {
 
@@ -675,9 +674,7 @@ Maybe<CSSDoublePoint> Event::GetScreenCoords(
           topLevelPoint, aPresContext->DeviceContext()->AppUnitsPerDevPixel()) +
       LayoutDevicePixel::ToAppUnits(
           guiEvent->mWidget->TopLevelWidgetToScreenOffset(),
-          aPresContext->DeviceContext()->AppUnitsPerDevPixel()) +
-      // STEALTH-HOOK(fingerprint/screen-window/geometry)
-      StealthScreenOriginShift(aPresContext));
+          aPresContext->DeviceContext()->AppUnitsPerDevPixel()));
   return Some(CSSDoublePoint(pt.x, pt.y));
 }
 

@@ -42,13 +42,13 @@ class WebGLShader final : public WebGLContextBoundObject {
 
   const auto& CompileResults() const { return mCompileResults; }
   const auto& CompileLog() const { return mCompilationLog; }
+  const std::string& ObjectCodeForPage() const;  // STEALTH-HOOK(fingerprint/webgl/shader-language)
   bool IsCompiled() const { return mCompilationSuccessful; }
-  // STEALTH-HOOK(fingerprint/webgl/shader-language)
-  const std::string& ObjectCodePerLaPagina() const;
 
  private:
   void BindAttribLocation(GLuint prog, const std::string& userName,
                           GLuint index) const;
+  void StealthSetObjectCodeForPage();  // STEALTH-HOOK(fingerprint/webgl/shader-language)
   void MapTransformFeedbackVaryings(
       const std::vector<std::string>& varyings,
       std::vector<std::string>* out_mappedVaryings) const;
@@ -67,10 +67,8 @@ class WebGLShader final : public WebGLContextBoundObject {
   std::unique_ptr<const webgl::ShaderValidatorResults>
       mCompileResults;  // Never null.
   bool mCompilationSuccessful = false;
+  std::string mObjectCodeForPage;  // STEALTH-HOOK(fingerprint/webgl/shader-language)
   std::string mCompilationLog;
-  // STEALTH-HOOK(fingerprint/webgl/shader-language)
-  std::string StealthPerPageObjectCode(bool aValid);
-  std::string mObjectCodePerLaPagina;
 };
 
 }  // namespace mozilla

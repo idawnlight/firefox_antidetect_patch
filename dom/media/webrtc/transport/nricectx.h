@@ -59,10 +59,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mozilla/RefPtr.h"
 #include "nricemediastream.h"
 #include "nricestunaddr.h"
-#include "nr_stealth_network.h"  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
 #include "nsIEventTarget.h"
 #include "nsTArray.h"
 #include "sigslot.h"
+
+#include "nr_stealth_network.h"  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
 
 typedef struct nr_ice_ctx_ nr_ice_ctx;
 typedef struct nr_ice_peer_ctx_ nr_ice_peer_ctx;
@@ -231,13 +232,7 @@ class NrIceCtx {
   const std::shared_ptr<NrSocketProxyConfig>& GetProxyConfig() {
     return proxy_config_;
   }
-
-  // STEALTH-HOOK(fingerprint/webrtc/declared-network): the next host UDP port of this connection (R3,
-  // nr_stealth_network.h StealthHostPorts).
-  template <typename F>
-  uint16_t TakeHostPort(F aTry) {
-    return host_ports_.NextAvailable(aTry);
-  }
+  StealthHostPorts& StealthPorts() { return host_ports_; }  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
 
   void SetCtxFlags(bool default_route_only);
 
@@ -323,8 +318,8 @@ class NrIceCtx {
   Config config_;
   RefPtr<TestNat> nat_;
   std::shared_ptr<NrSocketProxyConfig> proxy_config_;
-  std::map<std::string, std::string> obfuscated_host_addresses_;
   StealthHostPorts host_ports_;  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
+  std::map<std::string, std::string> obfuscated_host_addresses_;
 };
 
 }  // namespace mozilla

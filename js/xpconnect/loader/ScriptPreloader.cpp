@@ -117,8 +117,7 @@ nsresult ScriptPreloader::CollectReports(nsIHandleReportCallback* aHandleReport,
                        UNITS_BYTES, mCacheData->nonHeapSizeOfExcludingThis(),
                        "The memory-mapped startup script cache file.");
   }
-  // STEALTH-HOOK(platform/script-cache)
-  ReportWrittenCache(aHandleReport, aData);
+  StealthReportWrittenCache(aHandleReport, aData);  // STEALTH-HOOK(platform/script-cache)
 
   return NS_OK;
 }
@@ -641,7 +640,7 @@ Result<Ok, nsresult> ScriptPreloader::InitCacheInternal(
 
     size_t offset = 0;
     while (!buf.finished()) {
-      auto script = MakeUnique<CachedStencil>(*this, buf);
+      auto script = std::make_unique<CachedStencil>(*this, buf);
       MOZ_RELEASE_ASSERT(script);
 
       auto scriptData = data + script->mOffset;
@@ -886,8 +885,7 @@ Result<Ok, nsresult> ScriptPreloader::WriteCache() {
   }
 
   MOZ_TRY(cacheFile->MoveTo(nullptr, mBaseName + u".bin"_ns));
-  // STEALTH-HOOK(platform/script-cache)
-  AdoptWrittenCache(cacheFile);
+  StealthAdoptWrittenCache(cacheFile);  // STEALTH-HOOK(platform/script-cache)
 
   return Ok();
 }
@@ -1001,8 +999,7 @@ void ScriptPreloader::NoteStencil(const nsCString& url,
     MOZ_ASSERT(!script->HasArray());
 
     script->mSize = xdrData.Length();
-    script->mXDRData.construct<nsTArray<uint8_t>>(
-        std::forward<nsTArray<uint8_t>>(xdrData));
+    script->mXDRData.construct<nsTArray<uint8_t>>(std::move(xdrData));
 
     auto& data = script->Array();
     script->mXDRRange.emplace(data.Elements(), data.Length());
@@ -1495,4 +1492,5 @@ NS_IMPL_ISUPPORTS(ScriptPreloader, nsIObserver, nsIRunnable, nsIMemoryReporter,
 #undef LOG
 
 }  // namespace mozilla
+
 #include "StealthScriptCache-inl.h"  // STEALTH-HOOK(platform/script-cache)
