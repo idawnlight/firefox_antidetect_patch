@@ -52,6 +52,7 @@
 #  include <xkbcommon/xkbcommon.h>
 #endif
 
+#include "StealthFcEmptyConfig.h"  // STEALTH-HOOK(fingerprint/fonts/font-list)
 using namespace mozilla;
 using namespace mozilla::widget;
 
@@ -325,6 +326,7 @@ void nsLookAndFeel::UnwatchDBus() {
 #endif
 
 nsLookAndFeel::nsLookAndFeel() {
+  StealthFcEmptyConfig();  // STEALTH-HOOK(fingerprint/fonts/font-list)
   static constexpr nsLiteralCString kObservedSettings[] = {
       // Affects system font sizes.
       "notify::gtk-xft-dpi"_ns,
@@ -2604,6 +2606,7 @@ void nsLookAndFeel::PerThemeData::Init() {
 
 // virtual
 char16_t nsLookAndFeel::GetPasswordCharacterImpl() {
+  if (StealthAnswersPasswordCharacter()) return StealthPasswordCharacter(mSystemTheme.mInvisibleCharacter);  // STEALTH-HOOK(fingerprint/fonts/font-list)
   EnsureInit();
   return mSystemTheme.mInvisibleCharacter;
 }

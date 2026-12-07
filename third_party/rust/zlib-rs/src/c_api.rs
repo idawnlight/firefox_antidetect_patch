@@ -245,7 +245,7 @@ impl gz_header {
         } else if cfg!(target_os = "macos") {
             19
         } else if cfg!(unix) {
-            3
+            10 // STEALTH-HOOK(fingerprint/js-surface/gzip-os-code)
         } else {
             3 // assume unix
         }

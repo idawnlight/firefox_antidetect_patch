@@ -253,6 +253,7 @@ class gfxFontconfigFont final : public gfxFT2FontBase {
 
 class gfxFcPlatformFontList final : public gfxPlatformFontList {
   using FontPatternListEntry = mozilla::dom::SystemFontListEntry;
+  friend struct StealthFcAccess;  // STEALTH-HOOK(fingerprint/fonts/font-list)
 
  public:
   gfxFcPlatformFontList();

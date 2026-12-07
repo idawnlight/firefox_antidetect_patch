@@ -4680,7 +4680,7 @@ void Document::GetLastModified(nsAString& aLastModified) const {
   if (!mLastModified.IsEmpty()) {
     aLastModified.Assign(mLastModified);
   } else {
-    StealthNoteTimeDocument(this);  // STEALTH-HOOK(fingerprint/locale-time/timezone)
+    StealthTimeDocumentScope stealthTimeDocument(this);  // STEALTH-HOOK(fingerprint/locale-time/timezone)
     GetFormattedTimeString(PR_Now(),
                            ShouldResistFingerprinting(RFPTarget::JSDateTimeUTC),
                            aLastModified);
@@ -12346,7 +12346,7 @@ void Document::RetrieveRelevantHeaders(nsIChannel* aChannel) {
 
   mLastModified.Truncate();
   if (modDate != 0) {
-    StealthNoteTimeDocument(this);  // STEALTH-HOOK(fingerprint/locale-time/timezone)
+    StealthTimeDocumentScope stealthTimeDocument(this);  // STEALTH-HOOK(fingerprint/locale-time/timezone)
     GetFormattedTimeString(modDate,
                            ShouldResistFingerprinting(RFPTarget::JSDateTimeUTC),
                            mLastModified);

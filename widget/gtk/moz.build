@@ -118,6 +118,7 @@ SOURCES += [
     "nsWindow.cpp",  # conflicts with X11 headers
 ]
 SOURCES += ["StealthFullscreenGtk.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
+SOURCES += ["StealthFrameGtk.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
 SOURCES += ["StealthHostGLProbe.cpp"]  # STEALTH-HOOK(platform/declaration-gate)
 
 if CONFIG["MOZ_WAYLAND"]:

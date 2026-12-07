@@ -6,6 +6,7 @@ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 import { StealthScreenRectToReal } from "resource://gre/modules/StealthScreenMap.sys.mjs";  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+import { StealthSelectIgnoreKeys, StealthSelectWindowsPopup } from "resource://gre/modules/StealthSelectKeys.sys.mjs";  // STEALTH-HOOK(automation/input)
 
 const lazy = {};
 
@@ -790,7 +791,7 @@ export var SelectParentHelper = {
     let menupopup = event.target.closest("menupopup");
     menupopup.setAttribute(
       "ignorekeys",
-      AppConstants.platform == "win" ? "shortcuts" : "false"
+      StealthSelectIgnoreKeys(AppConstants.platform == "win" ? "shortcuts" : "false")  // STEALTH-HOOK(automation/input)
     );
   },
 };
@@ -827,6 +828,7 @@ export class SelectParent extends JSWindowActorParent {
     } else if (SelectParentHelper.disableMacNativeMenu()) {
       popup.toggleAttribute("nonnative", true);
     }
+    StealthSelectWindowsPopup(popup);  // STEALTH-HOOK(automation/input)
 
     let container =
       document.getElementById("mainPopupSet") ||

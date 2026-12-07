@@ -217,6 +217,7 @@
 #include "mozilla/webrender/WebRenderAPI.h"
 
 #include "StealthFullscreenWin.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+#include "StealthDeclaredFrameWin.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 
 using namespace mozilla;
 using namespace mozilla::dom;
@@ -2788,8 +2789,9 @@ bool nsWindow::HasCaption() const {
 }
 
 nsWindow::ResizeMargins nsWindow::DefaultResizeMargins(UINT aDpi) const {
+  if (mozilla::widget::StealthHasDeclaredResizeBorder()) return mozilla::widget::StealthDeclaredResizeMargins();  // STEALTH-HOOK(fingerprint/screen-window/geometry)
   const int32_t padding =
-      HasCaption() ? WinUtils::GetSystemMetricsForDpi(SM_CXPADDEDBORDER, aDpi)
+      HasCaption() ? mozilla::widget::StealthGetSystemMetricsForDpi(SM_CXPADDEDBORDER, aDpi)  // STEALTH-HOOK(fingerprint/screen-window/geometry)
                    : 0;
   return {WinUtils::GetSystemMetricsForDpi(SM_CXFRAME, aDpi) + padding,
           WinUtils::GetSystemMetricsForDpi(SM_CYFRAME, aDpi) + padding};
@@ -2842,7 +2844,7 @@ bool nsWindow::UpdateNonClientMargins(bool aReflowWindow) {
   // mVertResizeMargin if you want the whole size of the default NC area at the
   // top of the window.
   metrics.mCaptionHeight =
-      hasCaption ? WinUtils::GetSystemMetricsForDpi(SM_CYCAPTION, dpi) : 0;
+      hasCaption ? mozilla::widget::StealthGetSystemMetricsForDpi(SM_CYCAPTION, dpi) : 0;  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 
   metrics.mOffset = {};
   if (sizeMode == nsSizeMode_Fullscreen) {
@@ -3732,6 +3734,7 @@ LayoutDeviceIntPoint nsWindow::WidgetToScreenOffset() {
 }
 
 LayoutDeviceIntMargin nsWindow::NormalSizeModeClientToWindowMargin() {
+  if (mozilla::widget::StealthHasDeclaredNormalMargin(this, mCustomNonClient, WindowStyle())) return mozilla::widget::StealthDeclaredNormalMargin(this);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
   if (mWindowType == WindowType::Popup) {
     return {};
   }
@@ -4965,6 +4968,7 @@ bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,
     } break;
 
     case WM_NCCALCSIZE: {
+      result = mozilla::widget::StealthDeclaredNonClientCalcSize(*this, wParam, lParam, aRetValue, mCustomNonClient, result);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
       // NOTE: the following block is mirrored in PreXULSkeletonUI.cpp, and
       // will need to be kept in sync.
       if (mCustomNonClient) {
@@ -5824,6 +5828,7 @@ bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,
       mmi->ptMaxTrackSize.x = std::min((int32_t)mmi->ptMaxTrackSize.x, maxW);
       mmi->ptMaxTrackSize.y = std::min((int32_t)mmi->ptMaxTrackSize.y, maxH);
       mozilla::widget::StealthDeclaredFullscreenTrackSize(*this, lParam);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+      mozilla::widget::StealthDeclaredMaximizedTrackSize(*this, lParam);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
     } break;
 
     case WM_SETFOCUS: {
@@ -6694,6 +6699,7 @@ void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {
     }
   }
   mozilla::widget::StealthHoldDeclaredFullscreen(*this, info);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+  mozilla::widget::StealthHoldDeclaredMaximized(*this, info);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 
   // When waking from sleep or switching out of tablet mode, Windows 10
   // Version 1809 will reopen popup windows that should be hidden. Detect

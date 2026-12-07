@@ -2539,6 +2539,7 @@ void GCRuntime::queueBuffersForFreeAfterMinorGC(
 }
 
 void Realm::destroy(JS::GCContext* gcx) {
+  StealthDropStackPrincipal(mStealthStack, gcx);  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
   GCRuntime* gc = gcx->gcRuntime();
   gc->callDestroyRealmCallback(gcx, this);
   if (principals()) {

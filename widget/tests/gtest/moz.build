@@ -12,6 +12,8 @@ UNIFIED_SOURCES = [
     "TestWidgetTouchEventIPC.cpp",
 ]
 UNIFIED_SOURCES += ["TestStealthFullscreen.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
+UNIFIED_SOURCES += ["TestStealthDeclaredScreen.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/screen)
+UNIFIED_SOURCES += ["TestStealthClientToWindowMargin.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
 
 if CONFIG["MOZ_WIDGET_TOOLKIT"] == "cocoa":
     UNIFIED_SOURCES += [
@@ -37,6 +39,7 @@ if CONFIG["OS_ARCH"] == "WINNT":
     SOURCE_HEADERS += [
         "MockWinWidget.h",
     ]
+    UNIFIED_SOURCES += ["TestStealthDeclaredFrameWin.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
 
 if CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk":
     UNIFIED_SOURCES += [

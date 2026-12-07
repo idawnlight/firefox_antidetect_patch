@@ -691,7 +691,6 @@ bool Navigator::GlobalPrivacyControl() {
 }
 
 uint64_t Navigator::HardwareConcurrency() {
-  if (uint64_t stealthCores; StealthHardwareConcurrency(&stealthCores)) return stealthCores;  // STEALTH-HOOK(fingerprint/hardware/profile)
   workerinternals::RuntimeService* rts =
       workerinternals::RuntimeService::GetOrCreateService();
   if (!rts) {

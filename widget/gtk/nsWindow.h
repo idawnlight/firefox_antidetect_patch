@@ -220,7 +220,7 @@ class nsWindow : public nsIWidget {
   LayoutDeviceIntPoint GetClientOffset() override;
   LayoutDeviceIntPoint GetScreenEdgeSlop() override;
   nsresult GetRestoredBounds(LayoutDeviceIntRect&) override;
-  bool PersistClientBounds() const override { return true; }
+  bool PersistClientBounds() const override { return nsWindow::StealthPersistClientBounds(); }  // STEALTH-HOOK(fingerprint/screen-window/geometry)
   LayoutDeviceIntMargin NormalSizeModeClientToWindowMargin() override;
 
   bool WorkspaceManagementDisabled();
@@ -281,6 +281,11 @@ class nsWindow : public nsIWidget {
   already_AddRefed<mozilla::widget::Screen> GetWidgetScreen() override;
   nsresult MakeFullScreen(bool aFullScreen) override;
   bool StealthMakeFullScreenWithoutWM(bool aFullScreen);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+  void StealthMaximize(GtkWindow* aWindow);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+  void StealthUnmaximize(GtkWindow* aWindow);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+  bool StealthMaximizeWithoutWM(bool aMaximize);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+  void StealthDeferredSizeMode(bool aMove);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+  bool StealthPersistClientBounds() const;  // STEALTH-HOOK(fingerprint/screen-window/geometry)
   void HideWindowChrome(bool aShouldHide) override;
 
   /**
@@ -650,6 +655,8 @@ class nsWindow : public nsIWidget {
   // there's a request to change the size mode in progress.
   nsSizeMode mLastSizeModeRequest = nsSizeMode_Normal;
   nsSizeMode mLastSizeModeBeforeFullscreen = nsSizeMode_Normal;
+  mozilla::Maybe<mozilla::DesktopRect> mStealthRestoreRect;  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+  bool mStealthMaximizeOnShow = false;  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 
   float mAspectRatio = 0.0f;
   float mAspectRatioSaved = 0.0f;

@@ -15,6 +15,7 @@ UNIFIED_SOURCES += [
 ]
 UNIFIED_SOURCES += ["TestStealthCallerObject.cpp"]  # STEALTH-HOOK(automation/hybrid-xrays)
 UNIFIED_SOURCES += ["TestStealthDocumentLanguage.cpp"]  # STEALTH-HOOK(fingerprint/locale-time/session-declaration)
+UNIFIED_SOURCES += ["TestStealthHardwareConcurrency.cpp"]  # STEALTH-HOOK(fingerprint/hardware/concurrency)
 UNIFIED_SOURCES += ["TestStealthInputEventBirth.cpp"]  # STEALTH-HOOK(fingerprint/input/event-birth)
 UNIFIED_SOURCES += ["TestStealthStackFrames.cpp"]  # STEALTH-HOOK(fingerprint/js-surface/stack-frames)
 UNIFIED_SOURCES += ["TestStealthTimezone.cpp"]  # STEALTH-HOOK(fingerprint/locale-time/timezone)

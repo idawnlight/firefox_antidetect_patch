@@ -11,6 +11,7 @@
 #include "mozilla/RecursiveMutex.h"
 #include "nsUnicodeProperties.h"
 
+#include "StealthDesignFontAccess.h"  // STEALTH-HOOK(fingerprint/fonts/metrics)
 class gfxHarfBuzzShaper : public gfxFontShaper {
   // private static methods for HarfBuzz callbacks:
   static hb_bool_t HBGetNominalGlyph(hb_font_t* font, void* font_data,
@@ -167,7 +168,7 @@ class gfxHarfBuzzShaper : public gfxFontShaper {
 
   // size-specific font object, owned by the gfxHarfBuzzShaper
   hb_font_t* mHBFont = nullptr;
-  mutable hb_font_t* mDesignFont = nullptr;  // STEALTH-HOOK(fingerprint/fonts/metrics)
+  mutable StealthDesignFont mDesignFont;  // STEALTH-HOOK(fingerprint/fonts/metrics)
 
   // Held for the duration of ShapeText(): the shaper (and its hb_buffer_t)
   // is shared across threads via the global gfxFontCache, so concurrent

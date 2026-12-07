@@ -1442,7 +1442,7 @@ nsresult xpc::CreateSandboxObject(JSContext* cx, MutableHandleValue vp,
     priv->isUAWidgetCompartment = options.isUAWidgetScope;
     priv->hasExclusiveExpandos = hasExclusiveExpandos;
     priv->wantXrays = wantXrays;
-    mozilla::StealthSetHybridXrays(priv, options);  // STEALTH-HOOK(automation/hybrid-xrays)
+    mozilla::StealthSetHybridXrays(priv, options, sandbox, principal);  // STEALTH-HOOK(automation/hybrid-xrays)
   }
 
   {

@@ -747,7 +747,7 @@ LoadInfo::LoadInfo(const LoadInfo& rhs)
       mSchemelessInput(rhs.mSchemelessInput),
       mUserNavigationInvolvement(rhs.mUserNavigationInvolvement),
       mSkipHTTPSUpgrade(rhs.mSkipHTTPSUpgrade) {
-  StealthLoadInfoCopied(this, rhs);  // STEALTH-HOOK(automation/navigation)
+  StealthLoadInfoCopied(this, rhs.mJugglerLoadIdentifier);  // STEALTH-HOOK(automation/navigation)
 }
 
 LoadInfo::LoadInfo(

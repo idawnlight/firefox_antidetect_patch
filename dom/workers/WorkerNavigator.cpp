@@ -30,8 +30,6 @@
 #include "nsRFPService.h"
 #include "nsString.h"
 
-#include "StealthHardwareConcurrency.h"  // STEALTH-HOOK(fingerprint/hardware/concurrency)
-
 class JSObject;
 struct JSContext;
 
@@ -229,7 +227,6 @@ void WorkerNavigator::GetUserAgent(nsCString& aUserAgent,
 }
 
 uint64_t WorkerNavigator::HardwareConcurrency() const {
-  if (uint64_t stealth; StealthWorkerHardwareConcurrency(&stealth)) return stealth;  // STEALTH-HOOK(fingerprint/hardware/concurrency)
   RuntimeService* rts = RuntimeService::GetService();
   MOZ_ASSERT(rts);
 

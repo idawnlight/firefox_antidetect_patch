@@ -19,8 +19,6 @@
 #include "nsString.h"
 #include "nsUnicodeProperties.h"
 
-#include "StealthDesignFontAccess.h"  // STEALTH-HOOK(fingerprint/fonts/metrics)
-
 extern "C" {
 hb_unicode_funcs_t* mozilla_harfbuzz_glue_set_up_unicode_funcs();
 }
@@ -57,7 +55,6 @@ gfxHarfBuzzShaper::~gfxHarfBuzzShaper() {
   hb_blob_destroy(mLocaTable);
   hb_blob_destroy(mGlyfTable);
   hb_font_destroy(mHBFont);
-  StealthReleaseDesignFont(mDesignFont);  // STEALTH-HOOK(fingerprint/fonts/metrics)
   hb_buffer_destroy(mBuffer);
 }
 

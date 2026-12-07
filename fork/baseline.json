@@ -1,10 +1,10 @@
 {
   "mozilla_tag": "FIREFOX_161_0_1_RELEASE",
   "mozilla_commit": "33d569888c777e03a147c8318550602589eca55d",
-  "reference_tag": "firefox-71",
-  "reference_commit": "6f09ecfbd218",
+  "reference_tag": "firefox-72",
+  "reference_commit": "7e97fcb9b0b6",
   "reference_mozilla_version": "159.0",
-  "core_version": "161.85.1",
-  "wrapper_version": "0.61.0",
+  "core_version": "161.86.0",
+  "wrapper_version": "0.62.0",
   "client_version": "1.61.0"
 }

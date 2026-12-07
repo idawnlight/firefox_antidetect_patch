@@ -53,6 +53,7 @@ use windows::Win32::{Foundation, Graphics::Direct3D12};
 use ash::{khr, vk};
 
 #[path = "stealth_webgpu_env.rs"] mod stealth_webgpu_env; // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
+use stealth_webgpu_env::StealthInstanceFlagsEnv as _; // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
 
 #[path = "stealth_webgpu_adapter.rs"] mod stealth_webgpu_adapter; // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
 
@@ -346,8 +347,7 @@ pub extern "C" fn wgpu_server_new(owner: WebGPUParentPtr) -> *mut Global {
     let mut instance_flags = (wgt::InstanceFlags::from_build_config()
         | wgt::InstanceFlags::AUTOMATIC_TIMESTAMP_NORMALIZATION
         | wgt::InstanceFlags::STRICT_WEBGPU_COMPLIANCE)
-        .with_env();
-    stealth_webgpu_env::without_host_env(&mut instance_flags); // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
+        .stealth_with_env(); // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
     if !static_prefs::pref!("dom.webgpu.hal-labels") {
         instance_flags.insert(wgt::InstanceFlags::DISCARD_HAL_LABELS);
     }
@@ -586,7 +586,7 @@ fn adapter_request_device(
     // for exceptions and actual behavior.
 
     let mut trace = wgt::Trace::Off;
-    if let Some(env_dir) = std::env::var_os("WGPU_TRACE") {
+    if let Some(env_dir) = stealth_webgpu_env::stealth_var_os("WGPU_TRACE") { // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
         match create_next_numbered_dir(&std::path::PathBuf::from(env_dir)) {
             Ok(path) => trace = wgt::Trace::Directory(path),
             Err(err) => log::warn!("Failed to create directory for wgpu recording: {err:?}"),

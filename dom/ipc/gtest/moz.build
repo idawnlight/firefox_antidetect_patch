@@ -8,6 +8,7 @@ UNIFIED_SOURCES += [
     "RemoteTypeTest.cpp",
 ]
 UNIFIED_SOURCES += ["TestStealthDragGesture.cpp", "TestStealthJugglerCoalesce.cpp", "TestStealthMouseEventIPC.cpp"]  # STEALTH-HOOK(automation/input)
+UNIFIED_SOURCES += ["TestStealthJugglerRollup.cpp"]  # STEALTH-HOOK(automation/input)
 UNIFIED_SOURCES += ["TestStealthScreenToReal.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
 UNIFIED_SOURCES += ["TestStealthChromeOffset.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
 
@@ -20,3 +21,4 @@ LOCAL_INCLUDES += [
 ]
 LOCAL_INCLUDES += ["/dom/events"]  # STEALTH-HOOK(automation/input)
 LOCAL_INCLUDES += ["/dom/ipc", "/layout/generic"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
+LOCAL_INCLUDES += ["/dom/base"]  # STEALTH-HOOK(automation/input)

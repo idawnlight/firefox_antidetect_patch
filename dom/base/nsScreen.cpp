@@ -19,8 +19,6 @@
 #include "nsPIDOMWindowInlines.h"
 #include "nsPresContext.h"
 
-#include "StealthDeclarationGate.h"  // STEALTH-HOOK(fingerprint/screen-window/screen)
-
 using namespace mozilla;
 using namespace mozilla::dom;
 
@@ -47,7 +45,6 @@ NS_IMPL_CYCLE_COLLECTION_INHERITED(nsScreen, DOMEventTargetHelper,
                                    mScreenOrientation)
 
 int32_t nsScreen::PixelDepth() {
-  if (int32_t declared = gfx::StealthDeclaredPixelDepth()) return declared;  // STEALTH-HOOK(fingerprint/screen-window/screen)
   // Return 24 to prevent fingerprinting.
   if (ShouldResistFingerprinting(RFPTarget::ScreenPixelDepth)) {
     return 24;
@@ -71,7 +68,6 @@ nsDeviceContext* nsScreen::GetDeviceContext() const {
 }
 
 CSSIntRect nsScreen::GetRect() {
-  if (auto declared = gfx::StealthDeclaredScreenRect()) return *declared;  // STEALTH-HOOK(fingerprint/screen-window/screen)
   // Return window inner rect to prevent fingerprinting.
   if (ShouldResistFingerprinting(RFPTarget::ScreenRect)) {
     return GetTopWindowInnerRectForRFP();
@@ -104,7 +100,6 @@ CSSIntRect nsScreen::GetRect() {
 }
 
 CSSIntRect nsScreen::GetAvailRect() {
-  if (auto declared = gfx::StealthDeclaredAvailRect()) return *declared;  // STEALTH-HOOK(fingerprint/screen-window/screen)
   // Return window inner rect to prevent fingerprinting.
   if (ShouldResistFingerprinting(RFPTarget::ScreenAvailRect)) {
     return GetTopWindowInnerRectForRFP();

@@ -31,6 +31,8 @@
 #include "vm/SavedStacks.h"
 #include "wasm/WasmRealm.h"
 
+#include "vm/StealthStackPrincipal.h"  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
+
 namespace js {
 
 namespace coverage {
@@ -698,6 +700,7 @@ class JS::Realm : public JS::shadow::Realm {
    */
   JSPrincipals* principals() { return principals_; }
   void setPrincipals(JSPrincipals* principals) { principals_ = principals; }
+  StealthStackPrincipal mStealthStack;  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
 
   bool isSystem() const { return isSystem_; }
   //

@@ -112,6 +112,7 @@ std::vector<uint8_t> FlipY(const std::vector<uint8_t>& aPx) {
 struct FakeStandIn {
   IntSize mSize = IntSize(kW, kH);
   StealthStandIn mStealth;
+  IntSize GetSize() const { return mSize; }
 };
 
 already_AddRefed<DataSourceSurface> DataSurfaceOf(

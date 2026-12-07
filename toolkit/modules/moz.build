@@ -219,6 +219,7 @@ EXTRA_JS_MODULES += [
     "WebChannel.sys.mjs",
 ]
 EXTRA_JS_MODULES += ["StealthScreenMap.sys.mjs"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
+EXTRA_JS_MODULES += ["StealthSelectKeys.sys.mjs"]  # STEALTH-HOOK(automation/input)
 
 MOZ_SRC_FILES += [
     "ColorPickerPanel.sys.mjs",

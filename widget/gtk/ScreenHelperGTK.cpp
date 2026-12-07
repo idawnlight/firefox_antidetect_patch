@@ -28,6 +28,8 @@
 #include "nsTArray.h"
 #include "nsWindow.h"
 
+#include "mozilla/widget/StealthDeclaredScreen.h"  // STEALTH-HOOK(fingerprint/screen-window/screen)
+
 struct wl_registry;
 
 #ifdef MOZ_WAYLAND
@@ -692,7 +694,7 @@ void ScreenGetterGtk::AddScreen(RefPtr<Screen> aScreen) {
       "ScreenGetterGtk::AddScreen() [%p]: Set screens, serial %d HDR only %d",
       this, mSerial, mHDRInfoOnly);
 
-  ScreenManager::Refresh(std::move(mScreenList));
+  ScreenManager::Refresh(StealthDeclaredScreens(std::move(mScreenList)));  // STEALTH-HOOK(fingerprint/screen-window/screen)
 }
 
 ScreenGetterGtk::ScreenGetterGtk(int aSerial, bool aHDRInfoOnly)
@@ -845,7 +847,7 @@ ScreenHelperGTK::ScreenHelperGTK() {
     screenList.AppendElement(
         MakeScreenGtk(i, /* aIsHDR */ false, 80.0f, 80.0f));
   }
-  ScreenManager::Refresh(std::move(screenList));
+  ScreenManager::Refresh(StealthDeclaredScreens(std::move(screenList)));  // STEALTH-HOOK(fingerprint/screen-window/screen)
 
 #ifdef MOZ_WAYLAND
   if (GdkIsWaylandDisplay() && WaylandDisplayGet()->IsHDREnabled()) {

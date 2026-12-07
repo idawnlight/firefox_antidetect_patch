@@ -117,6 +117,8 @@
 #endif
 
 #include "StealthOcclusion.h"  // STEALTH-HOOK(fingerprint/screen-window/occlusion)
+#include "StealthFrameGtk.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+#include "StealthHostPointerGtk.h"  // STEALTH-HOOK(fingerprint/input/host-pointer)
 
 using namespace mozilla;
 using namespace mozilla::gfx;
@@ -914,6 +916,7 @@ void nsWindow::Show(bool aState) {
   }
 
   mIsShown = aState;
+  StealthDeferredSizeMode(false);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 
 #ifdef MOZ_LOGGING
   LOG("nsWindow::Show state %d frame %s\n", aState, GetFrameTag().get());
@@ -1063,6 +1066,7 @@ void nsWindow::Enable(bool aState) { mEnabled = aState; }
 bool nsWindow::IsEnabled() const { return mEnabled; }
 
 void nsWindow::Move(const DesktopPoint& aTopLeft) {
+  StealthDeferredSizeMode(true);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
   double scale = GetDesktopToDeviceScale().scale;
   auto request = DesktopIntPoint::Round(aTopLeft);
 
@@ -1139,7 +1143,7 @@ void nsWindow::SetSizeMode(nsSizeMode aMode) {
   switch (aMode) {
     case nsSizeMode_Maximized:
       LOG("    set maximized");
-      gtk_window_maximize(GTK_WINDOW(mShell));
+      StealthMaximize(GTK_WINDOW(mShell));  // STEALTH-HOOK(fingerprint/screen-window/geometry)
       break;
     case nsSizeMode_Minimized:
       LOG("    set minimized");
@@ -1154,7 +1158,7 @@ void nsWindow::SetSizeMode(nsSizeMode aMode) {
     case nsSizeMode_Normal:
       LOG("    set normal");
       if (SizeModeMightBe(nsSizeMode_Maximized)) {
-        gtk_window_unmaximize(GTK_WINDOW(mShell));
+        StealthUnmaximize(GTK_WINDOW(mShell));  // STEALTH-HOOK(fingerprint/screen-window/geometry)
       }
       if (SizeModeMightBe(nsSizeMode_Minimized)) {
         gtk_window_deiconify(GTK_WINDOW(mShell));
@@ -1389,10 +1393,12 @@ LayoutDeviceIntRect nsWindow::GetBounds() {
 }
 
 LayoutDeviceIntSize nsWindow::GetClientSize() {
+  if (StealthGtkHasDeclaredFrame(this)) return StealthDeclaredClientSize(this, GetBounds().Size());  // STEALTH-HOOK(fingerprint/screen-window/geometry)
   return ToLayoutDevicePixels(mClientArea).Size();
 }
 
 LayoutDeviceIntRect nsWindow::GetClientBounds() {
+  if (StealthGtkHasDeclaredFrame(this)) return StealthDeclaredClientBounds(this, GetBounds());  // STEALTH-HOOK(fingerprint/screen-window/geometry)
   return ToLayoutDevicePixels(mClientArea);
 }
 
@@ -1417,6 +1423,7 @@ nsresult nsWindow::GetRestoredBounds(LayoutDeviceIntRect& aRect) {
 }
 
 LayoutDeviceIntMargin nsWindow::NormalSizeModeClientToWindowMargin() {
+  if (StealthGtkHasDeclaredFrame(this)) return StealthClientToWindowMargin(this, LayoutDeviceIntMargin());  // STEALTH-HOOK(fingerprint/screen-window/geometry)
   if (SizeMode() == nsSizeMode_Normal) {
     return ToLayoutDevicePixels(mClientMargin);
   }
@@ -2463,6 +2470,7 @@ void nsWindow::OnDeleteEvent() {
 }
 
 void nsWindow::OnEnterNotifyEvent(GdkEventCrossing* aEvent) {
+  if (StealthIgnoresHostPointer()) return;  // STEALTH-HOOK(fingerprint/input/host-pointer)
   LOG("enter notify (win=%p, sub=%p): %.2f, %.2f mode %d, detail %d\n",
       aEvent->window, aEvent->subwindow, aEvent->x, aEvent->y, aEvent->mode,
       aEvent->detail);
@@ -2540,6 +2548,7 @@ static bool IsBogusLeaveNotifyEvent(GdkWindow* aWindow,
 }
 
 void nsWindow::OnLeaveNotifyEvent(GdkEventCrossing* aEvent) {
+  if (StealthIgnoresHostPointer()) return;  // STEALTH-HOOK(fingerprint/input/host-pointer)
   LOG("leave notify (win=%p, sub=%p): %.2f, %.2f mode %d, detail %d\n",
       aEvent->window, aEvent->subwindow, aEvent->x, aEvent->y, aEvent->mode,
       aEvent->detail);
@@ -2668,6 +2677,7 @@ void nsWindow::EmulateResizeDrag(GdkEventMotion* aEvent) {
 }
 
 void nsWindow::OnMotionNotifyEvent(GdkEventMotion* aEvent) {
+  if (StealthIgnoresHostPointer()) return;  // STEALTH-HOOK(fingerprint/input/host-pointer)
   mLastMouseCoordinates.Set(aEvent);
 
   // Emulate gdk_window_begin_resize_drag() for windows

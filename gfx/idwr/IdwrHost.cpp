@@ -7,7 +7,17 @@
 // src/truetype/fatal.h): the one way a fatal error leaves the library, so that
 // the crash report names the site instead of an anonymous abort().
 
+#include "StealthLibraries.h"
 #include "mozilla/Assertions.h"
+#include "mozilla/StaticPrefs_zoom.h"
+
+namespace mozilla {
+
+bool StealthUsesInvisibleLibraries() {
+  return StaticPrefs::zoom_stealth_libraries_enabled();
+}
+
+}  // namespace mozilla
 
 extern "C" void idwr_host_fatal(const char* aSite) {
   MOZ_CRASH_UNSAFE_PRINTF("idwr: fatal error at %s", aSite);

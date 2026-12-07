@@ -84,6 +84,7 @@
 #endif
 
 #include "StealthAppWindowFocus.h"  // STEALTH-HOOK(fingerprint/screen-window/focus)
+#include "StealthAppWindowState.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 #include "StealthXULBrowserWindow.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 
 #define SIZEMODE_NORMAL u"normal"_ns
@@ -1620,8 +1621,9 @@ nsresult AppWindow::GetPersistentValue(const nsAtom* aAttr, nsAString& aValue) {
     }
   }
 
+  StealthPersistedValue(this, aAttr, aValue,  // STEALTH-HOOK(fingerprint/screen-window/geometry)
   rv = mLocalStore->GetValue(uri, windowElementId, nsDependentAtomString(aAttr),
-                             aValue);
+                             aValue));  // STEALTH-HOOK(fingerprint/screen-window/geometry)
   if (NS_WARN_IF(NS_FAILED(rv))) {
     return rv;
   }

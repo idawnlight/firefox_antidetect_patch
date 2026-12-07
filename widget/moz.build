@@ -327,6 +327,10 @@ SOURCES += [
     "ScreenManager.cpp",
 ]
 UNIFIED_SOURCES += ["StealthFullscreen.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
+EXPORTS.mozilla.widget += ["StealthDeclaredFrame.h"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
+SOURCES += ["StealthDeclaredFrame.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
+EXPORTS.mozilla.widget += ["StealthDeclaredScreen.h"]  # STEALTH-HOOK(fingerprint/screen-window/screen)
+SOURCES += ["StealthDeclaredScreen.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/screen)
 
 EXPORTS.ipc = [
     "nsGUIEventIPC.h",

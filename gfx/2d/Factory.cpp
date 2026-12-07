@@ -63,6 +63,8 @@
 #endif
 #include "mozilla/StaticPrefs_gfx.h"
 
+#include "mozilla/gfx/StealthBundleFontFile.h"  // STEALTH-HOOK(fingerprint/fonts/font-list)
+
 #if defined(MOZ_LOGGING)
 GFX2D_API mozilla::LogModule* GetGFX2DLog() {
   static mozilla::LazyLogModule sLog("gfx2d");
@@ -420,6 +422,10 @@ bool Factory::ValidateUnscaledFontDescriptor(FontType aType,
       return true;
 #elif defined(MOZ_WIDGET_GTK)
     case FontType::FONTCONFIG:
+      if (StealthIsBundleFontFile(aName, aNameLength, aIndex)) {  // STEALTH-HOOK(fingerprint/fonts/font-list)
+        aResultName.assign(reinterpret_cast<const char*>(aName), aNameLength);
+        return true;
+      }
       return UnscaledFontFontconfig::ValidateFontDescriptor(
           aName, aNameLength, aResultName, aIndex);
 #elif defined(MOZ_WIDGET_ANDROID)
@@ -447,6 +453,7 @@ already_AddRefed<UnscaledFont> Factory::CreateUnscaledFontFromFontDescriptor(
                                                        aIndex);
 #elif defined(MOZ_WIDGET_GTK)
     case FontType::FONTCONFIG:
+      if (StealthIsBundleFontFile(aData, aDataLength, aIndex)) return StealthBundleUnscaledFont(aData, aDataLength, aIndex);  // STEALTH-HOOK(fingerprint/fonts/font-list)
       return UnscaledFontFontconfig::CreateFromFontDescriptor(
           aData, aDataLength, aIndex);
 #elif defined(MOZ_WIDGET_ANDROID)

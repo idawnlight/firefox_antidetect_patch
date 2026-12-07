@@ -301,10 +301,10 @@ bool WebGLContext::InitAndValidateGL(FailureReason* const out_failReason) {
   mStencilWriteMaskBack  = allOnes;
   */
 
-  gl->GetUIntegerv(LOCAL_GL_STENCIL_VALUE_MASK, &mStencilValueMaskFront);
-  gl->GetUIntegerv(LOCAL_GL_STENCIL_BACK_VALUE_MASK, &mStencilValueMaskBack);
-  gl->GetUIntegerv(LOCAL_GL_STENCIL_WRITEMASK, &mStencilWriteMaskFront);
-  gl->GetUIntegerv(LOCAL_GL_STENCIL_BACK_WRITEMASK, &mStencilWriteMaskBack);
+  StealthGetUIntegerv(gl, LOCAL_GL_STENCIL_VALUE_MASK, &mStencilValueMaskFront);  // STEALTH-HOOK(fingerprint/webgl/parameters)
+  StealthGetUIntegerv(gl, LOCAL_GL_STENCIL_BACK_VALUE_MASK, &mStencilValueMaskBack);  // STEALTH-HOOK(fingerprint/webgl/parameters)
+  StealthGetUIntegerv(gl, LOCAL_GL_STENCIL_WRITEMASK, &mStencilWriteMaskFront);  // STEALTH-HOOK(fingerprint/webgl/parameters)
+  StealthGetUIntegerv(gl, LOCAL_GL_STENCIL_BACK_WRITEMASK, &mStencilWriteMaskBack);  // STEALTH-HOOK(fingerprint/webgl/parameters)
 
   AssertUintParamCorrect(gl, LOCAL_GL_STENCIL_VALUE_MASK,
                          mStencilValueMaskFront);
@@ -314,7 +314,6 @@ bool WebGLContext::InitAndValidateGL(FailureReason* const out_failReason) {
                          mStencilWriteMaskFront);
   AssertUintParamCorrect(gl, LOCAL_GL_STENCIL_BACK_WRITEMASK,
                          mStencilWriteMaskBack);
-  StealthInitStencilMasks(mStencilValueMaskFront, mStencilValueMaskBack, mStencilWriteMaskFront, mStencilWriteMaskBack);  // STEALTH-HOOK(fingerprint/webgl/parameters)
 
   // Bindings, etc.
 

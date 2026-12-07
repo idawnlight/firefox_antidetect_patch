@@ -57,6 +57,8 @@
 #include "vm/JSFunction-inl.h"
 #include "vm/JSScript-inl.h"
 
+#include "vm/StealthStackObserver.h"  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
+
 using namespace js;
 
 using mozilla::Maybe;
@@ -275,7 +277,7 @@ static bool CallerGetterImpl(JSContext* cx, const CallArgs& args) {
   // caller is a function with strict mode code, throw a TypeError per ES5.
   // If we pass these checks, we can return the computed caller.
   {
-    JSObject* callerObj = CheckedUnwrapStatic(caller);
+    JSObject* callerObj = StealthCallerSeenBy(cx, CheckedUnwrapStatic(caller));  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
     if (!callerObj) {
       args.rval().setNull();
       return true;

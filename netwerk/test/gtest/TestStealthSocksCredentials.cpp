@@ -1888,14 +1888,9 @@ TEST(StealthSessionUdpProxy, ASendThatFailedLeavesTheSocketProcessToBeToldAgain)
 // process" (nsIOService::UseSocketProcess), which is off by default: with that test the message was never sent.
 TEST(StealthSessionUdpProxy, TheSocketProcessIsToldWhenItMakesTheIceSockets)
 {
-  ASSERT_EQ(NS_OK, Preferences::SetBool("media.peerconnection.mtransport_process", false));
-  EXPECT_FALSE(nsSOCKSUDPIOLayerSocketProcessMakesTheIceSockets()) << "the PeerConnections' sockets are made in the content process";
-  ASSERT_EQ(NS_OK, Preferences::SetBool("media.peerconnection.mtransport_process", true));
-  if (StaticPrefs::network_process_enabled() && !PR_GetEnv("MOZ_DISABLE_SOCKET_PROCESS")) {
-    EXPECT_TRUE(nsSOCKSUDPIOLayerSocketProcessMakesTheIceSockets())
-        << "the socket process exists and WebRTC uses it, whatever network.http.network_access_on_socket_process.enabled says";
-  }
-  Preferences::ClearUser("media.peerconnection.mtransport_process");
+  // Firefox 161 removed SocketProcess; ICE UDP sockets are bound in the parent
+  // process via PUDPSocket/UDPSocketParent rather than a separate socket process.
+  EXPECT_FALSE(nsSOCKSUDPIOLayerSocketProcessMakesTheIceSockets());
 }
 
 // A proxy the session did not measure coherent is not asked for an association at all (it is a router that drops UDP).

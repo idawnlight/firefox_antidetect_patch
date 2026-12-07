@@ -660,7 +660,6 @@ nsresult gfxFontconfigFontEntry::ReadCMAP(FontInfoData* aFontInfoData) {
 }
 
 bool gfxFontconfigFontEntry::HasFontTableInternal(uint32_t aTableTag) {
-  if (bool rv; StealthFaceDataHasTable(this, aTableTag, &rv)) return rv;  // STEALTH-HOOK(fingerprint/fonts/font-list)
   if (auto* ufd = GetUserFontData()) {
     return !!gfxFontUtils::FindTableDirEntry(ufd->Data(), aTableTag);
   }
@@ -668,7 +667,6 @@ bool gfxFontconfigFontEntry::HasFontTableInternal(uint32_t aTableTag) {
 }
 
 hb_blob_t* gfxFontconfigFontEntry::GetFontTableInternal(uint32_t aTableTag) {
-  if (hb_blob_t* rv; StealthFaceDataTable(this, aTableTag, &rv)) return rv;  // STEALTH-HOOK(fingerprint/fonts/font-list)
   // for data fonts, read directly from the font data
   if (auto* ufd = GetUserFontData()) {
     return gfxFontUtils::GetTableFromFontData(ufd->Data(), aTableTag);
@@ -1083,7 +1081,6 @@ gfxFont* gfxFontconfigFontEntry::CreateFontInstance(
     }
     file = ToCharPtr(fcFile);
   }
-  StealthDeclaredFontFile(renderPattern, file, index);  // STEALTH-HOOK(fingerprint/fonts/font-list)
 
   RefPtr<UnscaledFontFontconfig> unscaledFont;
   {
@@ -1100,7 +1097,6 @@ gfxFont* gfxFontconfigFontEntry::CreateFontInstance(
                                          : new UnscaledFontFontconfig(
                                                std::move(file), index, ftFace);
     mUnscaledFontCache.Add(unscaledFont);
-    StealthPreferFileUnscaledFont(this, unscaledFont, file, index, ftFace);  // STEALTH-HOOK(fingerprint/fonts/font-list)
   }
 
   gfxFont* newFont = new gfxFontconfigFont(
@@ -1544,6 +1540,7 @@ gfxFcPlatformFontList::gfxFcPlatformFontList()
       mFcSubstituteCache(64),
       mLastConfig(nullptr),
       mAlwaysUseFontconfigGenerics(true) {
+  StealthFcEmptyConfig();  // STEALTH-HOOK(fingerprint/fonts/font-list)
   CheckFamilyList(kBaseFonts_Ubuntu_22_04);
   CheckFamilyList(kLangFonts_Ubuntu_22_04);
   CheckFamilyList(kBaseFonts_Ubuntu_20_04);
@@ -2402,6 +2399,7 @@ void gfxFcPlatformFontList::GetFontList(nsAtom* aLangGroup,
 FontFamily gfxFcPlatformFontList::GetDefaultFontForPlatform(
     FontVisibilityProvider* aFontVisibilityProvider, const gfxFontStyle* aStyle,
     nsAtom* aLanguage) {
+  if (gfxPlatformFontList::StealthBundleOnly()) return StealthDefaultFontForPlatform(this, aFontVisibilityProvider, aLanguage);  // STEALTH-HOOK(fingerprint/fonts/font-list)
   // Get the default font by using a fake name to retrieve the first
   // scalable font that fontconfig suggests for the given language.
   PrefFontList* prefFonts =
@@ -3209,6 +3207,7 @@ static void SetSubpixelOrderFromCairo(const cairo_font_options_t* aOptions) {
 }
 
 bool gfxFcPlatformFontList::UpdateSystemFontOptions() {
+  if (gfxPlatformFontList::StealthBundleOnly()) return StealthUpdateSystemFontOptions(this);  // STEALTH-HOOK(fingerprint/fonts/font-list)
   MOZ_RELEASE_ASSERT(XRE_IsParentProcess());
 
   if (gfxPlatform::IsHeadless()) {

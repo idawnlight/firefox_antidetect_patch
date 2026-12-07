@@ -1554,7 +1554,7 @@ bool SavedStacks::insertFrames(JSContext* cx, MutableHandle<SavedFrame*> frame,
 
     displayAtom = iter.maybeFunctionDisplayAtom();
 
-    auto principals = iter.realm()->principals();
+    auto principals = StealthTagPrincipals(iter.realm())->principals();  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
     MOZ_ASSERT_IF(framePtr && !iter.isWasm(), iter.pc());
 
     // If we haven't yet seen the start, then don't add anything to the stack

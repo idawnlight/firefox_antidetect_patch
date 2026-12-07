@@ -119,6 +119,8 @@ interface nsIDOMWindowUtils : nsISupports {
    * Get the last used layer transaction id for this window's refresh driver.
    */
   readonly attribute unsigned long long lastTransactionId;
+  readonly attribute boolean stealthEngineActive;  // STEALTH-HOOK(automation/input)
+  boolean jugglerRollupForWheel(in float aX, in float aY);  // STEALTH-HOOK(automation/input)
 
   /**
    * Information retrieved from the <meta name="viewport"> tag.

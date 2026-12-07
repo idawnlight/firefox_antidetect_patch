@@ -14,10 +14,8 @@ class FontData final {
   // caller MUST NOT delete it or assume anything further about its lifetime.
   FontData(const uint8_t*&& aData, uint32_t aLength)
       : mData(aData), mLength(aLength) {}
-  enum class Borrowed { Yes };  // STEALTH-HOOK(fingerprint/fonts/bundle)
 
   FontData() = delete;
-  explicit FontData(const uint8_t* aData, uint32_t aLength, Borrowed);  // STEALTH-HOOK(fingerprint/fonts/bundle)
   FontData(const FontData& aOther) = delete;
 
 #ifdef XP_MACOSX
@@ -51,14 +49,12 @@ class FontData final {
 
   const uint8_t* Data() const { return mData; }
   uint32_t Length() const { return mLength; }
-  friend uint8_t* StealthFontDataOwned(const FontData*, uint8_t*);  // STEALTH-HOOK(fingerprint/fonts/bundle)
 
  private:
   // Private destructor: this should only be destroyed by Release().
-  ~FontData() { free(StealthFontDataOwned(this, const_cast<uint8_t*>(mData))); }  // STEALTH-HOOK(fingerprint/fonts/bundle)
+  ~FontData() { free(const_cast<uint8_t*>(mData)); }
 
   const uint8_t* const mData;
-  bool const mBorrowed = false;  // STEALTH-HOOK(fingerprint/fonts/bundle)
   uint32_t const mLength;
 };
 
