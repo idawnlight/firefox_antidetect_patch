@@ -4,7 +4,10 @@
 
 import { sendStandalonePing } from "resource://gre/modules/TelemetrySend.sys.mjs";
 
+import * as StealthRoute from "resource://gre/modules/backgroundtasks/StealthPingsenderRoute.sys.mjs"; // STEALTH-HOOK(stillborn/telemetry)
+
 export async function runBackgroundTask(commandLine) {
+  StealthRoute.takeSessionRoute(); // STEALTH-HOOK(stillborn/telemetry)
   let sends = [];
   for (let i = 0; i < commandLine.length; i += 2) {
     sends.push(

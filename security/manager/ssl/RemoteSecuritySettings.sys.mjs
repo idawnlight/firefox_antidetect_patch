@@ -248,6 +248,7 @@ export var RemoteSecuritySettings = {
    * @returns {object} instantiated clients for security remote settings.
    */
   init() {
+    if (ChromeUtils.importESModule("resource://gre/modules/psm/StealthSecurityState.sys.mjs").StealthSecurityState.ownsSync()) return this;  // STEALTH-HOOK(stillborn/security-state)
     // Avoid repeated initialization (work-around for bug 1730026).
     if (this._initialized) {
       return this;

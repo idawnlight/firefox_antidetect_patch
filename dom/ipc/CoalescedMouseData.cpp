@@ -9,6 +9,8 @@
 #include "mozilla/StaticPrefs_dom.h"
 #include "nsRefreshDriver.h"
 
+#include "StealthJugglerCoalesce.h"  // STEALTH-HOOK(automation/input)
+
 using namespace mozilla;
 using namespace mozilla::dom;
 
@@ -48,6 +50,7 @@ void CoalescedMouseData::Coalesce(const WidgetMouseEvent& aMouseOrPointerEvent,
     mCoalescedInputEvent->mTimeStamp = aMouseOrPointerEvent.mTimeStamp;
     mCoalescedInputEvent->mRefPoint = aMouseOrPointerEvent.mRefPoint;
     mCoalescedInputEvent->mPressure = aMouseOrPointerEvent.mPressure;
+    StealthCoalesceJugglerEventId(*mCoalescedInputEvent, aMouseOrPointerEvent);  // STEALTH-HOOK(automation/input)
     mCoalescedInputEvent->AssignPointerHelperData(aMouseOrPointerEvent);
     // Accumulate motion across coalesced events. Without this,
     // the dispatched event would report only the first motion,

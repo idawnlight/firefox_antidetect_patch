@@ -132,6 +132,8 @@
 #  import <ApplicationServices/ApplicationServices.h>
 #endif
 
+#include "StealthDragGesture.h"  // STEALTH-HOOK(automation/input)
+
 namespace mozilla {
 
 using namespace dom;
@@ -2685,6 +2687,7 @@ void EventStateManager::BeginTrackingDragGesture(
   mGestureModifiers = aMouseDownOrTouchDragEvent.mModifiers;
   mGestureDownButtons = aMouseDownOrTouchDragEvent.mButtons;
   mGestureDownButton = aMouseDownOrTouchDragEvent.mButton;
+  StealthDragGestureBegin(mGestureDownFromJuggler, aMouseDownOrTouchDragEvent);  // STEALTH-HOOK(automation/input)
 
   if (aMouseDownOrTouchDragEvent.mMessage != eMouseTouchDrag &&
       StaticPrefs::ui_click_hold_context_menus()) {
@@ -2838,6 +2841,7 @@ void EventStateManager::GenerateDragGesture(
   if (!IsTrackingDragGesture()) {
     return;
   }
+  if (StealthSkipDragGesture(mGestureDownFromJuggler, aMouseOrTouchOrPointerEvent)) return;  // STEALTH-HOOK(automation/input)
 
   AutoWeakFrame targetFrameBefore = mCurrentTarget;
   auto autoRestore = MakeScopeExit([&] { mCurrentTarget = targetFrameBefore; });

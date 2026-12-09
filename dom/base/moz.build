@@ -303,6 +303,7 @@ EXPORTS.mozilla.dom += [
     "WindowFeatures.h",
     "WindowProxyHolder.h",
 ]
+EXPORTS.mozilla.dom += ["StealthSessionDeclaration.h"]  # STEALTH-HOOK(fingerprint/locale-time/session-declaration)
 
 if CONFIG["FUZZING"]:
     EXPORTS.mozilla.dom += [
@@ -525,6 +526,8 @@ UNIFIED_SOURCES += [
     "WindowNamedPropertiesHandler.cpp",
     "XPathGenerator.cpp",
 ]
+UNIFIED_SOURCES += ["StealthSessionDeclaration.cpp"]  # STEALTH-HOOK(fingerprint/locale-time/session-declaration)
+UNIFIED_SOURCES += ["StealthInputEventBirth.cpp"]  # STEALTH-HOOK(fingerprint/input/event-birth)
 
 if CONFIG["FUZZING"]:
     UNIFIED_SOURCES += [

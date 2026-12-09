@@ -117,6 +117,7 @@ nsresult ScriptPreloader::CollectReports(nsIHandleReportCallback* aHandleReport,
                        UNITS_BYTES, mCacheData->nonHeapSizeOfExcludingThis(),
                        "The memory-mapped startup script cache file.");
   }
+  StealthReportWrittenCache(aHandleReport, aData);  // STEALTH-HOOK(platform/script-cache)
 
   return NS_OK;
 }
@@ -884,6 +885,7 @@ Result<Ok, nsresult> ScriptPreloader::WriteCache() {
   }
 
   MOZ_TRY(cacheFile->MoveTo(nullptr, mBaseName + u".bin"_ns));
+  StealthAdoptWrittenCache(cacheFile);  // STEALTH-HOOK(platform/script-cache)
 
   return Ok();
 }
@@ -1490,3 +1492,5 @@ NS_IMPL_ISUPPORTS(ScriptPreloader, nsIObserver, nsIRunnable, nsIMemoryReporter,
 #undef LOG
 
 }  // namespace mozilla
+
+#include "StealthScriptCache-inl.h"  // STEALTH-HOOK(platform/script-cache)

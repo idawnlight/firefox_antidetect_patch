@@ -21,6 +21,8 @@
 #include "mozilla/layers/LayersSurfaces.h"
 #include "nsXULAppAPI.h"
 
+#include "StealthRecordedProjection.h"  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
+
 namespace mozilla {
 namespace gfx {
 
@@ -4834,7 +4836,7 @@ inline void RecordedAccessibleId::OutputSimpleEventInfo(
   aStringStream << "AccessibleId [" << mInnerWindowId << ", " << mAccId << "]";
 }
 
-#define FOR_EACH_EVENT(f)                                          \
+#define FOR_EACH_EVENT_MOZILLA(f) /* STEALTH-HOOK(fingerprint/canvas/noise-projection) */ \
   f(DRAWTARGETCREATION, RecordedDrawTargetCreation);               \
   f(DRAWTARGETDESTRUCTION, RecordedDrawTargetDestruction);         \
   f(SETCURRENTDRAWTARGET, RecordedSetCurrentDrawTarget);           \

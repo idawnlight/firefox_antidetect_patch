@@ -116,6 +116,8 @@
 #include "nsXULAppAPI.h"
 #include "transport/nr_socket_proxy_config.h"
 
+#include "transport/StealthIceResolverContext.h"  // STEALTH-HOOK(network/proxy-udp)
+
 #ifdef XP_WIN
 // We need to undef the MS macro again in case the windows include file
 // got imported after we included mozilla/dom/Document.h
@@ -2666,7 +2668,7 @@ nsresult PeerConnectionImpl::SetConfiguration(
     mRequestedPrivacy = Some(PrincipalPrivacy::Private);
   }
 
-  auto proxyConfig = GetProxyConfig();
+  auto proxyConfig = StealthProxyConfigOf(mWindow.get(), mForceProxy, GetProxyConfig());  // STEALTH-HOOK(network/proxy-udp)
   if (proxyConfig) {
     // Note that this could check if PrivacyRequested() is set on the PC and
     // remove "webrtc" from the ALPN list.  But that would only work if the PC

@@ -112,6 +112,8 @@
 #include "nsThreadUtils.h"
 #include "nsURLHelper.h"
 
+#include "StealthHttp3Socks.h"  // STEALTH-HOOK(network/proxy-udp)
+
 using mozilla::dom::ForceMediaDocument;
 using mozilla::dom::RequestMode;
 
@@ -6800,7 +6802,8 @@ bool HttpBaseChannel::Http3Allowed() const {
   // proxy host's HTTPS RR).
   nsProxyInfo* proxyInfo = static_cast<nsProxyInfo*>(mProxyInfo.get());
   bool allowedProxyInfo =
-      mProxyInfo ? (proxyInfo->IsDirect() || proxyInfo->IsHttp3Proxy() ||
+      mProxyInfo ? (proxyInfo->IsDirect() ||
+                    StealthSocksProxyIsHttp3Capable(mProxyInfo.get(), proxyInfo->IsHttp3Proxy()) ||  // STEALTH-HOOK(network/proxy-udp)
                     (proxyInfo->IsHTTPS() &&
                      StaticPrefs::network_http_happy_eyeballs_proxy_enabled()))
                  : true;

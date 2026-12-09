@@ -21,6 +21,8 @@
 #include "nsThreadUtils.h"
 #include "xpcpublic.h"
 
+#include "StealthHttp3Socks.h"  // STEALTH-HOOK(network/proxy-udp)
+
 /* RFC 7838 Alternative Services
    http://httpwg.org/http-extensions/opsec.html
     note that connections currently do not do mixed-scheme (the I attribute
@@ -873,7 +875,7 @@ void AltSvcCache::UpdateAltServiceMapping(
   }
 
   if (map->IsHttp3()) {
-    bool isProxyAllowed = pi ? (pi->IsDirect() || pi->IsHttp3Proxy()) : true;
+    bool isProxyAllowed = StealthProxyAllowsHttp3(pi, pi ? (pi->IsDirect() || pi->IsHttp3Proxy()) : true);  // STEALTH-HOOK(network/proxy-udp)
     if (!isProxyAllowed) {
       LOG(
           ("AltSvcCache::UpdateAltServiceMapping %p map %p ignored h3 because "

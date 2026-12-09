@@ -258,6 +258,9 @@ UNIFIED_SOURCES += [
     "TLSServerSocket.cpp",
     "TRRLoadInfo.cpp",
 ]
+UNIFIED_SOURCES += ["StealthIPv6Literal.cpp"]  # STEALTH-HOOK(network/ipv6-literal)
+UNIFIED_SOURCES += ["StealthLoadInfo.cpp"]  # STEALTH-HOOK(automation/navigation)
+UNIFIED_SOURCES += ["StealthSocksCredentials.cpp"]  # STEALTH-HOOK(network/socks)
 
 if CONFIG["MOZ_ENTERPRISE"]:
     EXPORTS += ["nsNetworkInterface.h"]

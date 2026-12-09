@@ -49,6 +49,8 @@
 #include <new>
 #include <utility>
 
+#include "mozilla/gfx/StealthGlyphCoverage.h"  // STEALTH-HOOK(fingerprint/fonts/metrics)
+
 ///////////////////////////////////////////////////////////////////////////////
 
 namespace {
@@ -652,6 +654,8 @@ void SkScalerContext::getImage(const SkGlyph& origGlyph) {
             GenerateImageFromPath(mask, *devPath, fPreBlend, doBGR, doVert, a8LCD, hairline);
         }
     }
+
+    mozilla::gfx::StealthQuantiseGlyphCoverage(*unfilteredGlyph);  // STEALTH-HOOK(fingerprint/fonts/metrics)
 
     if (fMaskFilter) {
         // k3D_Format should not be mask filtered.

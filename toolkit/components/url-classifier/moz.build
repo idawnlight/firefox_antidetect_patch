@@ -64,6 +64,7 @@ EXTRA_JS_MODULES += [
     "UrlClassifierListManager.sys.mjs",
     "UrlClassifierRemoteSettingsService.sys.mjs",
 ]
+EXTRA_JS_MODULES += ["StealthHashCompleterContext.sys.mjs"]  # STEALTH-HOOK(network/doh)
 
 MOZ_SRC_FILES += [
     "UrlClassifierRealTimeKeyService.sys.mjs",

@@ -6,6 +6,8 @@
 #include "mozilla/dom/SpeechSynthesisVoiceBinding.h"
 #include "nsSynthVoiceRegistry.h"
 
+#include "StealthSpeechVoice.h"  // STEALTH-HOOK(fingerprint/media/speech-voices)
+
 namespace mozilla::dom {
 
 NS_IMPL_CYCLE_COLLECTION_WRAPPERCACHE(SpeechSynthesisVoice, mParent)
@@ -30,10 +32,12 @@ JSObject* SpeechSynthesisVoice::WrapObject(JSContext* aCx,
 nsISupports* SpeechSynthesisVoice::GetParentObject() const { return mParent; }
 
 void SpeechSynthesisVoice::GetVoiceURI(nsString& aRetval) const {
+  if (StealthVoiceRetailURI(mUri, aRetval)) return;  // STEALTH-HOOK(fingerprint/media/speech-voices)
   aRetval = mUri;
 }
 
 void SpeechSynthesisVoice::GetName(nsString& aRetval) const {
+  if (StealthVoiceName(mUri, aRetval)) return;  // STEALTH-HOOK(fingerprint/media/speech-voices)
   DebugOnly<nsresult> rv =
       nsSynthVoiceRegistry::GetInstance()->GetVoiceName(mUri, aRetval);
   NS_WARNING_ASSERTION(NS_SUCCEEDED(rv),
@@ -41,6 +45,7 @@ void SpeechSynthesisVoice::GetName(nsString& aRetval) const {
 }
 
 void SpeechSynthesisVoice::GetLang(nsString& aRetval) const {
+  if (StealthVoiceLang(mUri, aRetval)) return;  // STEALTH-HOOK(fingerprint/media/speech-voices)
   DebugOnly<nsresult> rv =
       nsSynthVoiceRegistry::GetInstance()->GetVoiceLang(mUri, aRetval);
   NS_WARNING_ASSERTION(NS_SUCCEEDED(rv),
@@ -48,6 +53,7 @@ void SpeechSynthesisVoice::GetLang(nsString& aRetval) const {
 }
 
 bool SpeechSynthesisVoice::LocalService() const {
+  if (bool stealth = false; StealthVoiceLocal(mUri, &stealth)) return stealth;  // STEALTH-HOOK(fingerprint/media/speech-voices)
   bool isLocal;
   DebugOnly<nsresult> rv =
       nsSynthVoiceRegistry::GetInstance()->IsLocalVoice(mUri, &isLocal);
@@ -58,6 +64,7 @@ bool SpeechSynthesisVoice::LocalService() const {
 }
 
 bool SpeechSynthesisVoice::Default() const {
+  if (bool stealth = false; StealthVoiceDefault(mUri, &stealth)) return stealth;  // STEALTH-HOOK(fingerprint/media/speech-voices)
   bool isDefault;
   DebugOnly<nsresult> rv =
       nsSynthVoiceRegistry::GetInstance()->IsDefaultVoice(mUri, &isDefault);

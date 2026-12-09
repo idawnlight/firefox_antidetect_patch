@@ -10,6 +10,8 @@
 
 #include <memory>
 
+#include "mozilla/net/StealthBranding.h"  // STEALTH-HOOK(fingerprint/js-surface/branding)
+
 nsChromeRegistryContent::nsChromeRegistryContent() = default;
 
 void nsChromeRegistryContent::RegisterRemoteChrome(
@@ -60,6 +62,8 @@ void nsChromeRegistryContent::RegisterPackage(const ChromePackage& aPackage) {
     nsresult rv = NS_NewURI(getter_AddRefs(skin), aPackage.skinBaseURI.spec);
     if (NS_FAILED(rv)) return;
   }
+
+  mozilla::net::StealthBrandingRegisterPackage(aPackage.package, content);  // STEALTH-HOOK(fingerprint/js-surface/branding)
 
   auto entry = std::make_unique<PackageEntry>();
   entry->flags = aPackage.flags;

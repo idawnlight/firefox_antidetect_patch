@@ -742,6 +742,7 @@ NS_IMETHODIMP
 InterceptedHttpChannel::ResetInterception(bool aBypass) {
   INTERCEPTED_LOG(("InterceptedHttpChannel::ResetInterception [%p] bypass: %s",
                    this, aBypass ? "true" : "false"));
+  if (StealthOwnsInterception()) return StealthInterceptAgain(aBypass);  // STEALTH-HOOK(automation/network-interception)
   if (mCanceled) {
     return mStatus;
   }

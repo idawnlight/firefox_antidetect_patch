@@ -18,6 +18,8 @@
 #include "nsSpeechTask.h"
 #include "nsSynthVoiceRegistry.h"
 
+#include "StealthSpeechVoices.h"  // STEALTH-HOOK(fingerprint/media/speech-voices)
+
 #undef LOG
 mozilla::LogModule* GetSpeechSynthLog() {
   static mozilla::LazyLogModule sLog("SpeechSynthesis");
@@ -244,6 +246,7 @@ void SpeechSynthesis::GetVoices(
                                                  RFPTarget::SpeechSynthesis)) {
     return;
   }
+  if (StealthGetVoices(this, aResult, mVoiceCache)) return;  // STEALTH-HOOK(fingerprint/media/speech-voices)
 
   nsresult rv = nsSynthVoiceRegistry::GetInstance()->GetVoiceCount(&voiceCount);
   if (NS_WARN_IF(NS_FAILED(rv))) {

@@ -75,3 +75,5 @@ tags = "remote-settings"
 ["test_threat_type_conversion.js"]
 
 ["test_urlClassifierExceptionList.js"]
+
+["test_stealth_hashcompleter_context.js"]  # STEALTH-HOOK(network/doh)

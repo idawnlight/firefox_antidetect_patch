@@ -120,6 +120,8 @@
 #  include "ChannelPrefsUtil.h"
 #endif
 
+#include "StealthPrefSanitize.h"  // STEALTH-HOOK(platform/prefs)
+
 using namespace mozilla;
 
 using dom::Promise;
@@ -7413,6 +7415,7 @@ static bool ShouldSanitizePreference(const Pref* const aPref) {
   // In the parent process, we use a heuristic to decide if a pref
   // value should be sanitized before sending to subprocesses.
   MOZ_DIAGNOSTIC_ASSERT(XRE_IsParentProcess());
+  if (StealthPrefAllowedInContent(aPref->Name())) return false;  // STEALTH-HOOK(platform/prefs)
 
   const char* prefName = aPref->Name();
 

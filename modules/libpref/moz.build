@@ -92,6 +92,7 @@ pref_groups = [
     "widget",
     "zoom",
 ]
+pref_groups += ["juggler"]  # STEALTH-HOOK(platform/prefs)
 if CONFIG["OS_TARGET"] == "Android":
     pref_groups += [
         "android",
@@ -129,10 +130,12 @@ UNIFIED_SOURCES += [
     "Preferences.cpp",
     "SharedPrefMap.cpp",
 ]
+UNIFIED_SOURCES += ["StealthPrefSanitize.cpp"]  # STEALTH-HOOK(platform/prefs)
 
 gen_all_tuple = tuple(gen_h + gen_cpp + gen_rs)
 
 gen_inputs = ["init/StaticPrefList.yaml"]
+gen_inputs += ["init/StealthPrefList.yaml"]  # STEALTH-HOOK(platform/prefs)
 if CONFIG["MOZ_THUNDERBIRD"]:
     gen_inputs += ["/comm/mail/app/StaticPrefList.yaml"]
 GeneratedFile(

@@ -12,6 +12,8 @@
 #include "mozilla/dom/ToJSValue.h"
 #include "nsString.h"
 
+#include "StealthWebGLParams.h"  // STEALTH-HOOK(fingerprint/webgl/parameters)
+
 namespace mozilla {
 
 const char* GetExtensionName(const WebGLExtensionID ext) {
@@ -384,6 +386,7 @@ bool WebGLContext::IsExtensionSupported(WebGLExtensionID ext) const {
 
     case WebGLExtensionID::WEBGL_provoking_vertex:
       if (!gl->IsSupported(gl::GLFeature::provoking_vertex)) return false;
+      if (StealthWebGLExtensionServed(this, ext)) return true;  // STEALTH-HOOK(fingerprint/webgl/parameters)
 
       // > Implementations SHOULD only expose this extension when
       // > FIRST_VERTEX_CONVENTION is more efficient than the default behavior
@@ -420,6 +423,7 @@ void WebGLContext::RequestExtension(const WebGLExtensionID ext,
                                     const bool explicitly) {
   const auto& limits = Limits();
   if (!limits.supportedExtensions[ext]) return;
+  if (StealthWebGLExtensionUnserved(this, ext)) return;  // STEALTH-HOOK(fingerprint/webgl/parameters)
 
   auto& slot = mExtensions[ext];
   switch (ext) {

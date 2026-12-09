@@ -1,3 +1,5 @@
+[Fork build/release notes: fork/README.md](fork/README.md) — Independently maintained MPL-2.0 stealth Firefox build based on Mozilla Firefox 162.0 (forked through open-source baseline `firefox-72`; subsequent engine improvements are developed independently via clean-room engineering with no telemetry/launch counter).
+
 ![Firefox Browser](./docs/readme/readme-banner.svg)
 
 [Firefox](https://firefox.com/) is a fast, reliable and private web browser from the non-profit [Mozilla organization](https://mozilla.org/).

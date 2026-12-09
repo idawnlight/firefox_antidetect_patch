@@ -355,6 +355,9 @@ interface CanonicalBrowsingContext : BrowsingContext {
   readonly attribute WindowGlobalParent? currentWindowGlobal;
 
   readonly attribute WindowProxy? topChromeWindow;
+  [ChromeOnly] DOMRectReadOnly stealthScreenRectToReal(DOMRectReadOnly aRect);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+  [ChromeOnly] double stealthScreenXDevPxToReal(double aXDevPx);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+  [ChromeOnly] double stealthScreenYDevPxToReal(double aYDevPx);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 
   // XXX(nika): This feels kinda hacky, but will do for now while we don't
   // synchronously create WindowGlobalParent. It can throw if somehow the

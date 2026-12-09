@@ -75,6 +75,8 @@
 #include "nsIOpenWindowInfo.h"
 #include "nsOpenWindowInfo.h"
 
+#include "StealthNavigationEvents.h"  // STEALTH-HOOK(automation/navigation)
+
 using namespace mozilla::ipc;
 
 extern mozilla::LazyLogModule gAutoplayPermissionLog;
@@ -2217,6 +2219,7 @@ void CanonicalBrowsingContext::LoadURI(nsIURI* aURI,
     (void)SetIsCaptivePortalTab(true);
   }
 
+  StealthNotifyNavigationStarted(this, loadState);  // STEALTH-HOOK(automation/navigation)
   LoadURI(loadState, true);
 }
 
@@ -2242,6 +2245,7 @@ void CanonicalBrowsingContext::FixupAndLoadURIString(
     (void)SetIsCaptivePortalTab(true);
   }
 
+  StealthNotifyNavigationStarted(this, loadState);  // STEALTH-HOOK(automation/navigation)
   LoadURI(loadState, true);
 }
 

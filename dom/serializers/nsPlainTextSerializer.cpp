@@ -36,6 +36,8 @@
 #include "nsUnicharUtils.h"
 #include "nsUnicodeProperties.h"
 
+#include "StealthPlainTextLineBreak.h"  // STEALTH-HOOK(fingerprint/js-surface/line-endings)
+
 namespace mozilla {
 class Encoding;
 }
@@ -100,7 +102,7 @@ static void DetermineLineBreak(const int32_t aFlags, nsAString& aLineBreak) {
     aLineBreak.AssignLiteral(u"\n");
   } else {
     // Platform/default
-    aLineBreak.AssignLiteral(NS_ULINEBREAK);
+    aLineBreak.AssignLiteral(STEALTH_NATIVE_ULINEBREAK);  // STEALTH-HOOK(fingerprint/js-surface/line-endings)
   }
 }
 

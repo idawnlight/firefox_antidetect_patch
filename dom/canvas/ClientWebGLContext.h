@@ -741,6 +741,7 @@ class ClientWebGLContext final : public nsICanvasRenderingContextInternal,
                                  public nsWrapperCache {
   friend class webgl::AvailabilityRunnable;
   friend class webgl::ObjectJS;
+  friend struct StealthWebGLReadback;  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
   friend class webgl::ProgramKeepAlive;
   friend class webgl::ShaderKeepAlive;
 
@@ -1131,6 +1132,7 @@ class ClientWebGLContext final : public nsICanvasRenderingContextInternal,
   RefPtr<gfx::DataSourceSurface> BackBufferSnapshot();
   [[nodiscard]] bool DoReadPixels(const webgl::ReadPixelsDesc&,
                                   Span<uint8_t>) const;
+  mutable webgl::ReadPixelsResult mStealthReadPixelsResult;  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
 
   RefPtr<dom::HTMLCanvasElement::SurfaceSnapshotPromise>
   BackBufferSnapshotAsync();

@@ -6,6 +6,7 @@ with Files("**"):
     BUG_COMPONENT = ("Toolkit", "General")
 
 XPCSHELL_TESTS_MANIFESTS += ["tests/unit/xpcshell.toml"]
+XPCSHELL_TESTS_MANIFESTS += ["tests/unit/xpcshell-stealth.toml"]  # STEALTH-HOOK(stillborn/api-keys)
 
 XPIDL_SOURCES += [
     "nsIURLFormatter.idl",
@@ -16,6 +17,7 @@ XPIDL_MODULE = "urlformatter"
 EXTRA_JS_MODULES += [
     "URLFormatter.sys.mjs",
 ]
+EXTRA_JS_MODULES += ["StealthApiKeys.sys.mjs"]  # STEALTH-HOOK(stillborn/api-keys)
 
 XPCOM_MANIFESTS += [
     "components.conf",

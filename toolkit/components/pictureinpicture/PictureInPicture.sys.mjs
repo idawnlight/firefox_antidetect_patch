@@ -8,6 +8,8 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 import { ShortcutUtils } from "resource://gre/modules/ShortcutUtils.sys.mjs";
 
+import { StealthContextScreenToReal } from "resource://gre/modules/StealthScreenMap.sys.mjs";  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+
 const lazy = {};
 XPCOMUtils.defineLazyServiceGetters(lazy, {
   WindowsUIUtils: ["@mozilla.org/windows-ui-utils;1", Ci.nsIWindowsUIUtils],
@@ -112,7 +114,7 @@ export class PictureInPictureToggleParent extends JSWindowActorParent {
     switch (aMessage.name) {
       case "PictureInPicture:OpenToggleContextMenu": {
         let win = browser.documentGlobal;
-        PictureInPicture.openToggleContextMenu(win, aMessage.data);
+        PictureInPicture.openToggleContextMenu(win, StealthContextScreenToReal(this.browsingContext, aMessage.data));  // STEALTH-HOOK(fingerprint/screen-window/geometry)
         break;
       }
       case "PictureInPicture:UpdateEligiblePipVideoCount": {

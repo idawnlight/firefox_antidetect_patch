@@ -906,6 +906,7 @@ class WebGLContext : public VRefCounted, public SupportsWeakPtr {
   GLenum mDefaultFB_ReadBuffer = LOCAL_GL_BACK;
 
   mutable GLenum mWebGLError = 0;
+  bool mStealthPerPage = false;  // STEALTH-HOOK(fingerprint/webgl/shader-language)
 
   std::unique_ptr<webgl::ShaderValidator> CreateShaderValidator(
       GLenum shaderType) const;

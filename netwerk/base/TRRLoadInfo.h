@@ -25,6 +25,7 @@ class TRRLoadInfo final : public nsILoadInfo {
 
   TRRLoadInfo(nsIURI* aResultPrincipalURI,
               nsContentPolicyType aContentPolicyType);
+  friend struct StealthLoadInfoAccess;  // STEALTH-HOOK(network/doh)
 
   already_AddRefed<nsILoadInfo> Clone() const;
 

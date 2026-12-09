@@ -102,6 +102,9 @@ UNIFIED_SOURCES += [
     "TestYUVBufferGenerator.cpp",
     "YUVBufferGenerator.cpp",
 ]
+UNIFIED_SOURCES += ["TestStealthAudioNoise.cpp"]  # STEALTH-HOOK(fingerprint/audio/noise)
+UNIFIED_SOURCES += ["TestStealthMediaDeclaration.cpp"]  # STEALTH-HOOK(fingerprint/media/decode-declaration)
+UNIFIED_SOURCES += ["TestStealthMediaEnumeration.cpp"]  # STEALTH-HOOK(fingerprint/media/enumeration)
 
 if CONFIG["OS_TARGET"] == "Darwin":
     # AppleVTEncoder.h includes Carbon headers that conflict with declarations

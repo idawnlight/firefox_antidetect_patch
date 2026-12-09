@@ -34,6 +34,8 @@
 #include "nsStringStream.h"
 #include "nsThreadUtils.h"
 
+#include "StealthHttp3Socks.h"  // STEALTH-HOOK(network/proxy-udp)
+
 namespace mozilla {
 namespace net {
 
@@ -316,6 +318,8 @@ nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,
   if (mConnInfo && mConnInfo->GetIsTrrServiceChannel()) {
     mSocket->MarkAsTRRServiceChannel();
   }
+
+  if (StealthSocksProxyOfUdpSocketFailed(mConnInfo, mSocket, isInTunnel)) return NS_ERROR_FAILURE;  // STEALTH-HOOK(network/proxy-udp)
 
   NetAddr local;
   local.raw.family = aPeerAddr.raw.family;

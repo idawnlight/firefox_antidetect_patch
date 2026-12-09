@@ -38,6 +38,8 @@
 #include "nsWhitespaceTokenizer.h"
 #include "prenv.h"
 
+#include "StealthGfxFeatureStatus.h"  // STEALTH-HOOK(platform/declaration-gate)
+
 #ifdef MOZ_WAYLAND
 #  include "nsWaylandDisplay.h"
 #endif
@@ -253,6 +255,7 @@ void GfxInfo::GetData() {
   GfxInfo::FireGLXTestProcess();
 
   GfxInfoBase::GetData();
+  if (gfx::StealthFillGtkGfxInfoWithoutHost(mTestType, mGlxTestError, mAdapterRAM, mIsWayland, mIsXWayland)) return;  // STEALTH-HOOK(platform/declaration-gate)
 
   char* glxData = nullptr;
   auto free = mozilla::MakeScopeExit([&] { g_free((void*)glxData); });
@@ -696,6 +699,7 @@ int GfxInfo::FireTestProcess(const nsAString& aBinaryFile, int* aOutPipe,
 }
 
 bool GfxInfo::FireGLXTestProcess() {
+  if (gfx::StealthNoHostGLProbe()) return false;  // STEALTH-HOOK(platform/declaration-gate)
   if (sGLXTestPID != 0) {
     return true;
   }

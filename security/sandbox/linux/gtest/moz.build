@@ -11,6 +11,7 @@ UNIFIED_SOURCES = [
     "TestBrokerPolicy.cpp",
     "TestLogging.cpp",
 ]
+UNIFIED_SOURCES += ["TestStealthBrandingPolicy.cpp"]  # STEALTH-HOOK(fingerprint/js-surface/branding)
 
 LOCAL_INCLUDES += [
     "/security/sandbox/linux",

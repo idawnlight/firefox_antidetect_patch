@@ -28,6 +28,7 @@ EXPORTS.transport += [
     "../transportlayerloopback.h",
     "../transportlayersrtp.h",
 ]
+EXPORTS.transport += ["../nr_stealth_network.h"]  # STEALTH-HOOK(fingerprint/webrtc/declared-network)
 
 include("../common.build")
 

@@ -75,6 +75,7 @@ EXPORTS.mozilla.dom += [
     "XRWebGLLayer.h",
 ]
 # XRWebGLLayer.h must be exported for use by the generated WebXRBinding.h
+EXPORTS.mozilla.dom += ["StealthCanvasUtils.h"]  # STEALTH-HOOK(fingerprint/canvas/noise-projection)
 
 EXPORTS.mozilla.gfx += [
     "DrawTargetWebgl.h",
@@ -109,6 +110,8 @@ SOURCES += [
     "OffscreenCanvasRenderingContext2D.cpp",  # See bug 1745384
     "SourceSurfaceWebgl.cpp",
 ]
+SOURCES += ["StealthCanvasNoise.cpp"]  # STEALTH-HOOK(fingerprint/canvas/noise-projection)
+SOURCES += ["StealthOffscreenSnapshot.cpp"]  # STEALTH-HOOK(fingerprint/canvas/noise-projection)
 
 # WebGL Sources
 UNIFIED_SOURCES += [
@@ -165,6 +168,8 @@ UNIFIED_SOURCES += [
     "WebGLVertexArrayFake.cpp",
     "WebGLVertexArrayGL.cpp",
 ]
+UNIFIED_SOURCES += ["StealthWebGLParams.cpp"]  # STEALTH-HOOK(fingerprint/webgl/parameters)
+UNIFIED_SOURCES += ["StealthWebGLShaderLanguage.cpp"]  # STEALTH-HOOK(fingerprint/webgl/shader-language)
 
 SOURCES += [
     "MurmurHash3.cpp",

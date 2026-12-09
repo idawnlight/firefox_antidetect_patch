@@ -122,6 +122,8 @@
 #include "nsThreadUtils.h"
 #include "nsUTF8Utils.h"
 
+#include "StealthWorkerDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/workers)
+
 #ifdef XP_WIN
 #  undef PostMessage
 #endif
@@ -2959,6 +2961,7 @@ WorkerPrivate::WorkerPrivate(
   } else {
     AssertIsOnMainThread();
 
+    StealthDeclareWorkerLanguageAndZone(mLoadInfo);  // STEALTH-HOOK(fingerprint/locale-time/workers)
     RuntimeService::GetDefaultJSSettings(mJSSettings);
 
     {
@@ -6349,7 +6352,7 @@ void WorkerPrivate::UpdateLanguageOverrideInternal(
         if (aLanguageOverride.IsEmpty()) {
           JS::SetRealmLocaleOverride(realm, nullptr);
         } else {
-          JS::SetRealmLocaleOverride(realm, aLanguageOverride.get());
+          JS::SetRealmLocaleOverride(realm, StealthWorkerRealmLocale(aLanguageOverride.get()));  // STEALTH-HOOK(fingerprint/locale-time/workers)
         }
       }
     }
@@ -6395,6 +6398,7 @@ void WorkerPrivate::UpdateTimezoneOverrideInternal(JSContext* aCx,
 
 void WorkerPrivate::UpdateLanguagesInternal(
     const nsTArray<nsString>& aLanguages) {
+  if (StealthWorkerFollowsOwnerLanguage(this)) return;  // STEALTH-HOOK(fingerprint/locale-time/workers)
   WorkerGlobalScope* globalScope = GlobalScope();
   RefPtr<WorkerNavigator> nav = globalScope->GetExistingNavigator();
   if (nav) {

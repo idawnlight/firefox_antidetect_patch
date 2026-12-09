@@ -49,6 +49,8 @@
 // Put DNSLogging.h at the end to avoid LOG being overwritten by other headers.
 #include "DNSLogging.h"
 
+#include "StealthSessionResolver.h"  // STEALTH-HOOK(network/doh)
+
 #ifdef XP_WIN
 #  include "mozilla/WindowsVersion.h"
 #endif  // XP_WIN
@@ -450,6 +452,7 @@ nsresult nsHostResolver::ResolveHost(const nsACString& aHost,
                                      const OriginAttributes& aOriginAttributes,
                                      nsIDNSService::DNSFlags flags, uint16_t af,
                                      nsResolveHostCallback* aCallback) {
+  StealthApplySessionFlags(aHost, aOriginAttributes, &flags);  // STEALTH-HOOK(network/doh)
   nsAutoCString host(aHost);
   NS_ENSURE_TRUE(!host.IsEmpty(), NS_ERROR_UNEXPECTED);
 
@@ -890,6 +893,7 @@ void nsHostResolver::DetachCallback(
     const nsACString& host, const nsACString& aTrrServer, uint16_t aType,
     const OriginAttributes& aOriginAttributes, nsIDNSService::DNSFlags flags,
     uint16_t af, nsResolveHostCallback* aCallback, nsresult status) {
+  StealthApplySessionFlags(host, aOriginAttributes, &flags);  // STEALTH-HOOK(network/doh)
   RefPtr<nsHostRecord> rec;
   RefPtr<nsResolveHostCallback> callback(aCallback);
 

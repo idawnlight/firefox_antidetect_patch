@@ -292,7 +292,7 @@ partial interface Element {
   // Shadow DOM v1
   [Throws, UseCounter]
   ShadowRoot attachShadow(ShadowRootInit shadowRootInitDict);
-  [BinaryName="shadowRootForBindings"]
+  [NeedsSubjectPrincipal, BinaryName="shadowRootForBindings"]  // STEALTH-HOOK(automation/shadow-root)
   readonly attribute ShadowRoot? shadowRoot;
 
   [NeedsSubjectPrincipal, Func="Document::IsCallerChromeOrAddon"]

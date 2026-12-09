@@ -40,6 +40,8 @@
 #include "vm/GeckoProfiler-inl.h"
 #include "vm/JSContext-inl.h"
 
+#include "vm/StealthStackFrames.h"  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
+
 using mozilla::AddToHash;
 using mozilla::DebugOnly;
 using mozilla::Maybe;
@@ -1063,7 +1065,7 @@ JS_PUBLIC_API bool BuildStackString(JSContext* cx, JSPrincipals* principals,
     bool skippedAsync;
     RootedTuple<js::SavedFrame*, js::SavedFrame*, js::SavedFrame*> roots(cx);
     RootedField<js::SavedFrame*, 0> frame(
-        roots, UnwrapSavedFrame(cx, principals, stack,
+        roots, StealthUnwrapVisibleFrame(cx, principals, stack,  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
                                 SavedFrameSelfHosted::Exclude, skippedAsync));
     if (!frame) {
       stringp.set(cx->runtime()->emptyString);
@@ -1078,7 +1080,7 @@ JS_PUBLIC_API bool BuildStackString(JSContext* cx, JSPrincipals* principals,
 
       parent = frame->getParent();
       bool skippedNextAsync;
-      nextFrame = js::GetFirstSubsumedFrame(cx, principals, parent,
+      nextFrame = StealthFirstVisibleFrame(cx, principals, parent,  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
                                             SavedFrameSelfHosted::Exclude,
                                             skippedNextAsync);
 
@@ -1090,7 +1092,7 @@ JS_PUBLIC_API bool BuildStackString(JSContext* cx, JSPrincipals* principals,
           }
           break;
         case js::StackFormat::V8:
-          if (!FormatV8StackFrame(cx, sb, frame, indent, !nextFrame)) {
+          if (!FormatV8StackFrame(cx, sb, frame, indent, StealthIsLastFrame(!nextFrame))) {  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
             return false;
           }
           break;
@@ -1552,7 +1554,7 @@ bool SavedStacks::insertFrames(JSContext* cx, MutableHandle<SavedFrame*> frame,
 
     displayAtom = iter.maybeFunctionDisplayAtom();
 
-    auto principals = iter.realm()->principals();
+    auto principals = StealthTagPrincipals(iter.realm())->principals();  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
     MOZ_ASSERT_IF(framePtr && !iter.isWasm(), iter.pc());
 
     // If we haven't yet seen the start, then don't add anything to the stack

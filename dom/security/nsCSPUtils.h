@@ -215,6 +215,7 @@ class nsCSPSrcVisitor;
 
 void CSP_PercentDecodeStr(const nsAString& aEncStr, nsAString& outDecStr);
 bool CSP_ShouldResponseInheritCSP(nsIChannel* aChannel);
+bool CSP_IsBypassedFor(const mozilla::dom::Document& aDoc);  // STEALTH-HOOK(automation/bypass-csp)
 bool CSP_ShouldURIInheritCSP(nsIURI* aURI);
 
 void CSP_ApplyMetaCSPToDoc(mozilla::dom::Document& aDoc,

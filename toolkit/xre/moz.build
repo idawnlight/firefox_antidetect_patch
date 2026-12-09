@@ -173,6 +173,7 @@ UNIFIED_SOURCES += [
     "nsSigHandlers.cpp",
     "nsXREDirProvider.cpp",
 ]
+UNIFIED_SOURCES += ["StealthIcePrefs.cpp"]  # STEALTH-HOOK(network/proxy-udp)
 
 # nsAppRunner.cpp and ProfileReset.cpp cannot be built in unified mode because
 # they pull in OS X system headers.

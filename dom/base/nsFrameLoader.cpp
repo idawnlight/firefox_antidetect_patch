@@ -126,6 +126,8 @@
 #  include "mozilla/glean/DomMetrics.h"
 #endif  // defined(MOZ_TELEMETRY_REPORTING)
 
+#include "StealthFrameCrash.h"  // STEALTH-HOOK(automation/juggler)
+
 using namespace mozilla;
 using namespace mozilla::hal;
 using namespace mozilla::dom;
@@ -3707,7 +3709,7 @@ void nsFrameLoader::MaybeNotifyCrashed(BrowsingContext* aBrowsingContext,
     return;
   }
 
-  os->NotifyObservers(ToSupports(this), "oop-frameloader-crashed", nullptr);
+  os->NotifyObservers(ToSupports(this), "oop-frameloader-crashed", StealthCrashedContextScope(aBrowsingContext, nullptr));  // STEALTH-HOOK(automation/juggler)
 
   if (!owner) {
     return;

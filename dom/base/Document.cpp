@@ -490,6 +490,8 @@
 #include "encoding_rs.h"
 // clang-format on
 
+#include "mozilla/dom/StealthSessionDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/timezone)
+
 #define XML_DECLARATION_BITS_DECLARATION_EXISTS (1 << 0)
 #define XML_DECLARATION_BITS_ENCODING_EXISTS (1 << 1)
 #define XML_DECLARATION_BITS_STANDALONE_EXISTS (1 << 2)
@@ -4143,6 +4145,7 @@ nsresult Document::InitCSP(nsIChannel* aChannel) {
     }
   }
 
+  if (CSP_IsBypassedFor(*this)) return NS_OK;  // STEALTH-HOOK(automation/bypass-csp)
   nsAutoCString tCspHeaderValue, tCspROHeaderValue;
 
   nsCOMPtr<nsIHttpChannel> httpChannel;
@@ -4669,7 +4672,7 @@ void Document::SetDocumentURI(nsIURI* aURI) {
 static void GetFormattedTimeString(PRTime aTime, bool aUniversal,
                                    nsAString& aFormattedTimeString) {
   PRExplodedTime prtime;
-  PR_ExplodeTime(aTime, aUniversal ? PR_GMTParameters : PR_LocalTimeParameters,
+  StealthExplodeTime(aTime, aUniversal ? PR_GMTParameters : PR_LocalTimeParameters,  // STEALTH-HOOK(fingerprint/locale-time/timezone)
                  &prtime);
   // "MM/DD/YYYY hh:mm:ss"
   char formatedTime[24];
@@ -4688,6 +4691,7 @@ void Document::GetLastModified(nsAString& aLastModified) const {
   if (!mLastModified.IsEmpty()) {
     aLastModified.Assign(mLastModified);
   } else {
+    StealthTimeDocumentScope stealthTimeDocument(this);  // STEALTH-HOOK(fingerprint/locale-time/timezone)
     GetFormattedTimeString(PR_Now(),
                            ShouldResistFingerprinting(RFPTarget::JSDateTimeUTC),
                            aLastModified);
@@ -8617,6 +8621,7 @@ void Document::SetContainer(nsDocShell* aContainer) {
 
   mInChromeDocShell =
       aContainer && aContainer->GetBrowsingContext()->IsChrome();
+  StealthDocumentContainerSet(this, aContainer);  // STEALTH-HOOK(fingerprint/locale-time/timezone)
 
   NotifyActivityChanged();
 
@@ -12377,6 +12382,7 @@ void Document::RetrieveRelevantHeaders(nsIChannel* aChannel) {
 
   mLastModified.Truncate();
   if (modDate != 0) {
+    StealthTimeDocumentScope stealthTimeDocument(this);  // STEALTH-HOOK(fingerprint/locale-time/timezone)
     GetFormattedTimeString(modDate,
                            ShouldResistFingerprinting(RFPTarget::JSDateTimeUTC),
                            mLastModified);
@@ -21736,7 +21742,7 @@ const LangGroupFontPrefs* Document::GetFontPrefsForLang(
 }
 
 void Document::RecomputeLanguageFromCharset() {
-  nsAtom* language = mozilla::intl::EncodingToLang::Lookup(mCharacterSet);
+  nsAtom* language = StealthDocumentCharsetLanguage(this, mozilla::intl::EncodingToLang::Lookup(mCharacterSet));  // STEALTH-HOOK(fingerprint/locale-time/timezone)
 
   if (language == mLanguageFromCharset) {
     return;

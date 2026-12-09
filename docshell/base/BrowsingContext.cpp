@@ -104,6 +104,8 @@
 #include "AutoplayPolicy.h"
 #include "GVAutoplayRequestStatusIPC.h"
 
+#include "mozilla/dom/StealthSessionDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/timezone)
+
 extern mozilla::LazyLogModule gAutoplayPermissionLog;
 extern mozilla::LazyLogModule gNavigationAPILog;
 extern mozilla::LazyLogModule gTimeoutDeferralLog;
@@ -1128,6 +1130,7 @@ void BrowsingContext::Attach(bool aFromIPC, ContentParent* aOriginProcess) {
   if (XRE_IsParentProcess()) {
     Canonical()->CanonicalAttach();
   }
+  SeedDeclaredTimezoneAndLanguage(this);  // STEALTH-HOOK(fingerprint/locale-time/timezone)
 }
 
 void BrowsingContext::Detach(bool aFromIPC) {
@@ -3641,7 +3644,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverrideInternal>,
                              nsCString&& /*aOldValue*/) {
   MOZ_ASSERT(IsTop());
 
-  const nsCString& languageOverride = GetLanguageOverride();
+  const nsCString& languageOverride = StealthLanguageOrSession(GetLanguageOverride());  // STEALTH-HOOK(fingerprint/locale-time/timezone)
 
   workerinternals::RuntimeService* rts =
       workerinternals::RuntimeService::GetService();
@@ -3658,7 +3661,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverrideInternal>,
         if (languageOverride.IsEmpty()) {
           JS::SetRealmLocaleOverride(realm, nullptr);
         } else {
-          JS::SetRealmLocaleOverride(
+          StealthSetRealmLocaleOverride(  // STEALTH-HOOK(fingerprint/locale-time/timezone)
               realm, PromiseFlatCString(languageOverride).get());
         }
 
@@ -3678,13 +3681,26 @@ void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverrideInternal>,
 }
 
 // The empty string resets the override; anything else must be a structurally
-// valid BCP 47 language tag, which is what Intl.getCanonicalLocales accepts.
+// valid BCP 47 language tag (or a comma-separated Accept-Language list of
+// structurally valid BCP 47 tags for Juggler / stealth session overrides).
 static bool IsValidLanguageOverride(const nsACString& aLanguageOverride) {
   if (aLanguageOverride.IsEmpty()) {
     return true;
   }
-  intl::Locale locale;
-  return intl::LocaleParser::TryParse(aLanguageOverride, locale).isOk();
+  bool sawAny = false;
+  for (const auto& rawPart : aLanguageOverride.Split(',')) {
+    nsAutoCString part(rawPart);
+    part.StripWhitespace();
+    if (part.IsEmpty()) {
+      return false;
+    }
+    intl::Locale locale;
+    if (intl::LocaleParser::TryParse(part, locale).isErr()) {
+      return false;
+    }
+    sawAny = true;
+  }
+  return sawAny;
 }
 
 void BrowsingContext::SetLanguageOverride(const nsACString& aLanguageOverride,
@@ -3973,7 +3989,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>,
                              nsString&& /*aOldValue*/) {
   MOZ_ASSERT(IsTop());
 
-  const nsString& timezoneOverride = GetTimezoneOverride();
+  const nsString& timezoneOverride = StealthTimezoneOrSession(GetTimezoneOverride());  // STEALTH-HOOK(fingerprint/locale-time/timezone)
 
   PreOrderWalk([&](BrowsingContext* aBrowsingContext) {
     if (RefPtr<WindowContext> windowContext =

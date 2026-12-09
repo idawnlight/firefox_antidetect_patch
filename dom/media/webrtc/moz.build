@@ -121,6 +121,8 @@ EXPORTS.mozilla.media.webrtc += [
     "H264FmtpParser.h",
 ]
 
+TEST_DIRS += ["tests/gtest"]  # STEALTH-HOOK(platform/hidden-desktop)
+
 include("/ipc/chromium/chromium-config.mozbuild")
 
 # Suppress some GCC/clang warnings being treated as errors:

@@ -17,6 +17,8 @@
 #include "nsRFPService.h"
 #include "nsThreadUtils.h"
 
+#include "StealthWorkletDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/workers)
+
 using JS::loader::ModuleLoaderBase;
 using mozilla::dom::loader::WorkletModuleLoader;
 
@@ -141,6 +143,7 @@ JS::RealmOptions WorkletGlobalScope::CreateRealmOptions() const {
     nsCString locale = nsRFPService::GetSpoofedJSLocale();
     options.behaviors().setLocaleOverride(locale.get());
   }
+  StealthDeclareWorkletRealm(this, options);  // STEALTH-HOOK(fingerprint/locale-time/workers)
 
   // The SharedArrayBuffer global constructor property should not be present in
   // a fresh global object when shared memory objects aren't allowed (because

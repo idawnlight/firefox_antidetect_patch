@@ -116,6 +116,7 @@ interface nsIProxyInfo : nsISupports
    * do any form of DNS lookup ourselves.
    */
   const unsigned short TRANSPARENT_PROXY_RESOLVES_HOST = 1 << 0;
+  const unsigned short CARRIES_COHERENT_UDP = 1 << 2;  // STEALTH-HOOK(network/proxy-udp)
 
   /**
    * When set, force all requests to use an HTTP CONNECT tunnel

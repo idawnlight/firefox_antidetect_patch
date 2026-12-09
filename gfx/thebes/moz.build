@@ -258,6 +258,10 @@ USE_LIBS += [
 ]
 
 include("/ipc/chromium/chromium-config.mozbuild")
+include("StealthDeclarationGate.mozbuild")  # STEALTH-HOOK(platform/declaration-gate)
+include("StealthBundleFontList.mozbuild")  # STEALTH-HOOK(fingerprint/fonts/bundle)
+include("StealthFcFontList.mozbuild")  # STEALTH-HOOK(fingerprint/fonts/font-list)
+include("StealthDesignMetrics.mozbuild")  # STEALTH-HOOK(fingerprint/fonts/metrics)
 
 FINAL_LIBRARY = "xul"
 

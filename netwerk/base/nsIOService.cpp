@@ -68,6 +68,8 @@
 #include "prprf.h"
 #include "ssl.h"
 
+#include "StealthIPv6Literal.h"  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
+
 #ifdef MOZ_WIDGET_ANDROID
 #  include <regex>
 
@@ -233,6 +235,8 @@ static const char* gCallbackPrefs[] = {
 };
 
 nsresult nsIOService::Init() {
+  StealthApplyDeclaredNetwork();  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
+
   if (XRE_IsParentProcess()) {
     SSLTokensCache::Init();
   }

@@ -18,6 +18,8 @@
 #include "mozilla/dom/worklet/WorkletModuleLoader.h"
 #include "nsGlobalWindowInner.h"
 
+#include "StealthWorkletDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/workers)
+
 using mozilla::dom::loader::WorkletModuleLoader;
 using mozilla::dom::loader::WorkletScriptLoader;
 
@@ -34,6 +36,7 @@ WorkletLoadInfo::WorkletLoadInfo(nsPIDOMWindowInner* aWindow)
   } else {
     mOuterWindowID = 0;
   }
+  StealthWorkletAccess::Declare(this, aWindow);  // STEALTH-HOOK(fingerprint/locale-time/workers)
 }
 
 // ---------------------------------------------------------------------------

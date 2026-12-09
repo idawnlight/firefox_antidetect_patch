@@ -1,0 +1,21 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+# Read by gfx/thebes/moz.build (one include line).
+
+# The hooks of the three font lists (every platform).
+SOURCES += [
+    "StealthFontListHooks.cpp",
+]
+
+if CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk":
+    # Exported: widget/gtk/nsLookAndFeel.cpp calls StealthFcEmptyConfig before
+    # its FcInit().
+    EXPORTS += [
+        "StealthFcEmptyConfig.h",
+    ]
+    SOURCES += [
+        "StealthFcEmptyConfig.cpp",
+        "StealthFcFontList.cpp",
+    ]

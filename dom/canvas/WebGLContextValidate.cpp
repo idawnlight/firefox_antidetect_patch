@@ -24,6 +24,8 @@
 #include "mozilla/StaticPrefs_webgl.h"
 #include "nsPrintfCString.h"
 
+#include "StealthWebGLParams.h"  // STEALTH-HOOK(fingerprint/webgl/parameters)
+
 ////////////////////
 // Minimum value constants defined in GLES 2.0.25 $6.2 "State Tables":
 const uint32_t kMinMaxVertexAttribs = 8;            // Page 164
@@ -257,6 +259,7 @@ static webgl::Limits MakeLimits(const WebGLContext& webgl) {
     gl.GetUIntegerv(LOCAL_GL_MAX_VIEWS_OVR, &limits.maxMultiviewLayers);
   }
 
+  StealthDeclareLimits(webgl, &limits);  // STEALTH-HOOK(fingerprint/webgl/parameters)
   return limits;
 }
 
@@ -298,10 +301,10 @@ bool WebGLContext::InitAndValidateGL(FailureReason* const out_failReason) {
   mStencilWriteMaskBack  = allOnes;
   */
 
-  gl->GetUIntegerv(LOCAL_GL_STENCIL_VALUE_MASK, &mStencilValueMaskFront);
-  gl->GetUIntegerv(LOCAL_GL_STENCIL_BACK_VALUE_MASK, &mStencilValueMaskBack);
-  gl->GetUIntegerv(LOCAL_GL_STENCIL_WRITEMASK, &mStencilWriteMaskFront);
-  gl->GetUIntegerv(LOCAL_GL_STENCIL_BACK_WRITEMASK, &mStencilWriteMaskBack);
+  StealthGetUIntegerv(gl, LOCAL_GL_STENCIL_VALUE_MASK, &mStencilValueMaskFront);  // STEALTH-HOOK(fingerprint/webgl/parameters)
+  StealthGetUIntegerv(gl, LOCAL_GL_STENCIL_BACK_VALUE_MASK, &mStencilValueMaskBack);  // STEALTH-HOOK(fingerprint/webgl/parameters)
+  StealthGetUIntegerv(gl, LOCAL_GL_STENCIL_WRITEMASK, &mStencilWriteMaskFront);  // STEALTH-HOOK(fingerprint/webgl/parameters)
+  StealthGetUIntegerv(gl, LOCAL_GL_STENCIL_BACK_WRITEMASK, &mStencilWriteMaskBack);  // STEALTH-HOOK(fingerprint/webgl/parameters)
 
   AssertUintParamCorrect(gl, LOCAL_GL_STENCIL_VALUE_MASK,
                          mStencilValueMaskFront);

@@ -270,6 +270,7 @@ static bool GetFontFileName(RefPtr<IDWriteFontFace> aFontFace,
 
 bool UnscaledFontDWrite::GetFontDescriptor(FontDescriptorOutput aCb,
                                            void* aBaton) {
+  if (StealthGetSeededDescriptor(aCb, aBaton)) return true;  // STEALTH-HOOK(fingerprint/fonts/bundle)
   MOZ_ASSERT(NS_IsMainThread());
 
   // We cache the font file name as it involves multiple DirectWrite calls.

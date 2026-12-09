@@ -2775,7 +2775,7 @@ webgl::CompileResult WebGLContext::GetCompileResult(
       return;
     }
     // TODO: These could be large and should be made fallible.
-    ret.translatedSource = ToCString(info->mObjectCode);
+    ret.translatedSource = ToCString(StealthPageObjectCode(shader, info->mObjectCode));  // STEALTH-HOOK(fingerprint/webgl/shader-language)
     ret.log = ToCString(shader.CompileLog());
     if (!shader.IsCompiled()) return;
     ret.success = true;

@@ -24,6 +24,8 @@
 #include "mozilla/ipc/URIUtils.h"  // for ParamTraits<nsIURI*>
 #include "mozilla/layers/LayersMessageUtils.h"
 
+#include "ipc/StealthMouseEventIPC.h"  // STEALTH-HOOK(automation/input)
+
 namespace IPC {
 
 template <>
@@ -165,6 +167,7 @@ struct ParamTraits<mozilla::WidgetMouseEventBase> {
     WriteParam(aWriter, aParam.mButtons);
     WriteParam(aWriter, aParam.mPressure);
     WriteParam(aWriter, aParam.mInputSource);
+    WriteParam(aWriter, aParam.mJugglerEventId);  // STEALTH-HOOK(automation/input)
   }
 
   static bool ReadForDerivedClass(MessageReader* aReader,
@@ -175,7 +178,7 @@ struct ParamTraits<mozilla::WidgetMouseEventBase> {
            ReadParam(aReader, &aResult->mButton) &&
            ReadParam(aReader, &aResult->mButtons) &&
            ReadParam(aReader, &aResult->mPressure) &&
-           ReadParam(aReader, &aResult->mInputSource);
+           StealthReadJugglerEventId(aReader, aResult, ReadParam(aReader, &aResult->mInputSource));  // STEALTH-HOOK(automation/input)
   }
 };
 

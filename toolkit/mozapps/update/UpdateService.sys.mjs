@@ -14,6 +14,9 @@ import {
 import { FileUtils } from "resource://gre/modules/FileUtils.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
+import * as StealthUpdate from "resource://gre/modules/StealthUpdate.sys.mjs"; // STEALTH-HOOK(stillborn/updater)
+import { StealthNoneOffered } from "resource://gre/modules/StealthUpdate.sys.mjs"; // STEALTH-HOOK(stillborn/updater)
+
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -4281,6 +4284,7 @@ export class UpdateService {
     if (!update) {
       throw Components.Exception("", Cr.NS_ERROR_NULL_POINTER);
     }
+    if (StealthUpdate.refusesDownload()) return Ci.nsIApplicationUpdateService.DOWNLOAD_FAILURE_GENERIC;  // STEALTH-HOOK(stillborn/updater)
 
     // Don't download the update if the update's version is less than the
     // current application's version or the update's version is the same as the
@@ -5756,7 +5760,7 @@ export class CheckerService {
     let updates;
     try {
       // Analyze the resulting DOM and determine the set of updates.
-      updates = this.#parseUpdates(request);
+      updates = StealthNoneOffered(this.#parseUpdates(request)); // STEALTH-HOOK(stillborn/updater)
     } catch (e) {
       LOG(
         "CheckerService:#updateCheck - there was a problem checking for " +

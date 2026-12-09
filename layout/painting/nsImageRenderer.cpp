@@ -33,6 +33,8 @@
 #include "nsLayoutUtils.h"
 #include "nsStyleStructInlines.h"
 
+#include "StealthSurfaceFlags.h"  // STEALTH-HOOK(fingerprint/canvas/as-drawn)
+
 using namespace mozilla;
 using namespace mozilla::gfx;
 using namespace mozilla::image;
@@ -226,7 +228,7 @@ bool nsImageRenderer::PrepareImage(
             mForFrame->FirstContinuation(), mImage->AsElement().AsAtom());
     // If the referenced element is an <img>, <canvas>, or <video> element,
     // prefer SurfaceFromElement as it's more reliable.
-    mImageElementSurface = nsLayoutUtils::SurfaceFromElement(paintElement);
+    mImageElementSurface = nsLayoutUtils::StealthSurfaceFromElementAsDrawn(paintElement);  // STEALTH-HOOK(fingerprint/canvas/as-drawn)
 
     if (!mImageElementSurface.GetSourceSurface()) {
       nsIFrame* paintServerFrame =

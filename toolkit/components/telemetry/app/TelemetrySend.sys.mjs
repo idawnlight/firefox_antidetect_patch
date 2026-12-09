@@ -18,6 +18,9 @@ import { ServiceRequest } from "resource://gre/modules/ServiceRequest.sys.mjs";
 import { TelemetryUtils } from "resource://gre/modules/TelemetryUtils.sys.mjs";
 import { clearTimeout, setTimeout } from "resource://gre/modules/Timer.sys.mjs";
 
+import * as StealthPingsender from "resource://gre/modules/StealthPingsender.sys.mjs"; // STEALTH-HOOK(stillborn/telemetry)
+import { StealthRoutedProcess } from "resource://gre/modules/StealthPingsender.sys.mjs"; // STEALTH-HOOK(stillborn/telemetry)
+
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -208,6 +211,7 @@ export function sendStandalonePing(endpoint, payload, extraHeaders = {}) {
     request.timeout = STANDALONE_PING_TIMEOUT;
 
     request.open("POST", endpoint, true);
+    StealthPingsender.attachRoute(request, endpoint); // STEALTH-HOOK(stillborn/telemetry)
     request.overrideMimeType("text/plain");
     request.setRequestHeader("Content-Type", "application/json; charset=UTF-8");
     request.setRequestHeader("Content-Encoding", "gzip");
@@ -1717,6 +1721,6 @@ export var TelemetrySendImpl = {
     process.init(exe);
     process.startHidden = true;
     process.noShell = true;
-    process.runAsync(params, params.length, observer);
+    StealthRoutedProcess(process).runAsync(params, params.length, observer); // STEALTH-HOOK(stillborn/telemetry)
   },
 };

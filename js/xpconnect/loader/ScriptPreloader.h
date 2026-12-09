@@ -423,6 +423,7 @@ class ScriptPreloader : public nsIObserver,
   void CacheWriteComplete();
 
   void FinishContentStartup();
+  void StealthReportWrittenCache(nsIHandleReportCallback* aHandleReport, nsISupports* aData);  // STEALTH-HOOK(platform/script-cache)
 
   // Returns true if scripts added to the cache now will be encoded and
   // written to the cache. If we've already encoded scripts for the cache
@@ -433,6 +434,7 @@ class ScriptPreloader : public nsIObserver,
   // Returns a file pointer for the cache file with the given name in the
   // current profile.
   Result<nsCOMPtr<nsIFile>, nsresult> GetCacheFile(const nsAString& suffix);
+  void StealthAdoptWrittenCache(nsIFile* aCacheFile);  // STEALTH-HOOK(platform/script-cache)
 
   // Waits for the given cached script to finish compiling off-thread, or
   // decodes it synchronously on the main thread, as appropriate.
@@ -555,6 +557,7 @@ class ScriptPreloader : public nsIObserver,
   // fields, and its lifetime is guaranteed to be longer than ScriptPreloader
   // instance.
   AutoMemMap* mCacheData;
+  AutoMemMap mStealthWrittenCacheData;  // STEALTH-HOOK(platform/script-cache)
 
   Monitor mMonitor MOZ_ACQUIRED_AFTER(mSaveMonitor.Lock());
   MainThreadAndLockCapability<Monitor> mSaveMonitor;

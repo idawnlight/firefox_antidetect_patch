@@ -128,6 +128,8 @@
 #  include "gfxWindowsPlatform.h"
 #endif
 
+#include "StealthCanvasTextMetrics.h"  // STEALTH-HOOK(fingerprint/canvas/text-metrics)
+
 // windows.h (included by chromium code) defines this, in its infinite wisdom
 #undef DrawText
 
@@ -2712,7 +2714,7 @@ already_AddRefed<CanvasPattern> CanvasRenderingContext2D::CreatePattern(
     nsICanvasRenderingContextInternal* srcCanvas = canvas->GetCurrentContext();
     if (srcCanvas) {
       // This might not be an Azure canvas!
-      RefPtr<SourceSurface> srcSurf = srcCanvas->GetSurfaceSnapshot();
+      RefPtr<SourceSurface> srcSurf = srcCanvas->StealthGetSurfaceSnapshot();  // STEALTH-HOOK(fingerprint/canvas/text-metrics)
       if (!srcSurf) {
         aError.ThrowInvalidStateError(
             "CanvasRenderingContext2D.createPattern() failed to snapshot source"
@@ -2754,7 +2756,7 @@ already_AddRefed<CanvasPattern> CanvasRenderingContext2D::CreatePattern(
     nsICanvasRenderingContextInternal* srcCanvas =
         offscreenCanvas->GetContext();
     if (srcCanvas) {
-      RefPtr<SourceSurface> srcSurf = srcCanvas->GetSurfaceSnapshot();
+      RefPtr<SourceSurface> srcSurf = srcCanvas->StealthGetSurfaceSnapshot();  // STEALTH-HOOK(fingerprint/canvas/text-metrics)
       if (!srcSurf) {
         aError.ThrowInvalidStateError(
             "Passed-in canvas failed to create snapshot");
@@ -5463,6 +5465,7 @@ UniquePtr<TextMetrics> CanvasRenderingContext2D::DrawOrMeasureText(
         -processor.mBoundingBox.Y() - baselineAnchor;
     double actualBoundingBoxDescent =
         processor.mBoundingBox.YMost() + baselineAnchor;
+    if (auto m = StealthHostIndepTextMetrics(font, fontOrientation, state.textBaseline, totalWidth, {actualBoundingBoxLeft, actualBoundingBoxRight, actualBoundingBoxAscent, actualBoundingBoxDescent})) return m;  // STEALTH-HOOK(fingerprint/canvas/text-metrics)
     return std::make_unique<TextMetrics>(
         totalWidth, actualBoundingBoxLeft, actualBoundingBoxRight,
         fontMetrics.maxAscent - baselineAnchor,   // fontBBAscent

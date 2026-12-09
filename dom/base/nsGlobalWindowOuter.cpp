@@ -230,6 +230,8 @@
 #include "prrng.h"
 #include "xpcprivate.h"
 
+#include "mozilla/dom/StealthSessionDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/session-declaration)
+
 #ifdef MOZ_WEBSPEECH
 #  include "mozilla/dom/SpeechSynthesis.h"
 #endif
@@ -2089,8 +2091,7 @@ static nsresult CreateNativeGlobalForInner(
       aDocument->ShouldResistFingerprinting(RFPTarget::JSDateTimeUTC),
       aDocument->ShouldResistFingerprinting(RFPTarget::JSMathFdlibm),
       aDocument->ShouldResistFingerprinting(RFPTarget::JSLocale),
-      aDocument->GetBrowsingContext()->Top()->GetLanguageOverride(),
-      aDocument->GetBrowsingContext()->Top()->GetTimezoneOverride());
+      GetDeclaredRealmLanguage(aDocument), GetDeclaredRealmTimezone(aDocument));  // STEALTH-HOOK(fingerprint/locale-time/session-declaration)
 
   if (principal->IsSystemPrincipal()) {
     creationOptions.setFreezeBuiltins(true);

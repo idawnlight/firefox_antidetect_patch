@@ -2,6 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { StealthScreenRectToReal } from "resource://gre/modules/StealthScreenMap.sys.mjs";  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+
 const DEBUG = false;
 function debug(aStr) {
   if (DEBUG) {
@@ -77,7 +79,8 @@ export class InputPickerParentCommon extends JSWindowActorParent {
 
   // Get picker from browser and show it anchored to the input box.
   showPicker(aData) {
-    const { rect, type, detail, isDarkBackground } = aData;
+    const { type, detail, isDarkBackground } = aData;
+    const rect = StealthScreenRectToReal(this.browsingContext, aData.rect);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
     debug("Opening picker with details: " + JSON.stringify(detail));
     if (!this.browsingContext.canOpenModalPicker) {
       debug("Not allowed to open picker");

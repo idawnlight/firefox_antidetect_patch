@@ -47,6 +47,9 @@
 #include "nsContentUtils.h"
 #include "nsDisplayList.h"
 
+#include "StealthWebGLParams.h"  // STEALTH-HOOK(fingerprint/webgl/parameters)
+#include "StealthWebGLReadback.h"  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
+
 namespace mozilla {
 
 namespace webgl {
@@ -1428,6 +1431,7 @@ UniquePtr<uint8_t[]> ClientWebGLContext::GetImageBuffer(
   gfxAlphaType any;
   RefPtr<gfx::SourceSurface> snapshot = GetSurfaceSnapshot(&any);
   if (!snapshot) return nullptr;
+  StealthWebGLProjectReaderSnapshot(*this, snapshot, any);  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
 
   RefPtr<gfx::DataSourceSurface> dataSurface = snapshot->GetDataSurface();
 
@@ -1458,6 +1462,7 @@ ClientWebGLContext::GetInputStream(
   gfxAlphaType any;
   RefPtr<gfx::SourceSurface> snapshot = GetSurfaceSnapshot(&any);
   if (!snapshot) return NS_ERROR_FAILURE;
+  StealthWebGLProjectReaderSnapshot(*this, snapshot, any);  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
 
   RefPtr<gfx::DataSourceSurface> dataSurface = snapshot->GetDataSurface();
   const auto& premultAlpha = notLost->info.options.premultipliedAlpha;
@@ -2236,6 +2241,7 @@ Maybe<std::string> ClientWebGLContext::GetString(const GLenum pname) {
 void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
                                       JS::MutableHandle<JS::Value> retval,
                                       ErrorResult& rv, const bool debug) {
+  if (StealthWebGLParameter(*this, cx, pname, retval, rv, debug)) return;  // STEALTH-HOOK(fingerprint/webgl/parameters)
   const FuncScope funcScope(*this, "getParameter");
   retval.setNull();
   RefPtr<webgl::NotLostData> notLost(mNotLost);
@@ -2244,6 +2250,7 @@ void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
   }
   const auto& limits = Limits();
   const auto& state = State();
+  const StealthWebGLParameterAnswer stealthAnswer(*this, cx, pname, retval, rv);  // STEALTH-HOOK(fingerprint/webgl/parameters)
 
   // -
 
@@ -3086,6 +3093,7 @@ ClientWebGLContext::GetShaderPrecisionFormat(const GLenum shadertype,
   if (!notLost) {
     return nullptr;
   }
+  if (already_AddRefed<WebGLShaderPrecisionFormatJS> rv; StealthWebGLShaderPrecisionFormat(shadertype, precisiontype, &rv)) return rv;  // STEALTH-HOOK(fingerprint/webgl/parameters)
 
   const auto& shaderPrecisions = *notLost->info.shaderPrecisions;
   const auto args =
@@ -5487,6 +5495,7 @@ void ClientWebGLContext::ReadPixels(GLint x, GLint y, GLsizei width,
                                           {format, type},
                                           state.mPixelPackState};
   Run<RPROC(ReadPixelsPbo)>(desc, static_cast<uint64_t>(offset));
+  StealthWebGLReadback::ProjectReadPixelsPbo(*this, desc, offset);  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
 }
 
 void ClientWebGLContext::ReadPixels(GLint x, GLint y, GLsizei width,
@@ -5534,7 +5543,7 @@ void ClientWebGLContext::ReadPixels(GLint x, GLint y, GLsizei width,
                                             *uvec2::From(width, height),
                                             {format, type},
                                             state.mPixelPackState};
-    bool succeeded = DoReadPixels(desc, *range);
+    bool succeeded = StealthDoReadPixels(this, desc, *range);  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
     if (succeeded) {
       CanvasUtils::ImageExtraction extraction =
           ImageExtractionResult(mCanvasElement, mOffscreenCanvas);
@@ -5617,6 +5626,7 @@ bool ClientWebGLContext::DoReadPixels(const webgl::ReadPixelsDesc& desc,
     Memcpy(&destRow, srcRow);
   }
 
+  StealthWebGLReadback::NoteReadPixels(*this, subrect, byteStride);  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
   return true;
 }
 
@@ -5752,7 +5762,7 @@ ClientWebGLContext::DoReadPixelsAsync() {
               {size.x, size.y}));
         }
 
-        promise->Resolve(std::move(sourceSurface), __func__);
+        promise->Resolve(StealthWebGLProjectAsyncSnapshot(*self, std::move(sourceSurface)), __func__);  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
       },
 
       [promise](const mozilla::ipc::ResponseRejectReason aReason) {

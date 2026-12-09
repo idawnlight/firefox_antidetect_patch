@@ -68,6 +68,8 @@
 
 #include <memory>
 
+#include "StealthLinuxSandboxBranding.h"  // STEALTH-HOOK(fingerprint/js-surface/branding)
+
 namespace mozilla {
 
 namespace {
@@ -747,6 +749,7 @@ void SandboxBrokerPolicyFactory::InitContentPolicy() {
   // Whitelisted for reading by the user/distro
   AddDynamicPathList(policy, "security.sandbox.content.read_path_whitelist",
                      rdonly);
+  StealthBrandingAddReadRule(policy);  // STEALTH-HOOK(fingerprint/js-surface/branding)
 
   // userContent.css and the extensions dir sit in the profile, which is
   // normally blocked.

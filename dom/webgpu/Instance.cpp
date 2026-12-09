@@ -25,6 +25,8 @@
 #include "nsString.h"
 #include "nsStringFwd.h"
 
+#include "StealthWebGPUDeclaration.h"  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
+
 namespace mozilla::webgpu {
 
 GPU_IMPL_CYCLE_COLLECTION(WGSLLanguageFeatures, mParent)
@@ -227,9 +229,11 @@ already_AddRefed<dom::Promise> Instance::RequestAdapter(
     power_preference = ffi::WGPUPowerPreference_None;
   }
 
+  if (StealthWebGPUNoAdapter(promise)) return promise.forget();  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
   RawId adapter_id = ffi::wgpu_client_request_adapter(
       child->GetClient(), power_preference, aOptions.mForceFallbackAdapter);
 
+  StealthWebGPUNoteRequest(this, adapter_id, aOptions.mForceFallbackAdapter);  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
   child->EnqueueRequestAdapterPromise(
       PendingRequestAdapterPromise{promise, this, adapter_id});
 

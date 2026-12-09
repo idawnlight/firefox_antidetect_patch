@@ -26,6 +26,8 @@
 #include "js/friend/Wrapper.h"      // js::NukeCrossCompartmentWrapperIfExists
 #include "js/Object.h"              // JS::GetPrivate, JS::GetCompartment
 
+#include "StealthHybridXray.h"  // STEALTH-HOOK(automation/hybrid-xrays)
+
 using namespace JS;
 using namespace js;
 using namespace mozilla;
@@ -374,7 +376,7 @@ static void DEBUG_CheckUnwrapSafety(HandleObject obj,
       CompartmentPrivate* targetCompartmentPrivate =
           CompartmentPrivate::Get(target);
       if (!originCompartmentPrivate->wantXrays &&
-          !targetCompartmentPrivate->wantXrays &&
+          !mozilla::StealthRealmWantsXrays(target, targetCompartmentPrivate->wantXrays) &&  // STEALTH-HOOK(automation/hybrid-xrays)
           CompartmentsMayHaveHadTransparentCCWs(originCompartmentPrivate,
                                                 targetCompartmentPrivate)) {
         // We should have a transparent CCW, unless we have a cross-origin
@@ -468,6 +470,7 @@ JSObject* WrapperFactory::Rewrap(JSContext* cx, HandleObject existing,
           ? AccessCheck::subsumesConsideringDomain(target, origin)
           : AccessCheck::subsumesConsideringDomainIgnoringFPD(target, origin);
   bool sameOrigin = targetSubsumesOrigin && originSubsumesTarget;
+  mozilla::StealthNoteCallerObject(origin, target, targetIsChrome, targetSubsumesOrigin);  // STEALTH-HOOK(automation/hybrid-xrays)
 
   const Wrapper* wrapper;
 
@@ -516,7 +519,7 @@ JSObject* WrapperFactory::Rewrap(JSContext* cx, HandleObject existing,
            // the more-likely-to-pass checks for wantXrays.
            IsCrossOriginAccessibleObject(obj) &&
            (!targetSubsumesOrigin || (!originCompartmentPrivate->wantXrays &&
-                                      !targetCompartmentPrivate->wantXrays))) {
+                                      !mozilla::StealthTargetWantsXrays(cx, targetCompartmentPrivate->wantXrays)))) {  // STEALTH-HOOK(automation/hybrid-xrays)
     wrapper = &CrossOriginObjectWrapper::singleton;
   }
 
@@ -524,9 +527,9 @@ JSObject* WrapperFactory::Rewrap(JSContext* cx, HandleObject existing,
   // web-like contexts (symmetric security relationships, no forced Xrays).  In
   // this situation, if the two compartments may ever have had transparent CCWs
   // between them, we want to keep using transparent CCWs.
-  else if (originSubsumesTarget == targetSubsumesOrigin &&
+  else if (mozilla::StealthNotCallerObject(originSubsumesTarget == targetSubsumesOrigin) &&  // STEALTH-HOOK(automation/hybrid-xrays)
            !originCompartmentPrivate->wantXrays &&
-           !targetCompartmentPrivate->wantXrays &&
+           !mozilla::StealthTargetWantsXrays(cx, targetCompartmentPrivate->wantXrays) &&  // STEALTH-HOOK(automation/hybrid-xrays)
            CompartmentsMayHaveHadTransparentCCWs(originCompartmentPrivate,
                                                  targetCompartmentPrivate)) {
     isTransparentWrapperDueToDocumentDomain = true;
@@ -551,7 +554,7 @@ JSObject* WrapperFactory::Rewrap(JSContext* cx, HandleObject existing,
     // Xrays are a bidirectional protection, since it affords clarity to the
     // caller and privacy to the callee.
     bool sameOriginXrays = originCompartmentPrivate->wantXrays ||
-                           targetCompartmentPrivate->wantXrays;
+                           mozilla::StealthTargetWantsXrays(cx, targetCompartmentPrivate->wantXrays);  // STEALTH-HOOK(automation/hybrid-xrays)
     bool wantXrays = !sameOrigin || sameOriginXrays;
 
     XrayType xrayType = wantXrays ? GetXrayType(obj) : NotXray;
@@ -562,7 +565,7 @@ JSObject* WrapperFactory::Rewrap(JSContext* cx, HandleObject existing,
                       targetCompartmentPrivate->allowWaivers &&
                       HasWaiveXrayFlag(obj);
 
-    wrapper = SelectWrapper(securityWrapper, xrayType, waiveXrays, obj);
+    wrapper = mozilla::StealthSelectedWrapper(cx, SelectWrapper(securityWrapper, xrayType, waiveXrays, obj));  // STEALTH-HOOK(automation/hybrid-xrays)
   }
 
   if (!targetSubsumesOrigin && !isTransparentWrapperDueToDocumentDomain) {

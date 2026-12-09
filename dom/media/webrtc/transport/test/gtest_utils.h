@@ -50,6 +50,8 @@
 #include "ssl.h"
 #include "transport_addr.h"
 
+#include "nr_stealth_test_network.h"  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
+
 // Wait up to timeout seconds for expression to be true
 #define WAIT(expression, timeout)                                   \
   do {                                                              \
@@ -104,6 +106,8 @@ class MtransportTest : public ::testing::Test {
     NSS_SetDomesticPolicy();
 
     NR_reg_init();
+
+    StealthDeclareTestNetwork();  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
 
     // Attempt to load env vars used by tests.
     GetEnvironment("TURN_SERVER_ADDRESS", turn_server_);

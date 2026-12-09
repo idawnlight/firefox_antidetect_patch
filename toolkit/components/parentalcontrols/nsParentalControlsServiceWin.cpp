@@ -19,6 +19,8 @@
 #include <sddl.h>
 #include <memory>
 
+#include "StealthParentalControls.h"  // STEALTH-HOOK(network/doh)
+
 using namespace mozilla;
 
 NS_IMPL_ISUPPORTS(nsParentalControlsService, nsIParentalControlsService)
@@ -59,6 +61,7 @@ static nsAutoString GetUserSid() {
 
 nsParentalControlsService::nsParentalControlsService()
     : mEnabled(false), mProvider(0), mPC(nullptr) {
+  if (StealthParentalControlsDeclared()) return;  // STEALTH-HOOK(network/doh)
   // On at least some builds of Windows 10, the old parental controls API no
   // longer exists, so we have to pull the info we need out of the registry.
   nsAutoString regKeyName;

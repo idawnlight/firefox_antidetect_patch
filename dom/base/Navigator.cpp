@@ -117,6 +117,8 @@
 #include "mozilla/intl/LocaleService.h"
 #include "mozilla/webgpu/Instance.h"
 
+#include "StealthHardwareProfile.h"  // STEALTH-HOOK(fingerprint/hardware/profile)
+
 namespace mozilla::dom {
 
 static const nsLiteralCString kVibrationPermissionType = "vibration"_ns;
@@ -897,6 +899,8 @@ uint32_t Navigator::MaxTouchPoints(CallerType aCallerType) {
   if (bc && bc->Top()->InRDMPane()) {
     return bc->Top()->GetMaxTouchPointsOverride();
   }
+
+  if (uint32_t stealthTouch; StealthMaxTouchPoints(aCallerType, &stealthTouch)) return stealthTouch;  // STEALTH-HOOK(fingerprint/hardware/profile)
 
   // The maxTouchPoints is going to reveal the detail of users' hardware. So,
   // we will spoof it into 0 if fingerprinting resistance is on.

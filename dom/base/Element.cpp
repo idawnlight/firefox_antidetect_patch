@@ -219,6 +219,8 @@
 #  include "nsAccessibilityService.h"
 #endif
 
+#include "StealthShadowRoot.h"  // STEALTH-HOOK(automation/shadow-root)
+
 using mozilla::gfx::Matrix4x4;
 
 namespace mozilla::dom {
@@ -1394,14 +1396,14 @@ void Element::SetSlot(const nsAString& aName, ErrorResult& aError) {
 void Element::GetSlot(nsAString& aName) { GetAttr(nsGkAtoms::slot, aName); }
 
 // https://dom.spec.whatwg.org/#dom-element-shadowroot
-ShadowRoot* Element::GetShadowRootForBindings() const {
+ShadowRoot* Element::GetShadowRootForBindings(nsIPrincipal& aSubject) const {  // STEALTH-HOOK(automation/shadow-root)
   /**
    * 1. Let shadow be context object's shadow root.
    * 2. If shadow is null or its mode is "closed", then return null.
    */
   ShadowRoot* shadowRoot = GetShadowRoot();
   if (!shadowRoot || shadowRoot->IsClosed()) {
-    return nullptr;
+    return StealthClosedShadowRootForBindings(this, aSubject, nullptr);  // STEALTH-HOOK(automation/shadow-root)
   }
 
   /**

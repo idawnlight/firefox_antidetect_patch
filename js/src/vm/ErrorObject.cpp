@@ -754,7 +754,7 @@ bool js::ErrorObject::getStack_impl(JSContext* cx, const CallArgs& args) {
 
   // Do frame filtering based on the ErrorObject's principals. This ensures we
   // don't see chrome frames when chrome code accesses .stack over Xrays.
-  JSPrincipals* principals = obj->as<ErrorObject>().realm()->principals();
+  JSPrincipals* principals = StealthObserverPrincipals(cx, obj->as<ErrorObject>().realm())->principals();  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
 
   RootedObject savedFrameObj(cx, obj->as<ErrorObject>().stack());
   RootedString stackString(cx);
@@ -1261,7 +1261,7 @@ JSString* js::ComputeStackString(JSContext* cx) {
   }
 
   RootedString str(cx);
-  if (!BuildStackString(cx, cx->realm()->principals(), stack, &str)) {
+  if (!BuildStackString(cx, StealthObserverPrincipals(cx, cx->realm())->principals(), stack, &str)) {  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
     return nullptr;
   }
 
@@ -1842,7 +1842,7 @@ bool JS::ErrorReportBuilder::populateUncaughtExceptionReportUTF8VA(
 
   bool skippedAsync;
   Rooted<SavedFrame*> frame(
-      cx, UnwrapSavedFrame(cx, cx->realm()->principals(), stack,
+      cx, UnwrapSavedFrame(cx, StealthObserverPrincipals(cx, cx->realm())->principals(), stack,  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
                            JS::SavedFrameSelfHosted::Exclude, skippedAsync));
   if (frame) {
     filename = StringToNewUTF8CharsZ(cx, *frame->getSource());

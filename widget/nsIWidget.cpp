@@ -86,6 +86,8 @@
 #include "gfxUtils.h"  // for ToDeviceColor
 #include "mozilla/layers/CompositorSession.h"
 
+#include "StealthFullscreen.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+
 static mozilla::LazyLogModule sBaseWidgetLog("BaseWidget");
 
 #ifdef DEBUG
@@ -867,7 +869,7 @@ void nsIWidget::InfallibleMakeFullScreen(bool aFullScreen) {
     }
 
     // Move to fill the screen.
-    doReposition(DesktopRect(screen->GetRectDisplayPix()));
+    doReposition(mozilla::widget::StealthFullscreenRectOr(*this, DesktopRect(screen->GetRectDisplayPix())));  // STEALTH-HOOK(fingerprint/screen-window/geometry)
     // Save off the new position. (This may differ from GetRectDisplayPix(), if
     // the OS was unhappy with it. See bug 1786226.)
     mSavedBounds->screenRect = GetScreenBounds() / GetDesktopToDeviceScale();

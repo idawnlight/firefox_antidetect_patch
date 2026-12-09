@@ -2,6 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { StealthObserveApiKey } from "resource://gre/modules/StealthApiKeys.sys.mjs";  // STEALTH-HOOK(stillborn/api-keys)
+
 const PREF_DEBUG_ENABLED = "browser.safebrowsing.debug";
 let loggingEnabled = false;
 
@@ -360,6 +362,7 @@ export var SafeBrowsing = {
     Services.prefs.addObserver("browser.safebrowsing", this);
     Services.prefs.addObserver("privacy.trackingprotection", this);
     Services.prefs.addObserver("urlclassifier", this);
+    StealthObserveApiKey(this);  // STEALTH-HOOK(stillborn/api-keys)
 
     this.readPrefs();
 

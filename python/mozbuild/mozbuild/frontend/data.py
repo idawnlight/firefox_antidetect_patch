@@ -1313,8 +1313,8 @@ class UnifiedSources(BaseSources):
             # On Windows, path names have a maximum length of 255 characters,
             # so avoid creating extremely long path names.
             unified_prefix = context.relsrcdir
-            if len(unified_prefix) > 20:
-                unified_prefix = unified_prefix[-20:].split("/", 1)[-1]
+            if len(unified_prefix) > 30:  # STEALTH-HOOK(platform/build-tools)
+                unified_prefix = unified_prefix[-30:].split("/", 1)[-1]  # STEALTH-HOOK(platform/build-tools)
             unified_prefix = unified_prefix.replace("/", "_")
 
             suffix = self.canonical_suffix[1:]

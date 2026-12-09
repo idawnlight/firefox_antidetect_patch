@@ -154,6 +154,8 @@
 #  include "mozilla/widget/nsWindow.h"
 #endif  // defined(MOZ_WIDGET_ANDROID)
 
+#include "StealthGetDimensionInfo.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+
 using namespace mozilla::dom;
 using namespace mozilla::ipc;
 using namespace mozilla::layers;
@@ -1169,7 +1171,7 @@ mozilla::ipc::IPCResult BrowserParent::RecvSetDimensions(
     }
   }
 
-  treeOwnerAsWin->SetDimensions(std::move(aRequest));
+  treeOwnerAsWin->SetDimensions(StealthRealDimensionRequest(this, std::move(aRequest)));  // STEALTH-HOOK(fingerprint/screen-window/geometry)
   return IPC_OK();
 }
 
@@ -1215,7 +1217,7 @@ void BrowserParent::UpdateDimensions(const LayoutDeviceIntRect& rect,
   }
 }
 
-DimensionInfo BrowserParent::GetDimensionInfo() {
+DimensionInfo BrowserParent::GetDimensionInfo_Mozilla() {  // STEALTH-HOOK(fingerprint/screen-window/geometry)
   CSSRect unscaledRect = mRect / mDefaultScale;
   CSSSize unscaledSize = mDimensions / mDefaultScale;
   return DimensionInfo(unscaledRect, unscaledSize, mClientOffset,
@@ -2743,7 +2745,7 @@ void BrowserParent::SetChildToParentConversionMatrix(
   if (mIsDestroyed) {
     return;
   }
-  (void)SendChildToParentMatrix(ToUnknownMatrix(aMatrix), aRemoteDocumentRect);
+  (void)StealthSendChildToParentMatrix(this, ToUnknownMatrix(aMatrix), aRemoteDocumentRect);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 }
 
 LayoutDeviceIntPoint BrowserParent::GetChildProcessOffset() {

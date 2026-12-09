@@ -8,6 +8,8 @@ UNIFIED_SOURCES += [
     "TestAccessibleCaretManager.cpp",
     "TestUniqueOrNonOwningPtr.cpp",
 ]
+UNIFIED_SOURCES += ["TestStealthJugglerMouseAck.cpp"]  # STEALTH-HOOK(automation/input)
+UNIFIED_SOURCES += ["TestStealthSurfaceFlags.cpp"]  # STEALTH-HOOK(fingerprint/canvas/as-drawn)
 
 # THE MOCK_METHOD2 macro from gtest triggers this clang warning and it's hard
 # to work around, so we just ignore it.

@@ -58,12 +58,14 @@ interface nsIInterceptedChannel : nsISupports
      * results in the resulting client not being controlled.
      */
     void resetInterception(in boolean bypass);
+    void resetInterceptionWithURI(in nsIURI aURI);  // STEALTH-HOOK(automation/network-interception)
 
     /**
      * Set the status and reason for the forthcoming synthesized response.
      * Multiple calls overwrite existing values.
      */
     void synthesizeStatus(in uint16_t status, in ACString reason);
+    void interceptAfterServiceWorkerResets();  // STEALTH-HOOK(automation/network-interception)
 
     /**
      * Attach a header name/value pair to the forthcoming synthesized response.

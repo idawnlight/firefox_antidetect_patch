@@ -137,6 +137,7 @@ class nsICanvasRenderingContextInternal : public nsISupports,
   // if one is returned.
   virtual already_AddRefed<mozilla::gfx::SourceSurface> GetSurfaceSnapshot(
       gfxAlphaType* out_alphaType = nullptr) = 0;
+  already_AddRefed<mozilla::gfx::SourceSurface> StealthGetSurfaceSnapshot();  // STEALTH-HOOK(fingerprint/canvas/text-metrics)
 
   // Like GetSurfaceSnapshot, but will attempt to optimize the snapshot for the
   // provided DrawTarget, which may be nullptr. By default, this will defer to

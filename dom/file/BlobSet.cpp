@@ -9,6 +9,8 @@
 #include "StringBlobImpl.h"
 #include "mozilla/dom/File.h"
 
+#include "StealthNativeEOL.h"  // STEALTH-HOOK(fingerprint/js-surface/line-endings)
+
 namespace mozilla::dom {
 
 nsresult BlobSet::AppendVoidPtr(const void* aData, uint32_t aLength) {
@@ -50,7 +52,7 @@ nsresult BlobSet::AppendUTF8String(const nsACString& aUTF8String,
         return NS_ERROR_OUT_OF_MEMORY;
       }
     }
-#ifdef XP_WIN
+#if STEALTH_NATIVE_EOL_IS_CRLF  // STEALTH-HOOK(fingerprint/js-surface/line-endings)
     if (NS_WARN_IF(
             !utf8Str.ReplaceSubstring("\n", "\r\n", mozilla::fallible))) {
       return NS_ERROR_OUT_OF_MEMORY;

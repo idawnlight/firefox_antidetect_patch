@@ -48,3 +48,5 @@ SOURCE_HEADERS += [
 	"trees.h",
 	"zutil.h",
 ]
+
+include("StealthZlibOsCode.mozbuild")  # STEALTH-HOOK(fingerprint/js-surface/gzip-os-code)

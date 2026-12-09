@@ -6,6 +6,7 @@ include protocol PNecko;
 include protocol PBackground;
 
 include IPCStream;
+include NeckoChannelParams;
 
 include "mozilla/net/NeckoMessageUtils.h";
 include "mozilla/net/DNS.h";
@@ -41,6 +42,7 @@ protocol PUDPSocket
   manager PNecko or PBackground;
 
 parent:
+  async SetStealthProxyLoadInfo(LoadInfoArgs? loadInfo);
   async Bind(UDPAddressInfo addressInfo, bool addressReuse, bool loopback,
              uint32_t recvBufferSize, uint32_t sendBufferSize);
   async Connect(UDPAddressInfo addressInfo);

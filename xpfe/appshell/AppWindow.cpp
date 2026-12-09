@@ -83,6 +83,10 @@
 #  define USE_NATIVE_MENUS
 #endif
 
+#include "StealthAppWindowFocus.h"  // STEALTH-HOOK(fingerprint/screen-window/focus)
+#include "StealthAppWindowState.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+#include "StealthXULBrowserWindow.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+
 #define SIZEMODE_NORMAL u"normal"_ns
 #define SIZEMODE_MAXIMIZED u"maximized"_ns
 #define SIZEMODE_MINIMIZED u"minimized"_ns
@@ -1524,8 +1528,9 @@ nsresult AppWindow::GetPersistentValue(const nsAtom* aAttr, nsAString& aValue) {
     }
   }
 
+  StealthPersistedValue(this, aAttr, aValue,  // STEALTH-HOOK(fingerprint/screen-window/geometry)
   rv = mLocalStore->GetValue(uri, windowElementId, nsDependentAtomString(aAttr),
-                             aValue);
+                             aValue));  // STEALTH-HOOK(fingerprint/screen-window/geometry)
   if (NS_WARN_IF(NS_FAILED(rv))) {
     return rv;
   }
@@ -2332,7 +2337,7 @@ NS_IMETHODIMP AppWindow::GetXULBrowserWindow(
 
 NS_IMETHODIMP AppWindow::SetXULBrowserWindow(
     nsIXULBrowserWindow* aXULBrowserWindow) {
-  mXULBrowserWindow = aXULBrowserWindow;
+  mXULBrowserWindow = StealthMapTooltipOfBrowserWindow(aXULBrowserWindow);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
   return NS_OK;
 }
 
@@ -2612,6 +2617,7 @@ void AppWindow::WindowActivated() {
   if (mDocShell) {
     if (nsCOMPtr<nsPIDOMWindowOuter> window = mDocShell->GetWindow()) {
       if (RefPtr<nsFocusManager> fm = nsFocusManager::GetFocusManager()) {
+        StealthLowerActiveWindow(window, fm);  // STEALTH-HOOK(fingerprint/screen-window/focus)
         fm->WindowRaised(window, nsFocusManager::GenerateFocusActionId());
       }
     }
@@ -2623,6 +2629,7 @@ void AppWindow::WindowActivated() {
 }
 
 void AppWindow::WindowDeactivated() {
+  if (StealthKeepsActivation()) return;  // STEALTH-HOOK(fingerprint/screen-window/focus)
   if (mDocShell) {
     if (nsCOMPtr<nsPIDOMWindowOuter> window = mDocShell->GetWindow()) {
       if (RefPtr<nsFocusManager> fm = nsFocusManager::GetFocusManager()) {

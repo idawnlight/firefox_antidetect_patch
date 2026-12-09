@@ -14,6 +14,8 @@
 #include "transport/nricemediastream.h"  // needed only for including nricectx.h
 #include "transport/nricestunaddr.h"
 
+#include "transport/nr_stealth_network.h"  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
+
 using namespace mozilla::ipc;
 
 namespace mozilla::net {
@@ -157,7 +159,7 @@ void StunAddrsRequestParent::SendStunAddrs(const NrIceStunAddrArray& addrs) {
       }
     }
     std::string addrstring = o.str();
-    if (!addrstring.empty()) {
+    if (StealthMdnsResponderWanted(!addrstring.empty())) {  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
       (void)MDNSServiceWrapper::EnsureInstance(addrstring);
     }
   }
@@ -185,7 +187,7 @@ StaticRefPtr<StunAddrsRequestParent::MDNSServiceWrapper>
 
 StunAddrsRequestParent::MDNSServiceWrapper::MDNSServiceWrapper(
     const std::string& aAddrsString)
-    : mAddrsString(aAddrsString) {}
+    : mAddrsString(StealthMdnsInterfaces(aAddrsString)) {}  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
 
 void StunAddrsRequestParent::MDNSServiceWrapper::RegisterHostname(
     const char* hostname, const char* address) {

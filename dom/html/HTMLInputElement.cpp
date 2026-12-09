@@ -127,6 +127,8 @@
 #  include "nsAccessibilityService.h"
 #endif
 
+#include "StealthFileChooser.h"  // STEALTH-HOOK(automation/file-chooser)
+
 NS_IMPL_NS_NEW_HTML_ELEMENT_CHECK_PARSER(Input)
 
 // XXX align=left, hspace, vspace, border? other nav4 attrs
@@ -1002,6 +1004,8 @@ nsresult HTMLInputElement::InitFilePicker(FilePickerType aType) {
     obs->NotifyObservers(ToSupports(this), "file-input-picker-opening",
                          nullptr);
   }
+
+  if (StealthFileChooserIntercepted(doc)) return NS_OK;  // STEALTH-HOOK(automation/file-chooser)
 
   if (!oldFiles.IsEmpty() && aType != FILE_PICKER_DIRECTORY) {
     nsAutoString path;

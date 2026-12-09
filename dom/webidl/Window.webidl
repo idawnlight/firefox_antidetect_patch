@@ -394,8 +394,10 @@ dictionary SynthesizeMouseEventData : SynthesizeEventData {
   long clickCount;
   // Input source, see MouseEvent for values. Defaults to MouseEvent.MOZ_SOURCE_MOUSE.
   short inputSource = 1;
+  double latency = 0;  // STEALTH-HOOK(fingerprint/input/latency)
   // Modifiers pressed, using constants defined as MODIFIER_* in nsIDOMWindowUtils.
   long modifiers = 0;
+  unsigned long jugglerEventId = 0;  // STEALTH-HOOK(fingerprint/input/latency)
   // Raw movement delta, standing in for the raw delta a platform widget
   // reports while the native pointer is locked. Must be specified together.
   long movementX;

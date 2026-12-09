@@ -20,6 +20,8 @@
 #include "nsPIDOMWindowInlines.h"
 #include "nsXULAppAPI.h"
 
+#include "mozilla/StealthGeolocation.h"  // STEALTH-HOOK(fingerprint/geolocation/no-host-provider)
+
 namespace mozilla::dom {
 
 namespace {
@@ -217,6 +219,7 @@ void PermissionObserver::RemoveSink(PermissionStatusSink* aSink) {
 
 /* static */
 void PermissionObserver::EnsureMonitoringInParent(PermissionName aName) {
+  if (StealthSkipsPermissionMonitor(aName)) return;  // STEALTH-HOOK(fingerprint/geolocation/no-host-provider)
   MOZ_ASSERT(XRE_IsParentProcess());
   EnsureOSMonitoring(aName);
 }

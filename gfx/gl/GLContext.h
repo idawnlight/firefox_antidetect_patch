@@ -572,6 +572,7 @@ class GLContext : public GenericAtomicRefCounted, public SupportsWeakPtr {
 
  private:
   std::bitset<size_t(GLFeature::EnumMax)> mAvailableFeatures;
+  bool mStealthReportedMultisample = false;  // STEALTH-HOOK(fingerprint/webgl/multisample)
 
   /**
    * Init features regarding OpenGL extension and context version and profile

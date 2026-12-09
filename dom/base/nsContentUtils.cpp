@@ -427,6 +427,9 @@
 #include "xpcprivate.h"
 #include "xpcpublic.h"
 
+#include "StealthInputEventBirth.h"  // STEALTH-HOOK(fingerprint/input/event-birth)
+#include "StealthJugglerEventId.h"  // STEALTH-HOOK(automation/input)
+
 #if defined(XP_WIN)
 // Undefine LoadImage to prevent naming conflict with Windows.
 #  undef LoadImage
@@ -10566,6 +10569,7 @@ Result<bool, nsresult> nsContentUtils::SynthesizeMouseEvent(
   mouseOrPointerEvent.mModifiers =
       GetWidgetModifiers(aMouseEventData.mModifiers);
   mouseOrPointerEvent.mButton = aMouseEventData.mButton;
+  StealthSetJugglerId(mouseOrPointerEvent, aMouseEventData.mJugglerEventId);  // STEALTH-HOOK(automation/input)
   mouseOrPointerEvent.mButtons =
       aMouseEventData.mButtons.WasPassed()
           ? aMouseEventData.mButtons.Value()
@@ -10614,6 +10618,7 @@ Result<bool, nsresult> nsContentUtils::SynthesizeMouseEvent(
                                           aMouseEventData.mMovementY.Value());
   }
 
+  StealthSetMouseEventBirth(mouseOrPointerEvent, aMouseEventData, aPresShell);  // STEALTH-HOOK(fingerprint/input/event-birth)
   nsEventStatus status = nsEventStatus_eIgnore;
   if (aOptions.mToWindow) {
     nsresult rv = aPresShell->HandleEvent(aPresShell->GetRootFrame(),
@@ -10627,6 +10632,7 @@ Result<bool, nsresult> nsContentUtils::SynthesizeMouseEvent(
     // targeted directly at a window and async dispatching is requested.
     mouseOrPointerEvent.mFlags.mIsAsyncSynthesizedForTests =
         aOptions.mIsDOMEventSynthesized;
+    StealthJugglerNotAsyncSynthesized(mouseOrPointerEvent);  // STEALTH-HOOK(automation/input)
     status = aWidget->DispatchInputEvent(&mouseOrPointerEvent).mContentStatus;
   } else {
     status = aWidget->DispatchEvent(&mouseOrPointerEvent);

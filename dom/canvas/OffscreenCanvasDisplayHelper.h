@@ -85,6 +85,7 @@ class OffscreenCanvasDisplayHelper final {
   bool UsingElementCaptureStream() const;
 
   already_AddRefed<mozilla::gfx::SourceSurface> GetSurfaceSnapshot();
+  already_AddRefed<mozilla::gfx::SourceSurface> GetSurfaceSnapshotAsDrawn();  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
   already_AddRefed<mozilla::layers::Image> GetAsImage();
   UniquePtr<uint8_t[]> GetImageBuffer(
       CanvasUtils::ImageExtraction aExtractionBehavior, int32_t* aOutFormat,

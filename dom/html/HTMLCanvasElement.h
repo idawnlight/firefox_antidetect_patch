@@ -233,6 +233,9 @@ class HTMLCanvasElement final : public nsGenericHTMLElement,
       gfxAlphaType* aOutAlphaType = nullptr,
       gfx::DrawTarget* aTarget = nullptr);
 
+  already_AddRefed<gfx::SourceSurface> GetSurfaceSnapshotAsDrawn(gfxAlphaType* aOutAlphaType = nullptr, gfx::DrawTarget* aTarget = nullptr);  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
+  already_AddRefed<gfx::SourceSurface> StealthGetSurfaceSnapshot(uint32_t aSurfaceFlags, gfxAlphaType* aOutAlphaType = nullptr, gfx::DrawTarget* aTarget = nullptr);  // STEALTH-HOOK(fingerprint/canvas/as-drawn)
+
   using SurfaceSnapshotPromise =
       MozPromise<RefPtr<gfx::SourceSurface>, nsresult, true>;
 

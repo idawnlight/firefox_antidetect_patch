@@ -170,6 +170,7 @@ UNIFIED_SOURCES += [
     "WindowGlobalChild.cpp",
     "WindowGlobalParent.cpp",
 ]
+UNIFIED_SOURCES += ["StealthScreenToReal.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
 
 # ContentChild.cpp cannot be compiled in unified mode on  linux due to Time conflict
 SOURCES += [

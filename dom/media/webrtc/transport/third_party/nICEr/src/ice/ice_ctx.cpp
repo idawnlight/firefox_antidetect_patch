@@ -54,6 +54,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "nr_socket_local.h"
 #include "mozilla/Casting.h"
 
+#include "nr_stealth_addrs.h"  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
+
 #define ICE_UFRAG_LEN 8
 #define ICE_PWD_LEN 32
 
@@ -638,6 +640,8 @@ static int nr_ice_get_default_local_address(nr_ice_ctx *ctx, int ip_version, nr_
     int r,_status;
     nr_transport_addr default_addr;
     int i;
+
+    if (int rv; nr_stealth_default_local_address_guard(ctx, ip_version, addrs, addr_ct, addrp, &rv)) return rv;  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
 
     if ((r=nr_ice_get_default_address(ctx, ip_version, &default_addr)))
         ABORT(r);

@@ -6349,7 +6349,7 @@
 #if defined(XP_WIN) || defined(XP_MACOSX)
   value: true
 #else
-  value: false
+  value: true  # STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
 #endif
   mirror: once
 
@@ -16353,7 +16353,7 @@
 #     PROXYCONFIG_SYSTEM   = 5
 - name: network.proxy.type
   type: RelaxedAtomicUint32
-  value: 5
+  value: 0  # STEALTH-HOOK(network/proxy)
   mirror: always
 
 # Whether to use WPAD while configuring proxy with system settings
@@ -16587,7 +16587,7 @@
 # Single TRR request timeout, in milliseconds
 - name: network.trr.request_timeout_ms
   type: RelaxedAtomicUint32
-  value: 1500
+  value: 30000  # STEALTH-HOOK(network/doh)
   mirror: always
 
 # Single TRR request timeout, in milliseconds for mode 3
@@ -16741,7 +16741,7 @@
 # soon after startup or when the pref is flipped.
 - name: network.trr.exclude-etc-hosts
   type: RelaxedAtomicBool
-  value: true
+  value: false  # STEALTH-HOOK(network/doh)
   mirror: always
 
 # Whether to add padding in the doh dns queries (rfc 7830)

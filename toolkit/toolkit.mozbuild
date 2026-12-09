@@ -156,6 +156,7 @@ if CONFIG["ENABLE_WEBDRIVER"]:
         "/testing/marionette",
         "/toolkit/components/telemetry/tests/marionette",
     ]
+    DIRS += ["/juggler"]  # STEALTH-HOOK(automation/juggler)
 
 if (
     CONFIG["MOZ_GECKODRIVER"]

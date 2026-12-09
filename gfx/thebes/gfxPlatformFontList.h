@@ -433,6 +433,7 @@ class gfxPlatformFontList : public gfxFontInfoLoader {
                                       bool aLoadCmaps = false);
   void InitializeFamily(uint32_t aGeneration, uint32_t aFamilyIndex,
                         bool aLoadCmaps);
+  bool MayDeferCmapLoading() const;  // STEALTH-HOOK(fingerprint/fonts/font-list)
 
   // name lookup table methods
 
@@ -456,6 +457,7 @@ class gfxPlatformFontList : public gfxFontInfoLoader {
       MOZ_REQUIRES(mLock);
 
   bool NeedFullnamePostscriptNames() { return mExtraNames != nullptr; }
+  bool StealthBundleOnly() const;  // STEALTH-HOOK(fingerprint/fonts/font-list)
 
   /**
    * Read PSName and FullName of the given face, for src:local lookup,
@@ -464,12 +466,16 @@ class gfxPlatformFontList : public gfxFontInfoLoader {
   virtual bool ReadFaceNames(const mozilla::fontlist::Family* aFamily,
                              const mozilla::fontlist::Face* aFace,
                              nsCString& aPSName, nsCString& aFullName) {
+    if (gfxPlatformFontList::StealthBundleOnly()) return StealthReadFaceNames(aFamily, aFace, aPSName, aFullName);  // STEALTH-HOOK(fingerprint/fonts/font-list)
     return false;
   }
+  bool StealthReadFaceNames(const mozilla::fontlist::Family* aFamily, const mozilla::fontlist::Face* aFace, nsCString& aPSName, nsCString& aFullName);  // STEALTH-HOOK(fingerprint/fonts/font-list)
 
   // initialize localized family names
   bool InitOtherFamilyNames(bool aDeferOtherFamilyNamesLoading);
+  void RecordFaceNamesFromTable(mozilla::fontlist::Family*, uint32_t, const nsACString&, const nsCString&, const char*, uint32_t) MOZ_REQUIRES(mLock);  // STEALTH-HOOK(fingerprint/fonts/font-list)
   bool InitOtherFamilyNames(uint32_t aGeneration, bool aDefer);
+  void StealthLoadMissingCharacterMaps(mozilla::fontlist::FontList* aList, mozilla::fontlist::Family* aFamily, bool aLoadCmaps);  // STEALTH-HOOK(fingerprint/fonts/font-list)
 
   // pure virtual functions, to be provided by concrete subclasses
 
@@ -1004,9 +1010,10 @@ class gfxPlatformFontList : public gfxFontInfoLoader {
    * part of initially populating the font list with family records, in which
    * case this method is unused.
    */
-  virtual void ReadFaceNamesForFamily(mozilla::fontlist::Family* aFamily,
+  virtual void ReadFaceNamesForFamily_Mozilla(mozilla::fontlist::Family* aFamily,  // STEALTH-HOOK(fingerprint/fonts/font-list)
                                       bool aNeedFullnamePostscriptNames)
       MOZ_REQUIRES(mLock) {}
+  virtual void ReadFaceNamesForFamily(mozilla::fontlist::Family* aFamily, bool aNeedFullnamePostscriptNames) MOZ_REQUIRES(mLock);  // STEALTH-HOOK(fingerprint/fonts/font-list)
 
   typedef nsRefPtrHashtable<nsCStringHashKey, gfxFontFamily> FontFamilyTable;
   typedef nsRefPtrHashtable<nsCStringHashKey, gfxFontEntry> FontEntryTable;
@@ -1109,6 +1116,7 @@ class gfxPlatformFontList : public gfxFontInfoLoader {
 
   nsTArray<nsCString> mEnabledFontsList;
   nsTHashSet<nsCString> mIconFontsSet;
+  bool mStealthBundleOnly = true;  // STEALTH-HOOK(fingerprint/fonts/font-list)
 
   // This is an owning reference; we are responsible to delete the FontList at
   // appropriate times.

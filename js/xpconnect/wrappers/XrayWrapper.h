@@ -382,6 +382,7 @@ class XrayWrapper : public Base {
   constexpr explicit XrayWrapper(unsigned flags)
       : Base(flags | WrapperFactory::IS_XRAY_WRAPPER_FLAG,
              /* aHasPrototype = */ true) {};
+  constexpr XrayWrapper(unsigned flags, bool aHasPrototype);  // STEALTH-HOOK(automation/hybrid-xrays)
 
   /* Standard internal methods. */
   virtual bool getOwnPropertyDescriptor(

@@ -14,6 +14,9 @@
 #include "nsNetUtil.h"
 #include "nsThreadUtils.h"
 
+#include "mozilla/net/StealthDocumentChannel.h"  // STEALTH-HOOK(network/proxy-udp)
+#include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/doh)
+
 namespace mozilla {
 namespace net {
 
@@ -22,6 +25,8 @@ nsresult ProxyConfigLookup::Create(
     std::function<void(nsIProxyInfo*, nsresult)>&& aCallback, nsIURI* aURI,
     uint32_t aProxyResolveFlags, bool aIsTRRServiceChannel,
     nsICancelable** aLookupCancellable) {
+  StealthEnterLookupLoadInfo();  // STEALTH-HOOK(network/proxy-udp)
+  StealthEnterTRRLookupContext();  // STEALTH-HOOK(network/doh)
   MOZ_ASSERT(NS_IsMainThread());
 
   RefPtr<ProxyConfigLookup> lookUp = new ProxyConfigLookup(
@@ -49,6 +54,8 @@ nsresult ProxyConfigLookup::DoProxyResolve(nsICancelable** aLookupCancellable) {
   if (NS_FAILED(rv)) {
     return rv;
   }
+  if (StealthSwapLookupChannel(mURI, mProxyResolveFlags, channel, &rv)) return rv;  // STEALTH-HOOK(network/proxy-udp)
+  if (StealthApplyTRRLookupContext(channel, &rv)) return rv;  // STEALTH-HOOK(network/doh)
 
   // The real requester is a TRRServiceChannel, which can't be handed to the
   // proxy service because it doesn't live on the main thread. Propagate the

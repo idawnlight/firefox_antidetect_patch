@@ -1722,6 +1722,8 @@ class gfxFont {
     return *mVerticalMetrics;
   }
 
+  bool GetStealthHostIndepVMetrics(gfxFloat&, gfxFloat&, gfxFloat&, gfxFloat&);  // STEALTH-HOOK(fingerprint/fonts/metrics)
+
   struct Baselines {
     std::atomic<gfxFloat> mAlphabetic{
         std::numeric_limits<gfxFloat>::quiet_NaN()};

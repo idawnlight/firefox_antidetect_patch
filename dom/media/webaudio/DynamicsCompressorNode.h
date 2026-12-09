@@ -13,6 +13,8 @@ namespace mozilla::dom {
 class AudioContext;
 struct DynamicsCompressorOptions;
 
+float StealthPerturbCompressorReduction(float aReduction);  // STEALTH-HOOK(fingerprint/audio/noise)
+
 class DynamicsCompressorNode final : public AudioNode {
  public:
   static already_AddRefed<DynamicsCompressorNode> Create(
@@ -51,6 +53,7 @@ class DynamicsCompressorNode final : public AudioNode {
 
   void SetReduction(float aReduction) {
     MOZ_ASSERT(NS_IsMainThread());
+    aReduction = StealthPerturbCompressorReduction(aReduction);  // STEALTH-HOOK(fingerprint/audio/noise)
     mReduction = aReduction;
   }
 

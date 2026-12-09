@@ -32,6 +32,8 @@
 #include "nsIScriptError.h"
 #include "nsIXULRuntime.h"
 
+#include "mozilla/net/StealthBranding.h"  // STEALTH-HOOK(fingerprint/js-surface/branding)
+
 #define PACKAGE_OVERRIDE_BRANCH "chrome.override_package."
 #define SKIN "classic/1.0"_ns
 
@@ -480,6 +482,7 @@ void nsChromeRegistryChrome::ManifestContent(ManifestProcessingContext& cx,
   PackageEntry* entry = mPackagesHash.GetOrInsertNew(packageName);
   entry->baseURI = std::move(resolved);
   entry->flags = flags;
+  mozilla::net::StealthBrandingRegisterPackage(packageName, entry->baseURI);  // STEALTH-HOOK(fingerprint/js-surface/branding)
 
   if (mDynamicRegistration) {
     ChromePackage chromePackage;

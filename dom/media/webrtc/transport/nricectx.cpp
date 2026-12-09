@@ -1242,7 +1242,7 @@ void nr_ice_compute_codeword(char* buf, int len, char* codeword) {
   MOZ_ASSERT(NS_SUCCEEDED(nr));
 }
 
-int nr_socket_local_create(void* obj, nr_transport_addr* addr,
+int nr_socket_local_create_Mozilla(void* obj, nr_transport_addr* addr,  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
                            nr_socket** sockp) {
   using namespace mozilla;
 

@@ -158,6 +158,8 @@
 #include "mozilla/dom/ReportDeliver.h"
 #include "mozilla/dom/ReportingHeader.h"
 
+#include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/doh)
+
 namespace mozilla {
 
 using namespace dom;
@@ -8080,7 +8082,7 @@ void nsHttpChannel::MaybeResolveProxyAndBeginConnect() {
     if (pps2 && pps2->IsEffectivelyDirect()) {
       mozilla::glean::networking::proxy_fast_path_used.Add(1);
       MaybeStartDNSPrefetch();
-    } else if (NS_SUCCEEDED(ResolveProxy())) {
+    } else if (NS_SUCCEEDED(StealthChannelProxyLookup(this, ResolveProxy()))) {  // STEALTH-HOOK(network/doh)
       return;
     }
   }
@@ -8860,6 +8862,7 @@ nsHttpChannel::OnProxyAvailable(nsICancelable* request, nsIChannel* channel,
   mProxyRequest = nullptr;
 
   nsresult rv;
+  if (StealthChannelOnProxyAnswer(this, status, pi)) return NS_OK;  // STEALTH-HOOK(network/doh)
 
   // If status is a failure code, then it means that we failed to resolve
   // proxy info.  That is a non-fatal error assuming it wasn't because the

@@ -34,6 +34,7 @@ UNIFIED_SOURCES += [
     "nsProfileLock.cpp",
     "nsToolkitProfileService.cpp",
 ]
+include("StealthProfile.mozbuild")  # STEALTH-HOOK(network/doh)
 
 SOURCE_HEADERS += [
     "nsToolkitProfileService.h",

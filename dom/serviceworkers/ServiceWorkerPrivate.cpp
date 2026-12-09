@@ -94,6 +94,8 @@
 #include "nsStringStream.h"
 #include "nsThreadUtils.h"
 
+#include "StealthServiceWorkerDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/workers)
+
 extern mozilla::LazyLogModule sWorkerTelemetryLog;
 
 #ifdef LOG
@@ -1984,6 +1986,7 @@ void ServiceWorkerPrivate::RefreshRemoteWorkerData(
   serviceWorkerData.descriptor() = mInfo->Descriptor().ToIPC();
   serviceWorkerData.registrationDescriptor() =
       aRegistration->Descriptor().ToIPC();
+  StealthWorkerDeclaration(mInfo->Principal(), mRemoteWorkerData);  // STEALTH-HOOK(fingerprint/locale-time/workers)
 }
 
 RefPtr<FetchServicePromises> ServiceWorkerPrivate::SetupNavigationPreload(

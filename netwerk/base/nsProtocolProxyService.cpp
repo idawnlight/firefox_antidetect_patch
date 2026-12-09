@@ -40,6 +40,8 @@
 #include "nsThreadUtils.h"
 #include "prnetdb.h"
 
+#include "StealthSocksCredentials.h"  // STEALTH-HOOK(network/socks)
+
 //----------------------------------------------------------------------------
 
 namespace mozilla {
@@ -1005,6 +1007,7 @@ nsProtocolProxyService::GetName(nsACString& aName) {
 
 void nsProtocolProxyService::PrefsChanged(nsIPrefBranch* prefBranch,
                                           const char* pref) {
+  StealthSocksPrefsChanged(prefBranch, pref, mSOCKSProxyUsername, mSOCKSProxyPassword);  // STEALTH-HOOK(network/socks)
   nsresult rv = NS_OK;
   bool reloadPAC = false;
   nsAutoCString tempString;
@@ -2316,7 +2319,7 @@ nsresult nsProtocolProxyService::Resolve_Internal(nsIChannel* channel,
   }
 
   if (type) {
-    rv = NewProxyInfo_Internal(type, *host, port, ""_ns, ""_ns, ""_ns, ""_ns,
+    rv = NewProxyInfo_Internal(type, *host, port, ""_ns, mSOCKSProxyUsername, mSOCKSProxyPassword, ""_ns,  // STEALTH-HOOK(network/socks)
                                ""_ns, proxyFlags, UINT32_MAX, nullptr, flags,
                                result);
     if (NS_FAILED(rv)) return rv;

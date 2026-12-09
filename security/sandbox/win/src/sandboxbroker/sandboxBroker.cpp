@@ -54,6 +54,8 @@
 #include "sandbox/win/src/sandbox.h"
 #include "sandbox/win/src/security_level.h"
 
+#include "StealthSandboxBranding.h"  // STEALTH-HOOK(fingerprint/js-surface/branding)
+
 #define SANDBOX_SUCCEED_OR_CRASH(x)                                   \
   do {                                                                \
     sandbox::ResultCode result = (x);                                 \
@@ -1205,6 +1207,7 @@ void SandboxBroker::SetSecurityLevelForContentProcess(int32_t aSandboxLevel,
     // Add rule to allow read access to the chrome directory within profile.
     AddCachedDirRule(config, sandbox::FileSemantics::kAllowReadonly,
                      sProfileDir, u"\\chrome\\*"_ns);
+    StealthBrandingAddReadRule(config);  // STEALTH-HOOK(fingerprint/js-surface/branding)
 
     // Add rule to allow read access to the extensions directory within profile.
     AddCachedDirRule(config, sandbox::FileSemantics::kAllowReadonly,

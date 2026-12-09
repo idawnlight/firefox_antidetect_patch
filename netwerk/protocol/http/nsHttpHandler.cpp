@@ -112,6 +112,8 @@
 //-----------------------------------------------------------------------------
 #include "mozilla/net/HttpChannelChild.h"
 
+#include "StealthAcceptLanguage.h"  // STEALTH-HOOK(fingerprint/locale-time/accept-language)
+
 #define UA_PREF_PREFIX "general.useragent."
 #ifdef XP_WIN
 #  define UA_SPARE_PLATFORM
@@ -770,7 +772,7 @@ nsresult nsHttpHandler::AddStandardRequestHeaders(
 
   if (!aLanguageOverride.IsEmpty()) {
     nsAutoCString acceptLanguage;
-    acceptLanguage.Assign(aLanguageOverride.get());
+    acceptLanguage.Assign(StealthPrepareAcceptLanguages(aLanguageOverride.get()));  // STEALTH-HOOK(fingerprint/locale-time/accept-language)
     rv = request->SetHeader(nsHttp::Accept_Language, acceptLanguage, false,
                             nsHttpHeaderArray::eVarietyRequestOverride);
     if (NS_FAILED(rv)) return rv;

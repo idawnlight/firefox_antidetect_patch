@@ -230,6 +230,8 @@
 // relative to the max screen height/width
 #define RELATIVE_SCALEFACTOR 0.0925f
 
+#include "StealthJugglerAck.h"  // STEALTH-HOOK(automation/input)
+
 using namespace mozilla;
 using namespace mozilla::css;
 using namespace mozilla::dom;
@@ -7401,6 +7403,7 @@ nsresult PresShell::HandleEvent(nsIFrame* aFrameForPresShell,
                                 WidgetGUIEvent* aGUIEvent,
                                 bool aDontRetargetEvents,
                                 nsEventStatus* aEventStatus) {
+  StealthJugglerMouseAck jugglerMouseAck(aGUIEvent);  // STEALTH-HOOK(automation/input)
   MOZ_ASSERT(aGUIEvent);
 
   RecordModifiers(aGUIEvent);

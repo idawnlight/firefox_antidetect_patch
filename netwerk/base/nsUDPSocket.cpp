@@ -34,6 +34,9 @@
 #include "private/pprio.h"
 #include "prnetdb.h"
 
+#include "StealthPcUdpProxy.h"  // STEALTH-HOOK(network/proxy-udp)
+#include "nsSOCKSUDPIOLayer.h"  // STEALTH-HOOK(network/proxy-udp)
+
 #if defined(FUZZING)
 #  include "FuzzyLayer.h"
 #  include "mozilla/StaticPrefs_fuzzing.h"
@@ -618,6 +621,9 @@ nsUDPSocket::InitWithAddress(const NetAddr* aAddr, nsIPrincipal* aPrincipal,
     return NS_ERROR_FAILURE;
   }
 
+  if (StealthSocksUdpLayerFailed(mFD, mSocksProxy)) goto fail;  // STEALTH-HOOK(network/proxy-udp)
+  if (mPcUdpProxy && NS_FAILED(nsSOCKSUDPIOLayerPushOnUnbornSocket(mFD, mPcUdpProxy))) goto fail;  // STEALTH-HOOK(network/proxy-udp)
+
 #ifdef FUZZING
   if (StaticPrefs::fuzzing_necko_enabled()) {
     rv = AttachFuzzyIOLayer(mFD);
@@ -656,9 +662,17 @@ nsUDPSocket::InitWithAddress(const NetAddr* aAddr, nsIPrincipal* aPrincipal,
   NetAddrToPRNetAddr(aAddr, &addr);
 
   if (PR_Bind(mFD, &addr) != PR_SUCCESS) {
+    PRErrorCode bindErr = PR_GetError();
     NS_WARNING("failed to bind socket");
+    if (bindErr == PR_ADDRESS_IN_USE_ERROR ||
+        bindErr == PR_ADDRESS_NOT_AVAILABLE_ERROR ||
+        bindErr == PR_NO_ACCESS_RIGHTS_ERROR) {
+      Close();
+      return NS_ERROR_SOCKET_ADDRESS_IN_USE;
+    }
     goto fail;
   }
+  StealthSocksUdpBorn(mFD);  // STEALTH-HOOK(network/proxy-udp)
 
   // get the resulting socket address, which may be different than what
   // we passed to bind.
@@ -1263,6 +1277,7 @@ nsUDPSocket::SendWithAddress(const NetAddr* aAddr, const uint8_t* aData,
 
 int64_t nsUDPSocket::GetFileDescriptor() {
   MOZ_ASSERT(OnSocketThread(), "not on socket thread");
+  if (StealthSocksUdpHasNoHandle(mFD)) return -1;  // STEALTH-HOOK(network/proxy-udp)
   return PR_FileDesc2NativeHandle(mFD);
 }
 

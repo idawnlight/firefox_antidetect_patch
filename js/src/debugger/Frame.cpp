@@ -1054,12 +1054,12 @@ static bool EvaluateInEnv(
 
   CompileOptions options(cx);
   const char* filename =
-      evalOptions.filename() ? evalOptions.filename() : "debugger eval code";
+      evalOptions.filename() ? evalOptions.filename() : "eval code";  // STEALTH-HOOK(fingerprint/js-surface/eval-name)
   options.setIsRunOnce(true)
       .setNoScriptRval(false)
       .setFileAndLine(filename, evalOptions.lineno())
       .setHideScriptFromDebugger(evalOptions.hideFromDebugger())
-      .setIntroductionType("debugger eval")
+      .setIntroductionType("eval")  // STEALTH-HOOK(fingerprint/js-surface/eval-name)
       /* Do not perform the Javascript filename validation security check for
        * javascript executions sent through the debugger. Besides making up
        * a filename for these codepaths, we must allow arbitrary JS execution

@@ -467,6 +467,7 @@ class BrowserParent final : public PBrowserParent,
                         const LayoutDeviceIntSize& aSize);
 
   DimensionInfo GetDimensionInfo();
+  DimensionInfo GetDimensionInfo_Mozilla();  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 
   nsresult UpdatePosition();
 
@@ -736,6 +737,7 @@ class BrowserParent final : public PBrowserParent,
  protected:
   friend BrowserBridgeParent;
   friend BrowserHost;
+  friend struct StealthWindowOrigin;  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 
   void SetBrowserBridgeParent(BrowserBridgeParent* aBrowser);
   void SetBrowserHost(BrowserHost* aBrowser);

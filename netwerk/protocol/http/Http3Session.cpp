@@ -37,6 +37,8 @@
 #include "nsThreadUtils.h"
 #include "sslerr.h"
 
+#include "StealthHttp3Socks.h"  // STEALTH-HOOK(network/proxy-udp)
+
 namespace mozilla::net {
 
 extern const nsCString& TRRProviderKey();
@@ -169,7 +171,7 @@ nsresult Http3Session::Init(nsHttpConnectionInfo* aConnInfo,
   }
 
   mUseNSPRForIO =
-      StaticPrefs::network_http_http3_use_nspr_for_io() || aIsTunnel;
+      StealthUseNsprForSocksUdp(aConnInfo, StaticPrefs::network_http_http3_use_nspr_for_io() || aIsTunnel);  // STEALTH-HOOK(network/proxy-udp)
 
   uint32_t idleTimeout = StaticPrefs::network_http_http3_idle_timeout();
 

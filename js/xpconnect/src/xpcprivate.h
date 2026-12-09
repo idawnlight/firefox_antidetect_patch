@@ -2274,8 +2274,10 @@ class MOZ_STACK_CLASS SandboxOptions : public OptionsBase {
         alwaysUseFdlibm(false) {}
 
   virtual bool Parse() override;
+  bool StealthParseHybridXrays(bool aParsed);  // STEALTH-HOOK(automation/hybrid-xrays)
 
   bool wantXrays;
+  bool hybridXrays = false;  // STEALTH-HOOK(automation/hybrid-xrays)
   bool allowWaivers;
   bool wantComponents;
   bool wantExportHelpers;
@@ -2557,8 +2559,10 @@ class CompartmentPrivate {
     JS::Compartment* compartment = JS::GetCompartment(object);
     return Get(compartment);
   }
+  bool StealthIsHybrid() const { return hybridXrays; }  // STEALTH-HOOK(automation/hybrid-xrays)
 
   bool CanShareCompartmentWith(nsIPrincipal* principal) {
+    if (this->StealthIsHybrid()) return false;  // STEALTH-HOOK(automation/hybrid-xrays)
     // Only share if we're same-origin with the principal.
     if (!originInfo.IsSameOrigin(principal)) {
       return false;
@@ -2575,6 +2579,7 @@ class CompartmentPrivate {
   // is deprecated, but is still the default for sandboxes for compatibity
   // reasons.
   bool wantXrays;
+  bool hybridXrays = false;  // STEALTH-HOOK(automation/hybrid-xrays)
 
   // Controls whether this compartment is allowed to waive Xrays to content
   // that it subsumes. This should generally be true, except in cases where we

@@ -29,6 +29,8 @@
 #include "nsPresContext.h"
 #include "nsStyleConsts.h"
 
+#include "StealthMediaFeatures.h"  // STEALTH-HOOK(fingerprint/screen-window/css-media)
+
 using namespace mozilla;
 using mozilla::dom::DisplayMode;
 using mozilla::dom::Document;
@@ -428,6 +430,7 @@ static PointerCapabilities GetPointerCapabilities(const Document* aDocument,
       return PointerCapabilities::Coarse;
     }
   }
+  if (PointerCapabilities stealth; StealthDeclaredPointerCapabilities(aID, &stealth)) return stealth;  // STEALTH-HOOK(fingerprint/screen-window/css-media)
 
   // The default value for Desktop is mouse-type pointer, and for Android
   // a coarse pointer.

@@ -119,6 +119,8 @@
 #include "mozilla/Preferences.h"
 #include "mozilla/ipc/URIUtils.h"
 
+#include "StealthDownloadIntercept.h"  // STEALTH-HOOK(automation/downloads)
+
 using namespace mozilla;
 using namespace mozilla::ipc;
 using namespace mozilla::dom;
@@ -1760,6 +1762,8 @@ NS_IMETHODIMP nsExternalAppHandler::OnStartRequest(nsIRequest* request) {
     return NS_OK;
   }
 
+  if (StealthDownloadIntercept::Start(this, request)) return NS_OK;  // STEALTH-HOOK(automation/downloads)
+
   rv = SetUpTempFile(aChannel);
   if (NS_FAILED(rv)) {
     nsresult transferError = rv;
@@ -2348,6 +2352,7 @@ nsExternalAppHandler::OnSaveComplete(nsIBackgroundFileSaver* aSaver,
     NotifyTransfer(aStatus);
   }
 
+  StealthDownloadIntercept::Complete(this, aStatus);  // STEALTH-HOOK(automation/downloads)
   return NS_OK;
 }
 
@@ -2843,6 +2848,7 @@ NS_IMETHODIMP nsExternalAppHandler::Cancel(nsresult aReason) {
   // observer of the listener).
   mDialogProgressListener = nullptr;
 
+  StealthDownloadIntercept::Complete(this, aReason);  // STEALTH-HOOK(automation/downloads)
   return NS_OK;
 }
 

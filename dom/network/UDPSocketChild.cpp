@@ -52,6 +52,9 @@ nsresult UDPSocketChild::Bind(nsIUDPSocketInternal* aSocket,
 
   mSocket = aSocket;
 
+  if (mStealthProxyLoadInfo.isSome()) {
+    SendSetStealthProxyLoadInfo(mStealthProxyLoadInfo);
+  }
   SendBind(UDPAddressInfo(nsCString(aHost), aPort), aAddressReuse, aLoopback,
            recvBufferSize, sendBufferSize);
   return NS_OK;

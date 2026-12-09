@@ -91,6 +91,8 @@
 #  include "mozilla/widget/nsWindow.h"
 #endif /* ANDROID */
 
+#include "../../docshell/base/StealthNavigationEvents.h"  // STEALTH-HOOK(automation/navigation)
+
 mozilla::LazyLogModule gDocumentChannelLog("DocumentChannel");
 #define LOG(fmt) MOZ_LOG(gDocumentChannelLog, mozilla::LogLevel::Verbose, fmt)
 
@@ -221,6 +223,7 @@ static auto CreateDocumentLoadInfo(CanonicalBrowsingContext* aBrowsingContext,
       aLoadState->HasLoadFlags(nsIWebNavigation::LOAD_FLAGS_FROM_EXTERNAL));
   loadInfo->SetIsMetaRefresh(aLoadState->IsMetaRefresh());
 
+  loadInfo->SetJugglerLoadIdentifier(aLoadState->GetLoadIdentifier());  // STEALTH-HOOK(automation/navigation)
   return loadInfo.forget();
 }
 
@@ -2472,6 +2475,7 @@ bool DocumentLoadListener::MaybeTriggerProcessSwitch(
 void DocumentLoadListener::TriggerProcessSwitch(
     CanonicalBrowsingContext* aContext,
     const NavigationIsolationOptions& aOptions, bool aIsNewTab) {
+  StealthNotifyNavigationMoved(aContext, mContentParent, mLoadIdentifier, mIsDocumentLoad, aIsNewTab);  // STEALTH-HOOK(automation/navigation)
   MOZ_DIAGNOSTIC_ASSERT(aIsNewTab || aContext->IsOwnedByProcess(
                                          GetContentProcessId(mContentParent)),
                         "not owned by creator process anymore?");

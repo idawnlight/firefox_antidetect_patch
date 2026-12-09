@@ -566,11 +566,13 @@ class gfxFontUtils {
   // helper to get family name from name table
   static nsresult GetFamilyNameFromTable(hb_blob_t* aNameTable,
                                          nsACString& aFamilyName);
+  static const mozilla::SFNTHeader* FindSfntOffset(const void* aFontData, uint32_t aFaceIndex);  // STEALTH-HOOK(fingerprint/fonts/bundle)
 
   // Find the table directory entry for a given table tag, in a (validated)
   // buffer of 'sfnt' data. Returns null if the tag is not present.
   static mozilla::TableDirEntry* FindTableDirEntry(const void* aFontData,
                                                    uint32_t aTableTag);
+  static mozilla::TableDirEntry* FindTableDirEntry(const void* aFontData, uint32_t aTableTag, uint32_t aFaceIndex);  // STEALTH-HOOK(fingerprint/fonts/bundle)
 
   // Return a blob that wraps a table found within a buffer of font data.
   // The blob does NOT own its data; caller guarantees that the buffer
@@ -580,6 +582,7 @@ class gfxFontUtils {
   // caller is responsible to do any sanitization/validation necessary.
   static hb_blob_t* GetTableFromFontData(const void* aFontData,
                                          uint32_t aTableTag);
+  static hb_blob_t* GetTableFromFontData(const void* aFontData, uint32_t aTableTag, uint32_t aFaceIndex);  // STEALTH-HOOK(fingerprint/fonts/bundle)
 
   // create a new name table and build a new font with that name table
   // appended on the end, returns true on success

@@ -152,6 +152,8 @@ static const uint32_t kDefaultGlyphCacheSize = -1;
 #include "nscore.h"  // for NS_FREE_PERMANENT_DATA
 #include "prsystem.h"
 
+#include "mozilla/webgpu/StealthWebGPUDeclaration.h"  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
+
 using namespace mozilla;
 using namespace mozilla::layers;
 using namespace mozilla::gl;
@@ -3260,7 +3262,8 @@ void gfxPlatform::InitWebGPUConfig() {
     featureExternalTexture.Disable(FeatureStatus::Blocklisted, message.get(),
                                    failureId);
   }
-#if !defined(XP_WIN) && !defined(XP_MACOSX)
+  mozilla::webgpu::StealthWebGPUPlatformInit();  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
+#if !defined(XP_WIN) && !defined(XP_MACOSX) && 0  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
   featureExternalTexture.ForceDisable(
       FeatureStatus::Blocked,
       "WebGPU external textures are not supported on this Operating System",

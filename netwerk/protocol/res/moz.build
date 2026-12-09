@@ -19,6 +19,7 @@ EXPORTS.mozilla.net += [
     "SubstitutingProtocolHandler.h",
     "SubstitutingURL.h",
 ]
+EXPORTS.mozilla.net += ["StealthBranding.h"]  # STEALTH-HOOK(fingerprint/js-surface/branding)
 
 EXPORTS += [
     "nsResProtocolHandler.h",
@@ -33,6 +34,9 @@ UNIFIED_SOURCES += [
     "RemoteStreamGetter.cpp",
     "SubstitutingProtocolHandler.cpp",
 ]
+UNIFIED_SOURCES += ["StealthBranding.cpp"]  # STEALTH-HOOK(fingerprint/js-surface/branding)
+
+TEST_DIRS += ["gtest"]  # STEALTH-HOOK(fingerprint/js-surface/branding)
 
 include("/ipc/chromium/chromium-config.mozbuild")
 

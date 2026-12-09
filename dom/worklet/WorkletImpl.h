@@ -14,6 +14,8 @@
 #include "mozilla/ipc/PBackgroundSharedTypes.h"
 #include "nsRFPService.h"
 
+#include "nsString.h"  // STEALTH-HOOK(fingerprint/locale-time/workers)
+
 class nsPIDOMWindowInner;
 class nsIPrincipal;
 class nsIRunnable;
@@ -31,6 +33,7 @@ class WorkletThread;
 class WorkletLoadInfo {
  public:
   explicit WorkletLoadInfo(nsPIDOMWindowInner* aWindow);
+  friend struct StealthWorkletAccess;  // STEALTH-HOOK(fingerprint/locale-time/workers)
 
   uint64_t OuterWindowID() const { return mOuterWindowID; }
   uint64_t InnerWindowID() const { return mInnerWindowID; }
@@ -38,6 +41,7 @@ class WorkletLoadInfo {
  private:
   // Modified only in constructor.
   uint64_t mOuterWindowID;
+  std::pair<nsCString, nsString> mStealthDeclared;  // STEALTH-HOOK(fingerprint/locale-time/workers)
   const uint64_t mInnerWindowID;
 };
 

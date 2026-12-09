@@ -46,6 +46,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "nsIDNSListener.h"
 #include "nsIDNSService.h"
 
+#include "StealthIceResolverContext.h"  // STEALTH-HOOK(network/doh)
+
 typedef struct nr_resolver_ nr_resolver;
 typedef struct nr_resolver_vtbl_ nr_resolver_vtbl;
 typedef struct nr_transport_addr_ nr_transport_addr;
@@ -63,7 +65,9 @@ class NrIceResolver {
   nsresult Init();
   nr_resolver* AllocateResolver();
   void DestroyResolver();
+  const OriginAttributes& GetOriginAttributes() const;  // STEALTH-HOOK(network/doh)
   NS_INLINE_DECL_THREADSAFE_REFCOUNTING(NrIceResolver)
+  void SetOriginAttributes(const OriginAttributes& aAttrs);  // STEALTH-HOOK(network/doh)
 
   int resolve(nr_resolver_resource* resource,
               int (*cb)(void* cb_arg, nr_transport_addr* addr), void* cb_arg,
@@ -106,6 +110,7 @@ class NrIceResolver {
   };
 
   nr_resolver_vtbl* vtbl_;
+  OriginAttributes mAttrs;  // STEALTH-HOOK(network/doh)
   nsCOMPtr<nsIEventTarget> sts_thread_;
   nsCOMPtr<nsIDNSService> dns_;
 #ifdef DEBUG

@@ -20,6 +20,8 @@
 #include "nsXULAppAPI.h"
 #include "WinUtils.h"
 
+#include "StealthOwnBinaries.h"  // STEALTH-HOOK(platform/untrusted-modules)
+
 // Some utility functions
 
 static LONGLONG GetQPCFreq() {
@@ -117,7 +119,7 @@ void ModuleRecord::GetVersionAndVendorInfo(const nsAString& aPath) {
   // WinVerifyTrust is too slow and of limited utility for our purposes, so
   // we pass SkipTrustVerification here to avoid it.
   bool hasNestedMicrosoftSignature = false;
-  UniquePtr<wchar_t[]> signedBy(dllSvc->GetBinaryOrgName(
+  UniquePtr<wchar_t[]> signedBy(StealthSignatureLookupUnlessOwn(aPath, dllSvc)->GetBinaryOrgName(  // STEALTH-HOOK(platform/untrusted-modules)
       PromiseFlatString(aPath).get(), &hasNestedMicrosoftSignature,
       AuthenticodeFlags::SkipTrustVerification));
   if (signedBy) {

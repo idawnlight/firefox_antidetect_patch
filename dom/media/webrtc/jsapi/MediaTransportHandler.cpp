@@ -45,6 +45,9 @@
 #include "nss.h"  // For NSS_NoDB_Init
 #include "sdp/SdpAttribute.h"
 #include "transport/runnable_utils.h"
+
+#include "transport/StealthIceResolverContext.h"  // STEALTH-HOOK(network/doh)
+
 #define MEDIA_TRANSPORT_HANDLER_PACKET_RECEIVED(aPacket)              \
   PROFILER_MARKER_TEXT("WebRTC Packet Received", MEDIA_RT, {},        \
                        ProfilerString8View::WrapNullTerminatedString( \
@@ -964,6 +967,7 @@ void MediaTransportImplNicer::SetProxyConfig(
     return;  // Probably due to XPCOM shutdown
   }
 
+  StealthIceResolverSetContext(mDNSResolver, aProxyConfig);  // STEALTH-HOOK(network/doh)
   mIceCtx->SetProxyConfig(std::move(aProxyConfig));
 }
 

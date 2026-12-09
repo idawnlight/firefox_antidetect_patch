@@ -11,6 +11,8 @@
 
 #include "2D.h"
 
+#include <string>  // STEALTH-HOOK(fingerprint/fonts/bundle)
+
 namespace mozilla::gfx {
 
 class ScaledFontDWrite;
@@ -26,6 +28,7 @@ class UnscaledFontDWrite final : public UnscaledFont {
 
   const RefPtr<IDWriteFontFace>& GetFontFace() const { return mFontFace; }
   const RefPtr<IDWriteFont>& GetFont() const { return mFont; }
+  void StealthSeedFilePath(const std::wstring& aPath);  // STEALTH-HOOK(fingerprint/fonts/bundle)
 
   bool GetFontFileData(FontFileDataOutput aDataCallback, void* aBaton) override;
 
@@ -40,6 +43,7 @@ class UnscaledFontDWrite final : public UnscaledFont {
       const wr::FontVariation* aVariations, uint32_t aNumVariations) override;
 
   bool GetFontDescriptor(FontDescriptorOutput aCb, void* aBaton) override;
+  bool StealthGetSeededDescriptor(FontDescriptorOutput aCb, void* aBaton);  // STEALTH-HOOK(fingerprint/fonts/bundle)
 
   static already_AddRefed<UnscaledFont> CreateFromFontDescriptor(
       const uint8_t* aData, uint32_t aDataLength, uint32_t aIndex);

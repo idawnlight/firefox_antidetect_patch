@@ -263,6 +263,8 @@
 #include "nsIDocumentViewerPrint.h"
 #include "nsIWebBrowserPrint.h"
 
+#include "StealthNavigation.h"  // STEALTH-HOOK(automation/navigation)
+
 using namespace mozilla;
 using namespace mozilla::dom;
 using namespace mozilla::net;
@@ -9333,6 +9335,7 @@ nsresult nsDocShell::InternalLoad(nsDocShellLoadState* aLoadState,
   attrs.SetFirstPartyDomain(isTopLevelDoc, aLoadState->URI());
 
   nsCOMPtr<nsIRequest> req;
+  StealthNavigationLoad stealthLoad(this, aLoadState);  // STEALTH-HOOK(automation/navigation)
   rv = DoURILoad(aLoadState, aCacheKey, getter_AddRefs(req));
 
   if (NS_SUCCEEDED(rv)) {
@@ -9342,6 +9345,7 @@ nsresult nsDocShell::InternalLoad(nsDocShellLoadState* aLoadState,
   }
 
   if (NS_FAILED(rv)) {
+    stealthLoad.Failed(rv);  // STEALTH-HOOK(automation/navigation)
     nsCOMPtr<nsIChannel> chan(do_QueryInterface(req));
     UnblockEmbedderLoadEventForFailure();
 
@@ -12431,9 +12435,12 @@ class OnLinkClickEvent : public CancelableRunnable, public SupportsWeakPtr {
       if (!mLoadState->HasSourceElement()) {
         mLoadState->SetSourceElement(mContent->AsElement());
       }
+      mStealth.StealthSetRunning(true);  // STEALTH-HOOK(automation/navigation)
       mHandler->OnLinkClickSync(mContent, mLoadState, mNoOpenerImplied,
                                 mTriggeringPrincipal);
+      mStealth.StealthSetRunning(false);  // STEALTH-HOOK(automation/navigation)
     }
+    mStealth.Done(mContent);  // STEALTH-HOOK(automation/navigation)
     return NS_OK;
   }
 
@@ -12442,6 +12449,7 @@ class OnLinkClickEvent : public CancelableRunnable, public SupportsWeakPtr {
     // Don't clear mLoadState, etc. here since this can be called
     // from the OnLinkClickSync() above, and we might be holding
     // the last references to them.
+    mStealth.StealthCancelled(mContent);  // STEALTH-HOOK(automation/navigation)
     return NS_OK;
   }
 
@@ -12451,6 +12459,7 @@ class OnLinkClickEvent : public CancelableRunnable, public SupportsWeakPtr {
   RefPtr<nsDocShellLoadState> mLoadState;
   nsCOMPtr<nsIPrincipal> mTriggeringPrincipal;
   bool mNoOpenerImplied;
+  StealthLinkClickAfter mStealth;  // STEALTH-HOOK(automation/navigation)
   bool mCancelled = false;
 };
 
@@ -12495,6 +12504,7 @@ nsresult nsDocShell::OnFormSubmit(HTMLFormElement* aForm,
   RefPtr<nsIRunnable> runnable = ev;
   nsresult rv = Dispatch(runnable.forget());
   NS_ENSURE_SUCCESS(rv, rv);
+  StealthLinkClickBefore(aForm);  // STEALTH-HOOK(automation/navigation)
 
   nsDocShell* targetDocShell = this;
   if (!aLoadState->Target().IsEmpty()) {
@@ -12645,7 +12655,10 @@ nsresult nsDocShell::OnLinkClick(
   }
 
   RefPtr<nsIRunnable> runnable = ev;
-  return Dispatch(runnable.forget());
+  nsresult rv = Dispatch(runnable.forget());
+  NS_ENSURE_SUCCESS(rv, rv);
+  StealthLinkClickBefore(aContent);  // STEALTH-HOOK(automation/navigation)
+  return NS_OK;
 }
 
 bool nsDocShell::ShouldOpenInBlankTarget(const nsAString& aOriginalTarget,

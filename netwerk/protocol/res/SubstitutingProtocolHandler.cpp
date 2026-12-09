@@ -677,7 +677,7 @@ nsresult SubstitutingProtocolHandler::HasSubstitution(
   return NS_OK;
 }
 
-nsresult SubstitutingProtocolHandler::ResolveURI(nsIURI* uri,
+nsresult SubstitutingProtocolHandler::ResolveURI_Mozilla(nsIURI* uri,  // STEALTH-HOOK(fingerprint/js-surface/branding)
                                                  nsACString& result) {
   nsresult rv;
 

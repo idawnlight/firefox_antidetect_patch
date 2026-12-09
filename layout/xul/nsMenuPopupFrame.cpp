@@ -65,6 +65,8 @@
 #include "nsWidgetsCID.h"
 #include "nsXULPopupManager.h"
 
+#include "StealthMenuConsume.h"  // STEALTH-HOOK(automation/input)
+
 using namespace mozilla;
 using namespace mozilla::widget;
 using mozilla::dom::Document;
@@ -1947,6 +1949,7 @@ ConsumeOutsideClicksResult nsMenuPopupFrame::ConsumeOutsideClicks() {
       return ConsumeOutsideClicks_True;  // Consume outside clicks for combo
                                          // boxes on all platforms
     }
+    if (StealthWindowsMenuNeverConsumes(ni, parentContent)) return ConsumeOutsideClicks_Never;  // STEALTH-HOOK(automation/input)
 #if defined(XP_WIN)
     // Don't consume outside clicks for menus in Windows
     if (ni->Equals(nsGkAtoms::menu, kNameSpaceID_XUL) ||

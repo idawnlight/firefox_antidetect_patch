@@ -134,6 +134,8 @@
 #include "vm/Stack-inl.h"             // for AbstractFramePtr::script
 #include "wasm/WasmInstance-inl.h"    // for Instance::codeMeta()
 
+#include "debugger/StealthDebugger.h"  // STEALTH-HOOK(fingerprint/js-surface/debugger)
+
 namespace js {
 
 namespace frontend {
@@ -5050,16 +5052,19 @@ bool Debugger::addDebuggeeGlobal(JSContext* cx, Handle<GlobalObject*> global) {
     return false;
   }
 
+  mozilla::StealthDebuggerReadMode(cx, object, &invisibleDebuggee_);  // STEALTH-HOOK(fingerprint/js-surface/debugger)
   // There can be no GC past this point.
   JS::AutoAssertNoGC nogc;
 
   // (1)
   auto& globalDebuggers = global->getDebuggers(nogc);
+  if (!invisibleDebuggee_)  // STEALTH-HOOK(fingerprint/js-surface/debugger)
   if (!globalDebuggers.emplaceBack(this, debuggeeLink)) {
     ReportOutOfMemory(cx);
     return false;
   }
   auto globalDebuggersGuard = MakeScopeExit([&] { globalDebuggers.popBack(); });
+  mozilla::StealthDebuggerReleaseIfInvisible(invisibleDebuggee_, globalDebuggersGuard);  // STEALTH-HOOK(fingerprint/js-surface/debugger)
 
   // (2)
   if (!debuggees.put(global)) {
@@ -5081,6 +5086,7 @@ bool Debugger::addDebuggeeGlobal(JSContext* cx, Handle<GlobalObject*> global) {
     }
   });
 
+  if (invisibleDebuggee_) return mozilla::StealthDebuggerReleaseGuards(globalDebuggersGuard, debuggeesGuard, debuggeeZonesGuard);  // STEALTH-HOOK(fingerprint/js-surface/debugger)
   // (4)
   if (trackingAllocationSites) {
     Debugger::addAllocationsTracking(cx, global);
@@ -5183,6 +5189,7 @@ void Debugger::removeDebuggeeGlobal(JS::GCContext* gcx, GlobalObject* global,
   // the same zone. If after recomputing the debuggee zone set, this global's
   // zone is not in the set, then we must remove ourselves from the zone's
   // vector of observing debuggers.
+  if (!invisibleDebuggee_)  // STEALTH-HOOK(fingerprint/js-surface/debugger)
   globalDebuggersVector.erase(
       findDebuggerInVector(this, &globalDebuggersVector));
 

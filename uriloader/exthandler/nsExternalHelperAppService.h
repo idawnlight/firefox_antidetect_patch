@@ -293,11 +293,13 @@ class nsExternalHelperAppService : public nsIExternalHelperAppService,
    * Array for the files that should be deleted
    */
   nsCOMArray<nsIFile> mTemporaryFilesList;
+  nsCOMPtr<nsIDownloadInterceptor> mInterceptor;  // STEALTH-HOOK(automation/downloads)
   /**
    * Array for the files that should be deleted (for the temporary files
    * added during the private browsing mode)
    */
   nsCOMArray<nsIFile> mTemporaryPrivateFilesList;
+  friend class StealthDownloadIntercept;  // STEALTH-HOOK(automation/downloads)
   /*
    * Array for files downloaded in private browsing that should be deleted
    */
@@ -598,8 +600,10 @@ class nsExternalAppHandler final : public nsIStreamListener,
    * has been canceled or completes.
    */
   nsCOMPtr<nsITransfer> mTransfer;
+  bool mStealthIntercepted = false;  // STEALTH-HOOK(automation/downloads)
 
   nsCOMPtr<nsIHelperAppLauncherDialog> mDialog;
+  friend class StealthDownloadIntercept;  // STEALTH-HOOK(automation/downloads)
 
   /**
 

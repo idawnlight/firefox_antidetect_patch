@@ -40,6 +40,8 @@
 #include "nsVersionComparator.h"
 #include "nsXULAppAPI.h"
 
+#include "StealthGfxFeatureStatus.h"  // STEALTH-HOOK(platform/declaration-gate)
+
 #ifdef MOZ_WIDGET_ANDROID
 #  include "AndroidBuild.h"
 #  include "nsContentUtils.h"
@@ -589,6 +591,7 @@ GfxInfoBase::GetFeatureStatus(int32_t aFeature, nsACString& aFailureId,
     MOZ_ASSERT_UNREACHABLE("Checking retired feature!");
     return NS_ERROR_INVALID_ARG;
   }
+  if (mozilla::gfx::StealthGfxDeclaredStatus(this, aFeature, aFailureId, aStatus)) return NS_OK;  // STEALTH-HOOK(platform/declaration-gate)
 
   // Ignore the gfx.blocklist.all pref on release and beta.
 #if defined(RELEASE_OR_BETA)
@@ -1232,6 +1235,7 @@ nsresult GfxInfoBase::GetFeatureStatusImpl(
 NS_IMETHODIMP
 GfxInfoBase::GetFeatureSuggestedDriverVersion(int32_t aFeature,
                                               nsAString& aVersion) {
+  if (mozilla::gfx::StealthGfxSuggestedDriverVersion(aVersion)) return NS_OK;  // STEALTH-HOOK(platform/declaration-gate)
   nsCString version;
   if (GetPrefValueForDriverVersion(version)) {
     aVersion = NS_ConvertASCIItoUTF16(version);
@@ -1259,6 +1263,7 @@ GfxInfoBase::GetFeatureSuggestedDriverVersionStr(const nsAString& aFeature,
 
 void GfxInfoBase::EvaluateDownloadedBlocklist(
     nsTArray<RefPtr<GfxDriverInfo>>& aDriverInfo) {
+  if (mozilla::gfx::StealthGfxDeclarationActive()) return;  // STEALTH-HOOK(platform/declaration-gate)
   // If the list is empty, then we don't actually want to call
   // GetFeatureStatusImpl since we will use the static list instead. In that
   // case, all we want to do is make sure the pref is removed.

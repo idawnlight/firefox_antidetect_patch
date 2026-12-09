@@ -599,7 +599,7 @@ already_AddRefed<Promise> OffscreenCanvas::ToBlob(JSContext* aCx,
   return promise.forget();
 }
 
-already_AddRefed<gfx::SourceSurface> OffscreenCanvas::GetSurfaceSnapshot(
+already_AddRefed<gfx::SourceSurface> OffscreenCanvas::GetSurfaceSnapshotAsDrawn(  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
     gfxAlphaType* const aOutAlphaType) {
   if (!mCurrentContext) {
     return nullptr;

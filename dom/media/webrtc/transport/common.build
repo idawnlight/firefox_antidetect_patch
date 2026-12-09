@@ -30,6 +30,8 @@ transport_lcppsrcs = [
     "transportlayersrtp.cpp",
     "WebrtcTCPSocketWrapper.cpp",
 ]
+transport_lcppsrcs += ["StealthIceResolverContext.cpp"]  # STEALTH-HOOK(network/doh)
+transport_lcppsrcs += ["nr_stealth_network.cpp"]  # STEALTH-HOOK(fingerprint/webrtc/declared-network)
 
 transport_cppsrcs = [
     "/dom/media/webrtc/transport/%s" % s for s in sorted(transport_lcppsrcs)

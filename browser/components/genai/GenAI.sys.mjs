@@ -8,6 +8,8 @@ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 import { AIFeature } from "chrome://global/content/ml/AIFeature.sys.mjs";
 
+import { StealthContextScreenToReal } from "resource://gre/modules/StealthScreenMap.sys.mjs";  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   AIWindow:
@@ -1551,6 +1553,8 @@ export const GenAI = {
         }
         shortcutPanel.startDisplay(isSmartWindow);
 
+        data = StealthContextScreenToReal(browser.browsingContext, data);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+        // Position the shortcuts relative to the browser's top-left corner
         const screenYBase = data.screenYDevPx / devicePixelRatio;
         const screenX = data.screenXDevPx / devicePixelRatio;
 

@@ -14,6 +14,8 @@
 #include "nsIWifiListener.h"
 #include "nsIWifiMonitor.h"
 
+#include "mozilla/StealthGeolocation.h"  // STEALTH-HOOK(fingerprint/geolocation/no-host-provider)
+
 namespace mozilla::dom::geolocation {
 
 using namespace ABI::Windows::Foundation;
@@ -333,6 +335,7 @@ NS_IMPL_ISUPPORTS(LocationPermissionWifiScanListener, nsIWifiListener)
 //-----------------------------------------------------------------------------
 
 SystemGeolocationPermissionBehavior GetGeolocationPermissionBehavior() {
+  if (StealthSystemLocationDeclaredOn()) return SystemGeolocationPermissionBehavior::NoPrompt;  // STEALTH-HOOK(fingerprint/geolocation/no-host-provider)
   auto locationAccess = GetLocationAccess();
   if (SystemWillPromptForPermissionHint(locationAccess)) {
     return SystemGeolocationPermissionBehavior::SystemWillPromptUser;

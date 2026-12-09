@@ -26,6 +26,8 @@
 #include "nsSocketTransportService2.h"
 #include "nsString.h"
 
+#include "StealthWebrtcTcpSocket.h"  // STEALTH-HOOK(network/proxy-udp)
+
 namespace mozilla::net {
 
 class WebrtcTCPData {
@@ -226,6 +228,7 @@ nsresult WebrtcTCPSocket::DoProxyConfigLookup() {
   if (NS_WARN_IF(NS_FAILED(rv))) {
     return rv;
   }
+  if (StealthSwapTcpLookupChannel(this, channel, &rv)) return rv;  // STEALTH-HOOK(network/proxy-udp)
 
   rv = pps->AsyncResolve(channel,
                          nsIProtocolProxyService::RESOLVE_PREFER_HTTPS_PROXY |
@@ -270,6 +273,7 @@ NS_IMETHODIMP WebrtcTCPSocket::OnProxyAvailable(nsICancelable* aRequest,
     }
   }
 
+  if (StealthTcpSocketRefusesDirect(this, aResult, aProxyinfo)) return NS_OK;  // STEALTH-HOOK(network/proxy-udp)
   OpenWithoutHttpProxy(nullptr);
 
   return NS_OK;
@@ -334,6 +338,8 @@ void WebrtcTCPSocket::OpenWithoutHttpProxy(nsIProxyInfo* aSocksProxyInfo) {
     CloseWithReason(NS_ERROR_FAILURE);
     return;
   }
+
+  StealthTcpSocketBorn(this, &prAddr);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
 
   mozilla::net::NetAddr addr(&prAddr);
   rv = mTransport->Bind(&addr);

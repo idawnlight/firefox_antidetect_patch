@@ -33,3 +33,5 @@ FINAL_LIBRARY = "xul-gtest"
 SOURCE_HEADERS += [
     "DevTools.h",
 ]
+
+UNIFIED_SOURCES += ["TestStealthDebugger.cpp"]  # STEALTH-HOOK(fingerprint/js-surface/debugger)

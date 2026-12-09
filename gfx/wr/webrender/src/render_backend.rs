@@ -83,6 +83,8 @@ use crate::util::{MaxRect, Recycler, VecHelper, drain_filter};
 #[cfg(feature = "debugger")]
 use crate::debugger::DebugQueryKind;
 
+mod stealth_shared_fonts;  // STEALTH-HOOK(platform/webrender-memory)
+
 #[cfg_attr(feature = "capture", derive(Serialize))]
 #[cfg_attr(feature = "replay", derive(Deserialize))]
 #[derive(Copy, Clone)]
@@ -1003,6 +1005,7 @@ pub struct RenderBackend {
     /// from several pipelines - and so several documents and windows - live
     /// in one store and can be batched together.
     dl_stores: DlStores,
+    stealth_fonts: stealth_shared_fonts::RememberedFonts,  // STEALTH-HOOK(platform/webrender-memory)
     /// Ops for `dl_stores` from transactions that built no scene, per
     /// document, waiting for that document's next scene swap. The store may
     /// only advance together with a swap: the scene being drawn in the
@@ -1079,6 +1082,7 @@ impl RenderBackend {
             document_to_window: FastHashMap::default(),
             last_touched_window: None,
             dl_stores: DlStores::default(),
+            stealth_fonts: stealth_shared_fonts::RememberedFonts::empty(),  // STEALTH-HOOK(platform/webrender-memory)
             held_dl_updates: FastHashMap::default(),
             size_of_ops,
             namespace_alloc_by_client,
@@ -1092,6 +1096,7 @@ impl RenderBackend {
     /// the thread that ultimately owns them. The caller ships only
     /// [`ResourceCacheInit`] params across the api channel.
     pub fn register_window(&mut self, reg: Box<WindowRegistration>) {
+        stealth_shared_fonts::remember_fonts(self, &reg);  // STEALTH-HOOK(platform/webrender-memory)
         let WindowRegistration {
             id,
             result_tx,
@@ -1879,6 +1884,7 @@ impl RenderBackend {
         msg: SceneBuilderResult,
         frame_counter: &mut u32,
     ) -> RenderBackendStatus {
+        stealth_shared_fonts::clear_when_window_left(self, &msg);  // STEALTH-HOOK(platform/webrender-memory)
         tracy_rs::profile_scope!("sb_msg");
 
         match msg {

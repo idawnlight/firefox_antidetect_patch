@@ -146,6 +146,7 @@ int NrIceResolver::resolve(nr_resolver_resource* resource,
   RefPtr<PendingResolution> pr;
   nsIDNSService::DNSFlags resolve_flags = nsIDNSService::RESOLVE_DEFAULT_FLAGS;
   OriginAttributes attrs;
+  StealthIceResolverLookupAttributes(this, &attrs);  // STEALTH-HOOK(network/doh)
 
   if (resource->transport_protocol != IPPROTO_UDP &&
       resource->transport_protocol != IPPROTO_TCP) {

@@ -531,7 +531,7 @@ OffscreenCanvasDisplayHelper::TransformSurface(gfx::SourceSurface* aSurface,
 }
 
 already_AddRefed<gfx::SourceSurface>
-OffscreenCanvasDisplayHelper::GetSurfaceSnapshot() {
+OffscreenCanvasDisplayHelper::GetSurfaceSnapshotAsDrawn() {  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
   MOZ_ASSERT(NS_IsMainThread());
 
   class SnapshotWorkerRunnable final : public MainThreadWorkerRunnable {
@@ -639,7 +639,7 @@ OffscreenCanvasDisplayHelper::GetSurfaceSnapshot() {
 already_AddRefed<layers::Image> OffscreenCanvasDisplayHelper::GetAsImage() {
   MOZ_ASSERT(NS_IsMainThread());
 
-  RefPtr<gfx::SourceSurface> surface = GetSurfaceSnapshot();
+  RefPtr<gfx::SourceSurface> surface = GetSurfaceSnapshotAsDrawn();  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
   if (!surface) {
     return nullptr;
   }

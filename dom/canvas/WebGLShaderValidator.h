@@ -13,6 +13,8 @@
 #include "GLSLANG/ShaderLang.h"
 #include "nsString.h"
 
+#include "StealthWebGLShaderLanguage.h"  // STEALTH-HOOK(fingerprint/webgl/shader-language)
+
 namespace mozilla::webgl {
 
 class ShaderValidatorResults final {

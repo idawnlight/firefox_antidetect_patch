@@ -20,6 +20,7 @@ namespace mozilla {
 namespace net {
 
 class nsSocketTransportService;
+class PcUdpProxy;
 
 class nsUDPSocket final : public nsASocketHandler, public nsIUDPSocket {
  public:
@@ -38,6 +39,8 @@ class nsUDPSocket final : public nsASocketHandler, public nsIUDPSocket {
   bool IsTRRConnection() override;
 
   nsUDPSocket();
+
+  void SetPcUdpProxy(PcUdpProxy* aProxy);  // STEALTH-HOOK(network/proxy-udp)
 
   PRFileDesc* GetFD() {
     MOZ_ASSERT(OnSocketThread(), "not on socket thread");
@@ -72,6 +75,8 @@ class nsUDPSocket final : public nsASocketHandler, public nsIUDPSocket {
   // so mListener is not cleared while being used/locked.
   Mutex mLock{"nsUDPSocket.mLock"};
   PRFileDesc* mFD{nullptr};
+  nsCOMPtr<nsIProxyInfo> mSocksProxy;  // STEALTH-HOOK(network/proxy-udp)
+  RefPtr<PcUdpProxy> mPcUdpProxy;  // STEALTH-HOOK(network/proxy-udp)
   NetAddr mAddr;
   nsCOMPtr<nsIUDPSocketListener> mListener MOZ_GUARDED_BY(mLock);
   nsCOMPtr<nsIUDPSocketSyncListener> mSyncListener;

@@ -34,6 +34,8 @@
 #include "mozilla/dom/Geolocation.h"
 #include "mozilla/dom/GeolocationPositionErrorBinding.h"
 
+#include "mozilla/StealthGeolocation.h"  // STEALTH-HOOK(fingerprint/geolocation/no-host-provider)
+
 using namespace mozilla;
 using namespace mozilla::dom;
 
@@ -75,6 +77,7 @@ nsresult GeolocationService::Init(bool aIsOverride) {
   }
 
   obs->AddObserver(this, "xpcom-shutdown", false);
+  if (StealthSelectGeolocationProvider(mProvider)) return NS_OK;  // STEALTH-HOOK(fingerprint/geolocation/no-host-provider)
 
 #ifdef MOZ_WIDGET_ANDROID
   mProvider = new AndroidLocationProvider();

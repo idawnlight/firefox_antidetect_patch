@@ -32,6 +32,8 @@ import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
 
+from stealth_download_watchdog import stealth_urlretrieve  # STEALTH-HOOK(platform/build-tools)
+
 def getArgsParser():
     class OptionalBoolean(argparse.Action):
         def __init__(self,
@@ -634,7 +636,7 @@ def _downloadPayload(payload, destname, fileid, allowHashMismatch):
             if "size" in payload:
                 size = payload["size"]
             print("Downloading %s (%s)" % (fileid, formatSize(size)), flush=True)
-            urllib.request.urlretrieve(payload["url"], destname)
+            stealth_urlretrieve(payload, destname, fileid, download=lambda: urllib.request.urlretrieve(payload["url"], destname))  # STEALTH-HOOK(platform/build-tools)
             if "sha256" in payload:
                 if sha256File(destname).lower() != payload["sha256"].lower():
                     if allowHashMismatch:

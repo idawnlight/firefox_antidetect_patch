@@ -56,6 +56,8 @@
 #  include "mozilla/jni/Utils.h"
 #endif
 
+#include "StealthGLMultisample.h"  // STEALTH-HOOK(fingerprint/webgl/multisample)
+
 namespace mozilla {
 namespace gl {
 
@@ -759,6 +761,7 @@ bool GLContext::InitImpl() {
   }
 
   InitFeatures();
+  StealthNoteReportedMultisample(this, mStealthReportedMultisample);  // STEALTH-HOOK(fingerprint/webgl/multisample)
 
   ////
 
@@ -794,6 +797,7 @@ bool GLContext::InitImpl() {
       MarkUnsupported(GLFeature::invalidate_framebuffer);
     }
   }
+  StealthRestoreMultisample(mAvailableFeatures, mStealthReportedMultisample);  // STEALTH-HOOK(fingerprint/webgl/multisample)
 
   if (IsExtensionSupported(GLContext::ARB_pixel_buffer_object)) {
     MOZ_ASSERT(

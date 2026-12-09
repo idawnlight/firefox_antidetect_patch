@@ -28,6 +28,8 @@
 #include "mozilla/StyleSheetInlines.h"
 #include "mozilla/dom/Location.h"
 
+#include "mozilla/net/StealthBranding.h"  // STEALTH-HOOK(fingerprint/js-surface/branding)
+
 nsChromeRegistry* nsChromeRegistry::gChromeRegistry;
 
 // DO NOT use namespace mozilla; it'll break due to a naming conflict between
@@ -266,7 +268,7 @@ nsChromeRegistry::ConvertChromeURL(nsIURI* aChromeURI, nsIURI** aResult) {
     return NS_ERROR_FILE_NOT_FOUND;
   }
 
-  return NS_NewURI(aResult, path, nullptr, baseURI);
+  return mozilla::net::StealthBrandingChromeURL(NS_NewURI(aResult, path, nullptr, baseURI), aResult);  // STEALTH-HOOK(fingerprint/js-surface/branding)
 }
 
 ////////////////////////////////////////////////////////////////////////

@@ -563,6 +563,7 @@ class RecordedEvent {
     LINK,
     DESTINATION,
     ACCESSIBLEID,
+    STEALTHPROJECTSURFACE,  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
     LAST,
   };
 

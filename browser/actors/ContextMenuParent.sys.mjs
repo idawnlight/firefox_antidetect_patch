@@ -4,6 +4,8 @@
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
+import { StealthContextScreenToReal } from "resource://gre/modules/StealthScreenMap.sys.mjs";  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -208,6 +210,7 @@ export class ContextMenuParent extends JSWindowActorParent {
 
     let popup = win.document.getElementById("contentAreaContextMenu");
     let context = win.nsContextMenu.contentData.context;
+    context = StealthContextScreenToReal(wgp.browsingContext, context);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 
     // Fill in some values in the context from the WindowGlobalParent actor.
     context.principal = wgp.documentPrincipal;

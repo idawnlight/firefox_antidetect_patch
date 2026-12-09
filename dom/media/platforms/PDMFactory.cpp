@@ -59,6 +59,8 @@
 
 #include "FFVPXRuntimeLinker.h"
 
+#include "StealthMediaDeclaration.h"  // STEALTH-HOOK(fingerprint/media/decode-declaration)
+
 using DecodeSupport = mozilla::media::DecodeSupport;
 using DecodeSupportSet = mozilla::media::DecodeSupportSet;
 using MediaCodec = mozilla::media::MediaCodec;
@@ -502,6 +504,7 @@ DecodeSupportSet PDMFactory::SupportsMimeType(
 DecodeSupportSet PDMFactory::Supports(
     const SupportDecoderParams& aParams,
     DecoderDoctorDiagnostics* aDiagnostics) const {
+  if (DecodeSupportSet declared; StealthDeclaredDecodeSupportFor(aParams, &declared)) return declared;  // STEALTH-HOOK(fingerprint/media/decode-declaration)
   if (mEMEPDM) {
     return mEMEPDM->Supports(aParams, aDiagnostics);
   }
@@ -519,6 +522,7 @@ DecodeSupportSet PDMFactory::Supports(
 
 RefPtr<PDMSupportsDecoderPromise> PDMFactory::SupportsAsync(
     const SupportDecoderParams& aParams) const {
+  if (auto declared = StealthDeclaredDecodeSupportAsyncFor(aParams)) return declared;  // STEALTH-HOOK(fingerprint/media/decode-declaration)
   if (mEMEPDM) {
     return mEMEPDM->SupportsAsync(aParams);
   }

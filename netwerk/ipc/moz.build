@@ -17,6 +17,8 @@ EXPORTS.mozilla.net += [
     "ParentProcessDocumentChannel.h",
     "ProxyConfigLookup.h",
 ]
+EXPORTS.mozilla.net += ["StealthDocumentChannel.h"]  # STEALTH-HOOK(network/proxy-udp)
+EXPORTS.mozilla.net += ["StealthTRRContext.h"]  # STEALTH-HOOK(network/doh)
 
 UNIFIED_SOURCES += [
     "ChannelEventQueue.cpp",
@@ -32,6 +34,8 @@ UNIFIED_SOURCES += [
     "ParentProcessDocumentChannel.cpp",
     "ProxyConfigLookup.cpp",
 ]
+UNIFIED_SOURCES += ["StealthDocumentChannel.cpp"]  # STEALTH-HOOK(network/proxy-udp)
+UNIFIED_SOURCES += ["StealthTRRContext.cpp"]  # STEALTH-HOOK(network/doh)
 
 
 PREPROCESSED_IPDL_SOURCES += [

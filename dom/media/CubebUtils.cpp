@@ -52,6 +52,8 @@
 #  include "MockCubeb.h"
 #endif
 
+#include "StealthSampleRate.h"  // STEALTH-HOOK(fingerprint/audio/sample-rate)
+
 #define AUDIOIPC_STACK_SIZE_DEFAULT (64 * 4096)
 
 #define PREF_VOLUME_SCALE "media.volume_scale"
@@ -491,6 +493,7 @@ uint32_t PreferredSampleRate(bool aShouldResistFingerprinting) {
   if (sCubebForcedSampleRate) {
     return sCubebForcedSampleRate;
   }
+  if (uint32_t stealth; StealthDeclaredSampleRate(&stealth)) return stealth;  // STEALTH-HOOK(fingerprint/audio/sample-rate)
   if (aShouldResistFingerprinting) {
     return 44100;
   }

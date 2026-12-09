@@ -4583,6 +4583,7 @@ class Document : public nsINode,
 
  private:
   void RecomputeLanguageFromCharset();
+  friend class StealthDocumentAccess;  // STEALTH-HOOK(fingerprint/locale-time/timezone)
   bool GetSHEntryHasUserInteraction();
 
   void AppendAutoFocusCandidateToTopDocument(Element* aAutoFocusCandidate);

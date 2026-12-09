@@ -4,6 +4,8 @@
 
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 
+import { StealthScreenRectToReal } from "resource://gre/modules/StealthScreenMap.sys.mjs";  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -441,6 +443,7 @@ export class AutoCompleteParent extends JSWindowActorParent {
     browser.constrainPopup(this.openedPopup);
     this.openedPopup.addEventListener("popuphidden", this);
     this.openedPopup.addEventListener("popupshowing", this);
+    rect = StealthScreenRectToReal(this.browsingContext, rect);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
     this.openedPopup.openPopupAtScreenRect(
       "after_start",
       rect.left,

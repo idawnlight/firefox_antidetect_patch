@@ -23,6 +23,8 @@
 #include "modules/video_coding/codecs/vp8/include/vp8.h"
 #include "modules/video_coding/codecs/vp9/include/vp9.h"
 
+#include "StealthMediaDeclaration.h"  // STEALTH-HOOK(fingerprint/media/decode-declaration)
+
 namespace mozilla {
 
 // Keep in sync with the doc comment on media.webrtc.encoder_creation_strategy
@@ -118,6 +120,7 @@ PlatformEncodeSupportOrNone(const EncoderConfig& aConfig) {
 /* static */
 RefPtr<PlatformEncoderModule::SupportsEncoderPromise>
 WebrtcVideoEncoderFactory::SupportsCodec(const EncoderConfig& aConfig) {
+  if (auto declared = StealthDeclaredWebrtcEncodeSupport(aConfig)) return declared;  // STEALTH-HOOK(fingerprint/media/decode-declaration)
   const auto strategy = static_cast<EncoderCreationStrategy>(
       StaticPrefs::media_webrtc_encoder_creation_strategy());
   const media::EncodeSupportSet libwebrtcSupport =

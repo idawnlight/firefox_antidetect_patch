@@ -21,6 +21,8 @@
 #include "nsPIDOMWindow.h"
 #include "nsPresContext.h"
 
+#include "StealthInputEventBirth.h"  // STEALTH-HOOK(fingerprint/input/event-birth)
+
 using mozilla::dom::Event;
 using mozilla::dom::KeyboardEvent;
 using namespace mozilla::widget;
@@ -753,6 +755,7 @@ TextInputProcessor::CommitCompositionWith(const nsAString& aCommitString,
                                           uint32_t aKeyFlags,
                                           uint8_t aOptionalArgc,
                                           bool* aSucceeded) {
+  StealthKeyBirthScope stealthBirth(mStealthKeyBirth);  // STEALTH-HOOK(fingerprint/input/event-birth)
   MOZ_RELEASE_ASSERT(aSucceeded, "aSucceeded must not be nullptr");
   MOZ_RELEASE_ASSERT(nsContentUtils::IsCallerChrome());
 
@@ -1065,6 +1068,7 @@ nsresult TextInputProcessor::InitEditCommands(
 NS_IMETHODIMP
 TextInputProcessor::Keydown(Event* aDOMKeyEvent, uint32_t aKeyFlags,
                             uint8_t aOptionalArgc, uint32_t* aConsumedFlags) {
+  StealthKeyBirthScope stealthBirth(mStealthKeyBirth);  // STEALTH-HOOK(fingerprint/input/event-birth)
   MOZ_RELEASE_ASSERT(aConsumedFlags, "aConsumedFlags must not be nullptr");
   MOZ_RELEASE_ASSERT(nsContentUtils::IsCallerChrome());
   if (!aOptionalArgc) {
@@ -1098,6 +1102,7 @@ nsresult TextInputProcessor::KeydownInternal(
   WidgetKeyboardEvent keyEvent(aKeyboardEvent);
   keyEvent.mFlags.mIsTrusted = true;
   keyEvent.mMessage = eKeyDown;
+  StealthKeyBirthScope::Stamp(keyEvent);  // STEALTH-HOOK(fingerprint/input/event-birth)
   nsresult rv = PrepareKeyboardEventToDispatch(keyEvent, aKeyFlags);
   if (NS_WARN_IF(NS_FAILED(rv))) {
     return rv;
@@ -1180,6 +1185,7 @@ nsresult TextInputProcessor::KeydownInternal(
 NS_IMETHODIMP
 TextInputProcessor::Keyup(Event* aDOMKeyEvent, uint32_t aKeyFlags,
                           uint8_t aOptionalArgc, bool* aDoDefault) {
+  StealthKeyBirthScope stealthBirth(mStealthKeyBirth);  // STEALTH-HOOK(fingerprint/input/event-birth)
   MOZ_RELEASE_ASSERT(aDoDefault, "aDoDefault must not be nullptr");
   MOZ_RELEASE_ASSERT(nsContentUtils::IsCallerChrome());
   if (!aOptionalArgc) {
@@ -1212,6 +1218,7 @@ nsresult TextInputProcessor::KeyupInternal(
   WidgetKeyboardEvent keyEvent(aKeyboardEvent);
   keyEvent.mFlags.mIsTrusted = true;
   keyEvent.mMessage = eKeyUp;
+  StealthKeyBirthScope::Stamp(keyEvent);  // STEALTH-HOOK(fingerprint/input/event-birth)
   nsresult rv = PrepareKeyboardEventToDispatch(keyEvent, aKeyFlags);
   if (NS_WARN_IF(NS_FAILED(rv))) {
     return rv;

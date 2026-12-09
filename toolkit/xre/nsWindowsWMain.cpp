@@ -18,6 +18,8 @@
 
 #include <windows.h>
 
+#include "StealthPipeStdio.h"  // STEALTH-HOOK(automation/pipe)
+
 #ifdef __MINGW32__
 
 /* MingW currently does not implement a wide version of the
@@ -114,6 +116,7 @@ static void FreeAllocStrings(int argc, char** argv) {
 int wmain(int argc, WCHAR** argv) {
   SanitizeEnvironmentVariables();
   SetDllDirectoryW(L"");
+  StealthJugglerPipeStdio(argc, argv);  // STEALTH-HOOK(automation/pipe)
 
   // Only run this code if LauncherProcessWin.h was included beforehand, thus
   // signalling that the hosting process should support launcher mode.

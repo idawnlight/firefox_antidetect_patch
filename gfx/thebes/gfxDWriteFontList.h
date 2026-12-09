@@ -18,6 +18,8 @@
 #include "mozilla/MemoryReporting.h"
 #include "mozilla/gfx/UnscaledFontDWrite.h"
 
+#include <string>  // STEALTH-HOOK(fingerprint/fonts/bundle)
+
 /**
  * \brief Class representing directwrite font family.
  *
@@ -240,8 +242,10 @@ class gfxDWriteFontEntry final : public gfxFontEntry {
   RefPtr<IDWriteFontFace5> mFontFace5 MOZ_GUARDED_BY(mLock);
 
   DWRITE_FONT_FACE_TYPE mFaceType;
+  uint16_t mBundleFaceIndex = 0;  // STEALTH-HOOK(fingerprint/fonts/bundle)
 
   mozilla::Atomic<FontTableCache*> mFontTableCache;
+  std::wstring mBundleFilePath;  // STEALTH-HOOK(fingerprint/fonts/bundle)
 
 #if MOZ_FONTATIONS
   // File fragment backing our Skrifa font, if unable to mmap the file.
@@ -461,6 +465,7 @@ class gfxDWriteFontList final : public gfxPlatformFontList {
       nsTArray<mozilla::fontlist::Family::InitData>& aFamilies,
       const nsTArray<nsCString>* aForceClassicFams = nullptr)
       MOZ_REQUIRES(mLock);
+  void StealthAppendFamiliesFromCollection(IDWriteFontCollection* aCollection, nsTArray<mozilla::fontlist::Family::InitData>& aFamilies, const nsTArray<nsCString>* aForceClassicFams) MOZ_REQUIRES(mLock);  // STEALTH-HOOK(fingerprint/fonts/font-list)
 
   void AddSubstitute(const nsCString& aSubstituteName,
                      const nsCString& aActualFontName, bool aIsHardcoded)
@@ -470,6 +475,8 @@ class gfxDWriteFontList final : public gfxPlatformFontList {
   already_AddRefed<IDWriteFontCollection> CreateBundledFontsCollection(
       IDWriteFactory* aFactory);
 #endif
+
+  already_AddRefed<gfxFontEntry> CreateStealthBundleFontEntry(mozilla::fontlist::Face* aFace, const mozilla::fontlist::Family* aFamily);  // STEALTH-HOOK(fingerprint/fonts/bundle)
 
   /**
    * Fonts listed in the registry as substitutes but for which no actual

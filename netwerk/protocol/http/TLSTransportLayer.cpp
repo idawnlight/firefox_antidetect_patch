@@ -12,6 +12,8 @@
 #include "nsSocketProviderService.h"
 #include "nsSocketTransport2.h"
 
+#include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/doh)
+
 namespace mozilla::net {
 
 //-----------------------------------------------------------------------------
@@ -443,8 +445,8 @@ bool TLSTransportLayer::Init(const char* aTLSHost, int32_t aTLSPort,
   mFD->secret = reinterpret_cast<PRFilePrivate*>(this);
 
   return NS_SUCCEEDED(provider->AddToSocket(
-      PR_AF_INET, aTLSHost, aTLSPort, nullptr, aOriginAttributes, aFlags,
-      aTlsFlags, mFD, getter_AddRefs(mTLSSocketControl)));
+      PR_AF_INET, aTLSHost, aTLSPort, nullptr, StealthTransportContext(this, aOriginAttributes), aFlags,
+      aTlsFlags, mFD, getter_AddRefs(mTLSSocketControl)));  // STEALTH-HOOK(network/doh)
 }
 
 // PSM's poll method cannot report errors: once the handshake has failed it

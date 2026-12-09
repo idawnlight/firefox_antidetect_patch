@@ -20,6 +20,8 @@
 #include "mozilla/webgpu/ffi/wgpu.h"
 #include "nsDebug.h"
 
+#include "StealthWebGPUDeclaration.h"  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
+
 namespace mozilla::webgpu {
 
 GPU_IMPL_CYCLE_COLLECTION(AdapterInfo, mParent)
@@ -72,6 +74,7 @@ uint32_t AdapterInfo::SubgroupMaxSize() const {
 }
 
 bool AdapterInfo::IsFallbackAdapter() const {
+  if (StealthWebGPUDeclared()) return StealthWebGPUIsFallback(mParent.get());  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
   if (GetParentObject()->ShouldResistFingerprinting(
           RFPTarget::WebGPUIsFallbackAdapter)) {
     // Always report hardware support for WebGPU.
@@ -255,6 +258,8 @@ struct FeatureImplementationStatus {
   }
 };
 
+#include "StealthAdaptLimitKey.inc.h"  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
+
 Adapter::Adapter(Instance* const aParent, WebGPUChild* const aChild,
                  const std::shared_ptr<ffi::WGPUAdapterInformation>& aInfo)
     : ObjectBase(aChild, aInfo->id, ffi::wgpu_client_drop_adapter),
@@ -327,6 +332,7 @@ Adapter::Adapter(Instance* const aParent, WebGPUChild* const aChild,
       // feature.
     }
   }
+  StealthWebGPUDeclareAdapter(this, aParent, aInfo->id, mFeatures, *mLimits->mFfi, StealthAdaptLimitKey<ToJsKey>);  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
   // TODO: Once we implement compat mode (see
   // <https://bugzilla.mozilla.org/show_bug.cgi?id=1905951>), do not report this
   // unconditionally.
@@ -630,6 +636,7 @@ already_AddRefed<dom::Promise> Adapter::RequestDevice(
     ffiDesc.required_features = featureBits;
     ffiDesc.required_limits = deviceLimits;
 
+    StealthWebGPUClampToReal(ffiDesc, *mInfoInner, StealthAdaptLimitKey<ToJsKey>);  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
     ffi::WGPUDeviceQueueId ids =
         ffi::wgpu_client_request_device(GetClient(), GetId(), &ffiDesc);
 

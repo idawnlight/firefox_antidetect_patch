@@ -1,0 +1,19 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+# The declaration gate's gtests, registered by StealthDeclarationGate.mozbuild.
+
+# The measured declarations the engine's gtests share (a test that turns the
+# engine on and reaches graphics code includes it, from any gtest directory).
+EXPORTS += ["StealthTestDeclarations.h"]
+
+UNIFIED_SOURCES += [
+    "TestStealthCoreOwnedDisplay.cpp",
+    "TestStealthGfxFeatureStatus.cpp",
+    "TestStealthScaleDeclaration.cpp",
+]
+
+include("/ipc/chromium/chromium-config.mozbuild")
+
+FINAL_LIBRARY = "xul-gtest"

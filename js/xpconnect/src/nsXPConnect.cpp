@@ -60,6 +60,8 @@
 #  include <CoreFoundation/CoreFoundation.h>
 #endif
 
+#include "mozilla/dom/StealthSessionDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/timezone)
+
 using namespace mozilla;
 using namespace mozilla::dom;
 using namespace xpc;
@@ -554,6 +556,7 @@ void InitGlobalObjectOptions(JS::RealmOptions& aOptions,
     aOptions.behaviors().setLocaleOverride(
         PromiseFlatCString(aLanguageOverride).get());
   }
+  mozilla::dom::SetDeclaredRealmTimeAndLanguage(aOptions, aForceUTC, aLocaleEnUS, aLanguageOverride, aTimezoneOverride);  // STEALTH-HOOK(fingerprint/locale-time/timezone)
 }
 
 bool InitGlobalObject(JSContext* aJSContext, JS::Handle<JSObject*> aGlobal,

@@ -332,7 +332,7 @@ TaskbarPreviewCallback::Done(nsISupports* aCanvas, bool aDrawBorder) {
     return NS_ERROR_FAILURE;
   }
 
-  RefPtr<gfx::SourceSurface> source = canvas->GetSurfaceSnapshot();
+  RefPtr<gfx::SourceSurface> source = canvas->GetSurfaceSnapshotAsDrawn();  // STEALTH-HOOK(fingerprint/canvas/as-drawn)
   if (!source) {
     return NS_ERROR_FAILURE;
   }

@@ -18,6 +18,8 @@
 #include "mozilla/Services.h"
 #include "nsIObserverService.h"
 
+#include "mozilla/intl/StealthSessionPrefs.h"  // STEALTH-HOOK(fingerprint/locale-time/session-declaration)
+
 using namespace mozilla::intl;
 
 NS_IMPL_ISUPPORTS(OSPreferences, mozIOSPreferences)
@@ -410,6 +412,7 @@ bool OSPreferences::GetDateTimeConnectorPattern(const nsACString& aLocale,
  */
 NS_IMETHODIMP
 OSPreferences::GetSystemLocales(nsTArray<nsCString>& aRetVal) {
+  if (SessionSystemLocales(aRetVal)) return NS_OK;  // STEALTH-HOOK(fingerprint/locale-time/session-declaration)
   if (!mSystemLocales.IsEmpty()) {
     aRetVal = mSystemLocales.Clone();
     return NS_OK;
@@ -429,6 +432,7 @@ OSPreferences::GetSystemLocales(nsTArray<nsCString>& aRetVal) {
 
 NS_IMETHODIMP
 OSPreferences::GetSystemLocale(nsACString& aRetVal) {
+  if (SessionSystemLocale(aRetVal)) return NS_OK;  // STEALTH-HOOK(fingerprint/locale-time/session-declaration)
   if (!mSystemLocales.IsEmpty()) {
     aRetVal = mSystemLocales[0];
   } else {

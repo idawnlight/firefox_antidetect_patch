@@ -5,6 +5,8 @@
 
 #include "nsICancelable.idl"
 
+#include "StealthDownloadInterceptor.idl" // STEALTH-HOOK(automation/downloads)
+
 interface nsIURI;
 interface nsIChannel;
 interface nsIStreamListener;
@@ -74,6 +76,7 @@ interface nsIExternalHelperAppService : nsISupports
    */
   boolean applyDecodingForExtension(in AUTF8String aExtension,
                                     in ACString aEncodingType);
+  void setDownloadInterceptor(in nsIDownloadInterceptor interceptor); // STEALTH-HOOK(automation/downloads)
 
   /**
    * Returns the current downloads directory, given the current preferences. May

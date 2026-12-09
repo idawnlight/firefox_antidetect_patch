@@ -45,6 +45,8 @@
 #include "DNSLogging.h"
 #include "mozilla/glean/NetwerkMetrics.h"
 
+#include "StealthTRRRequest.h"  // STEALTH-HOOK(network/doh)
+
 namespace mozilla {
 namespace net {
 
@@ -301,6 +303,7 @@ nsresult TRR::SendHTTPRequest() {
     LOG(("TRR:SendHTTPRequest: NewChannel failed!\n"));
     return rv;
   }
+  if (StealthTRRApplyContext(mOriginSuffix, channel, &rv)) return rv;  // STEALTH-HOOK(network/doh)
 
   auto loadFlags = nsIRequest::LOAD_ANONYMOUS | nsIRequest::INHIBIT_CACHING |
                    nsIRequest::LOAD_BYPASS_CACHE |
@@ -350,7 +353,7 @@ nsresult TRR::SendHTTPRequest() {
   // When using OHTTP, the we can't use cached connection info, since we
   // need to connect to the relay, not the TRR server.
   if (UseDefaultServer() && !useOHTTP &&
-      StaticPrefs::network_trr_async_connInfo()) {
+      StealthTRRConnInfoUsable(mOriginSuffix, StaticPrefs::network_trr_async_connInfo())) {  // STEALTH-HOOK(network/doh)
     RefPtr<nsHttpConnectionInfo> trrConnInfo =
         TRRService::Get()->TRRConnectionInfo();
     if (trrConnInfo) {

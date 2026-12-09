@@ -30,6 +30,8 @@
 #include "vm/FrameIter-inl.h"
 #include "vm/Stack-inl.h"  // js::AbstractFramePtr::*
 
+#include "vm/StealthStackObserver.h"  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
+
 namespace JS {
 class JS_PUBLIC_API Realm;
 }  // namespace JS
@@ -274,7 +276,7 @@ bool FrameIter::principalsSubsumeFrame() const {
   }
 
   JS::AutoSuppressGCAnalysis nogc;
-  return subsumes(data_.principals_, realm()->principals());
+  return subsumes(data_.principals_, StealthTagPrincipals(realm())->principals());  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
 }
 
 void FrameIter::popInterpreterFrame() {

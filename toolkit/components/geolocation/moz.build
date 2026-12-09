@@ -8,16 +8,20 @@ with Files("**"):
 EXPORTS.mozilla += [
     "GeolocationService.h",
 ]
+EXPORTS.mozilla += ["StealthGeolocation.h"]  # STEALTH-HOOK(fingerprint/geolocation/no-host-provider)
 
 UNIFIED_SOURCES += [
     "GeolocationService.cpp",
 ]
+UNIFIED_SOURCES += ["StealthGeolocation.cpp"]  # STEALTH-HOOK(fingerprint/geolocation/no-host-provider)
 
 XPCOM_MANIFESTS += [
     "components.conf",
 ]
 XPIDL_SOURCES += ["nsIGeolocationService.idl"]
 XPIDL_MODULE = "toolkit_geolocation"
+
+TEST_DIRS += ["test/gtest"]  # STEALTH-HOOK(fingerprint/geolocation/no-host-provider)
 
 include("/ipc/chromium/chromium-config.mozbuild")
 

@@ -60,6 +60,7 @@ interface nsIUrlClassifierHashCompleterCallback : nsISupports
                     in ACString table,
                     in uint32_t negativeCacheDuration,
                     in nsIArray fullHashes);
+  readonly attribute uint32_t userContextId;  // STEALTH-HOOK(network/doh)
 
   /**
    * The completion is complete.  This method is called once per

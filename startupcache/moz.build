@@ -12,6 +12,7 @@ EXPORTS.mozilla.scache += [
     "StartupCache.h",
     "StartupCacheUtils.h",
 ]
+EXPORTS.mozilla.scache += ["StealthStartupCache.h"]  # STEALTH-HOOK(platform/startup-cache)
 
 UNIFIED_SOURCES += [
     "StartupCache.cpp",

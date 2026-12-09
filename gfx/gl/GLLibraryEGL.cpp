@@ -46,6 +46,8 @@
 
 #include <mutex>  // for call_once
 
+#include "StealthOwnGL.h"  // STEALTH-HOOK(fingerprint/webgl/own-gl)
+
 namespace mozilla {
 namespace gl {
 
@@ -618,6 +620,7 @@ bool GLLibraryEGL::Init(LibraryType type, nsACString* const out_failureId) {
   MOZ_RELEASE_ASSERT(!mSymbols.fTerminate);
 
   mozilla::ScopedGfxFeatureReporter reporter("EGL");
+  if (StealthOwnGLRefused(&mEGLLibrary, &mGLLibrary, out_failureId)) return false;  // STEALTH-HOOK(fingerprint/webgl/own-gl)
 
 #ifndef MOZ_WIDGET_ANDROID
   // The explicit native entry point is currently implemented only for Android.
@@ -1092,6 +1095,7 @@ std::shared_ptr<EglDisplay> GLLibraryEGL::CreateDisplay(
 std::shared_ptr<EglDisplay> GLLibraryEGL::CreateDisplayLocked(
     const EGLCreateDisplayFlags& aFlags, nsACString* const out_failureId,
     const StaticMutexAutoLock& aProofOfLock) {
+  if (StealthOwnGLRequired()) return StealthOwnGLSurfacelessDisplay(*this, aProofOfLock);  // STEALTH-HOOK(fingerprint/webgl/own-gl)
   std::shared_ptr<EglDisplay> ret;
 
   MOZ_ASSERT(!(aFlags.mForceAccel && aFlags.mForceSoftware),

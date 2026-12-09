@@ -862,6 +862,7 @@ class gfxFontEntry {
   // of the gfxFontEntry based on shared Face and Family records.
   void InitializeFrom(mozilla::fontlist::Face* aFace,
                       const mozilla::fontlist::Family* aFamily);
+  bool ShouldPublishCharacterMap() const;  // STEALTH-HOOK(fingerprint/fonts/bundle)
 
 #ifdef MOZ_FONTATIONS
   // Set the Skrifa font ref and hold on to the memory mapping, unless the

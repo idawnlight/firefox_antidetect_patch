@@ -28,6 +28,9 @@
 #include "txXPathTreeWalker.h"
 #include "xpcprivate.h"
 
+#include "mozilla/dom/StealthSessionDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/timezone)
+#include "StealthExsltTime.h"  // STEALTH-HOOK(fingerprint/locale-time/timezone)
+
 using namespace mozilla;
 using namespace mozilla::dom;
 
@@ -596,7 +599,7 @@ nsresult txEXSLTFunctionCall::evaluate(txIEvalContext* aContext,
                     RTPCallerType::ResistFingerprinting) *
                     PR_USEC_PER_SEC
               : PR_Now();
-      PR_ExplodeTime(time, timezone, &prtime);
+      StealthExplodeTime(aContext, time, timezone, &prtime);  // STEALTH-HOOK(fingerprint/locale-time/timezone)
 
       int32_t offset =
           (prtime.tm_params.tp_gmt_offset + prtime.tm_params.tp_dst_offset) /

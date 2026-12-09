@@ -43,6 +43,8 @@
 #include "nsContentUtils.h"
 #include "nsIPrincipal.h"
 
+#include "StealthMediaDeclaration.h"  // STEALTH-HOOK(fingerprint/media/decode-declaration)
+
 namespace mozilla::dom {
 enum class CodecSupport : uint8_t { Supported, Unsupported, Unknown };
 static const char* EnumValueToString(const CodecSupport& aEnum) {
@@ -588,6 +590,7 @@ static uint32_t Vp8EncoderThreads(const uint32_t aPixels,
 }
 static bool IsSWEncodeSmooth(const CodecType aCodec,
                              const VideoConfiguration& aConfig) {
+  const auto GetNumberOfProcessors = StealthDeclaredNumberOfProcessors;  // STEALTH-HOOK(fingerprint/media/decode-declaration)
   // ratio = clip_duration / wall_time at 60fps: >1.0 means faster than
   // real-time. threads = libwebrtc thread count used during measurement. For
   // non-standard resolutions: rounds up to nearest standard bucket
@@ -1353,6 +1356,7 @@ void MediaCapabilities::CreateNonWebRTCDecodingInfo(
                holder->Complete();
                nsIGlobalObject* global = holder->GetParentObject();
                NS_ENSURE_TRUE_VOID(global);
+               if (auto d = StealthDeclaredDecodingInfoFor(aConfiguration)) return promise->MaybeResolve(std::move(*d));  // STEALTH-HOOK(fingerprint/media/decode-declaration)
                if (aValue.IsReject()) {
                  MediaCapabilitiesDecodingInfo info;
                  info.mSupported = false;

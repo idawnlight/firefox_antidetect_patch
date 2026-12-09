@@ -685,6 +685,7 @@ class Debugger : private mozilla::LinkedListElement<Debugger> {
   using AllocationsLog = js::TraceableFifo<AllocationsLogEntry>;
 
   AllocationsLog allocationsLog;
+  bool invisibleDebuggee_ = false;  // STEALTH-HOOK(fingerprint/js-surface/debugger)
   bool trackingAllocationSites;
   double allocationSamplingProbability;
   size_t maxAllocationsLogLength;

@@ -48,3 +48,5 @@ function executeInContent(name, element, window) {
     [element]
   );
 }
+
+ChromeUtils.importESModule("resource://gre/modules/juggler/StealthAtoms.sys.mjs").stealthRegisterAtoms(ATOMS);  // STEALTH-HOOK(automation/element-atoms)

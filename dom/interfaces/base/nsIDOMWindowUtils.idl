@@ -119,6 +119,8 @@ interface nsIDOMWindowUtils : nsISupports {
    * Get the last used layer transaction id for this window's refresh driver.
    */
   readonly attribute unsigned long long lastTransactionId;
+  readonly attribute boolean stealthEngineActive;  // STEALTH-HOOK(automation/input)
+  boolean jugglerRollupForWheel(in float aX, in float aY);  // STEALTH-HOOK(automation/input)
 
   /**
    * Information retrieved from the <meta name="viewport"> tag.
@@ -381,7 +383,8 @@ interface nsIDOMWindowUtils : nsISupports {
                       in long aLineOrPageDeltaX,
                       in long aLineOrPageDeltaY,
                       in unsigned long aOptions,
-                      [optional] in nsISynthesizedEventCallback aCallback);
+                      [optional] in nsISynthesizedEventCallback aCallback,
+                      [optional] in double aLatency);  // STEALTH-HOOK(fingerprint/input/event-birth)
 
   /**
    * Native modifiers for sendNativeKeyEvent and sendNativeMouseEvent.
@@ -455,11 +458,14 @@ interface nsIDOMWindowUtils : nsISupports {
                             in Element aElementOnWidget,
                             [optional] in nsISynthesizedEventCallback aCallback);
 
+  [can_run_script] unsigned long jugglerSendMouseEvent(in AString aType, in float aX, in float aY, in long aButton, in long aClickCount, in long aModifiers, in boolean aIgnoreRootScrollFrame, in float aPressure, in unsigned short aInputSourceArg, in boolean aIsDOMEventSynthesized, in boolean aIsWidgetEventSynthesized, in long aButtons, in unsigned long aIdentifier, in double aLatency);  // STEALTH-HOOK(automation/input)
+
   /**
    * Suppress animations that are applied to a window by OS when
    * resizing, moving, changing size mode, ...
    */
   void suppressAnimation(in boolean aSuppress);
+  [can_run_script] unsigned long jugglerSendDragEvent(in AString aType, in float aX, in float aY, in long aModifiers, in long aButtons);  // STEALTH-HOOK(automation/input)
 
   /**
    * The values for sendNativeMouseScrollEvent's aAdditionalFlags.

@@ -15,6 +15,8 @@
 
 #include <mutex>  // for call_once
 
+#include "mozilla/intl/StealthSessionPrefs.h"  // STEALTH-HOOK(fingerprint/locale-time/language)
+
 using namespace mozilla;
 using mozilla::intl::OSPreferences;
 
@@ -105,6 +107,7 @@ nsStaticAtom* nsLanguageAtomService::LookupLanguage(
 }
 
 nsAtom* nsLanguageAtomService::GetLocaleLanguage() {
+  if (nsAtom* worker = intl::WorkerLocaleLanguage()) return worker;  // STEALTH-HOOK(fingerprint/locale-time/language)
   {
     AutoReadLock lock(mLock);
     if (mLocaleLanguage) {
@@ -114,6 +117,7 @@ nsAtom* nsLanguageAtomService::GetLocaleLanguage() {
 
   AutoWriteLock lock(mLock);
   if (!mLocaleLanguage) {
+    if ((mLocaleLanguage = intl::SessionLocaleLanguage())) return mLocaleLanguage;  // STEALTH-HOOK(fingerprint/locale-time/language)
     AutoTArray<nsCString, 10> regionalPrefsLocales;
     // XXX Are the OSPreferences calls here safe to call from any thread?
     // In practice GetLocaleLanguage will be called early on the main thread

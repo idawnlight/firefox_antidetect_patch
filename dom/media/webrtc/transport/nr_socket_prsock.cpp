@@ -159,6 +159,10 @@ nrappkit copyright:
 #include "stun_hint.h"
 #include "test_nr_socket.h"
 
+#include "mozilla/net/WebrtcProxyConfig.h"
+#include "nr_stealth_network.h"    // STEALTH-HOOK(fingerprint/webrtc/declared-network)
+#include "nr_stealth_proxy_udp.h"  // STEALTH-HOOK(network/proxy-udp)
+
 // Implement the nsISupports ref counting
 namespace mozilla {
 
@@ -565,6 +569,7 @@ int NrSocket::create(nr_transport_addr* addr) {
   }
 
   if ((r = nr_transport_addr_to_praddr(addr, &naddr))) ABORT(r);
+  if (StealthBindAddress(addr, &naddr)) ABORT(R_INTERNAL);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
 
   switch (addr->protocol) {
     case IPPROTO_UDP:
@@ -575,6 +580,7 @@ int NrSocket::create(nr_transport_addr* addr) {
               naddr.raw.family, PR_GetError());
         ABORT(R_INTERNAL);
       }
+      if (StealthUdpProxyAttachRefused(fd_, mProxyConfig)) ABORT(R_INTERNAL);  // STEALTH-HOOK(network/proxy-udp)
       break;
     case IPPROTO_TCP:
       // TODO: Rewrite this to use WebrtcTcpSocket.
@@ -625,8 +631,9 @@ int NrSocket::create(nr_transport_addr* addr) {
       ABORT(R_INTERNAL);
   }
 
-  status = PR_Bind(fd_, &naddr);
+  status = StealthPRBind(fd_, &naddr);  // STEALTH-HOOK(network/proxy-udp)
   if (status != PR_SUCCESS) {
+    if (StealthBindPortNotAvailable()) ABORT(R_ALREADY);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
     r_log(LOG_GENERIC, LOG_CRIT, "Couldn't bind socket to address %s",
           addr->as_string);
     ABORT(R_INTERNAL);
@@ -644,7 +651,7 @@ int NrSocket::create(nr_transport_addr* addr) {
       ABORT(R_INTERNAL);
     }
 
-    if ((r = nr_praddr_to_transport_addr(&naddr, &my_addr_, addr->protocol, 1)))
+    if ((r = StealthDeclaredAddressKept(&my_addr_, addr, nr_praddr_to_transport_addr(&naddr, &my_addr_, addr->protocol, 1))))  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
       ABORT(r);
   }
 
@@ -663,12 +670,15 @@ int NrSocket::create(nr_transport_addr* addr) {
   if (!NS_SUCCEEDED(rv)) ABORT(R_INTERNAL);
 
   // Finally, register with the STS
+  if (StealthSocketAttachRefusedForTests(addr)) ABORT(R_INTERNAL);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
   rv = stservice->AttachSocket(fd_, this);
   if (!NS_SUCCEEDED(rv)) {
     r_log(LOG_GENERIC, LOG_CRIT, "Couldn't attach socket to STS, rv=%u",
           static_cast<unsigned>(rv));
     ABORT(R_INTERNAL);
   }
+
+  StealthSocketAttached(&my_addr_, &stealth_own_port_, addr, rv);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
 
   _status = 0;
 
@@ -734,6 +744,8 @@ int NrSocket::sendto(const void* msg, size_t len, int flags,
   PRNetAddr naddr;
   int32_t status;
 
+  to = StealthOwnPeerToKernel(&my_addr_, to);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
+
   if ((r = nr_transport_addr_to_praddr(to, &naddr))) ABORT(r);
 
   if (fd_ == nullptr) ABORT(R_EOD);
@@ -785,6 +797,7 @@ int NrSocket::recvfrom(void* buf, size_t maxlen, size_t* len, int flags,
 
   if ((r = nr_praddr_to_transport_addr(&nfrom, from, my_addr_.protocol, 0)))
     ABORT(r);
+  StealthOwnPeerFromKernel(&my_addr_, from);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
 
   // r_log(LOG_GENERIC,LOG_DEBUG,"Read %d bytes from %s",*len,addr->as_string);
   mozilla::profiler_count_bandwidth_read_bytes(status);
@@ -801,6 +814,7 @@ int NrSocket::getaddr(nr_transport_addr* addrp) {
 
 // Close the socket so that the STS will detach and then kill it
 void NrSocket::close() {
+  StealthOwnPortReleased(&my_addr_, &stealth_own_port_);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
   ASSERT_ON_THREAD(ststhread_);
   mCondition = NS_BASE_STREAM_CLOSED;
   cancel(NR_ASYNC_WAIT_READ);
@@ -1046,10 +1060,12 @@ NS_IMETHODIMP NrUdpSocketIpcProxy::CallListenerClosed() {
 }
 
 // NrUdpSocketIpc Implementation
-NrUdpSocketIpc::NrUdpSocketIpc()
+NrUdpSocketIpc::NrUdpSocketIpc(
+    const std::shared_ptr<NrSocketProxyConfig>& aConfig)
     : NrSocketIpc(GetIOThreadAndAddUse_s()),
       monitor_("NrUdpSocketIpc"),
       err_(false),
+      proxy_config_(aConfig),
       state_(NR_INIT) {}
 
 NrUdpSocketIpc::~NrUdpSocketIpc() = default;
@@ -1077,6 +1093,9 @@ NS_IMETHODIMP NrUdpSocketIpc::CallListenerError(const nsACString& message,
 
   ReentrantMonitorAutoEnter mon(monitor_);
   err_ = true;
+  if (message.EqualsLiteral("NS_ERROR_SOCKET_ADDRESS_IN_USE")) {
+    addr_in_use_ = true;
+  }
   monitor_.NotifyAll();
 
   return NS_OK;
@@ -1144,7 +1163,9 @@ nsresult NrUdpSocketIpc::SetAddress() {
     MOZ_ASSERT(false, "Failed to copy my_addr_");
   }
 
-  if (nr_praddr_to_transport_addr(&praddr, &my_addr_, IPPROTO_UDP, 1)) {
+  if (StealthDeclaredAddressKept(
+          &my_addr_, &expected_addr,
+          nr_praddr_to_transport_addr(&praddr, &my_addr_, IPPROTO_UDP, 1))) {
     err_ = true;
     MOZ_ASSERT(false, "Failed to copy local host to my_addr_");
   }
@@ -1232,8 +1253,21 @@ int NrUdpSocketIpc::create(nr_transport_addr* addr) {
     ABORT(R_INTERNAL);
   }
 
-  if ((r = nr_transport_addr_get_addrstring_and_port(addr, &host, &port))) {
+  PRNetAddr naddr;
+  if ((r = nr_transport_addr_to_praddr(addr, &naddr))) {
     ABORT(r);
+  }
+  if (StealthBindAddress(addr, &naddr)) {
+    ABORT(R_INTERNAL);
+  }
+  {
+    char ipBuf[64];
+    if (PR_NetAddrToString(&naddr, ipBuf, sizeof(ipBuf)) != PR_SUCCESS) {
+      ABORT(R_INTERNAL);
+    }
+    host.Assign(ipBuf);
+    port = PR_ntohs(naddr.raw.family == PR_AF_INET6 ? naddr.ipv6.port
+                                                    : naddr.inet.port);
   }
 
   // wildcard address will be resolved at NrUdpSocketIpc::CallListenerVoid
@@ -1242,6 +1276,7 @@ int NrUdpSocketIpc::create(nr_transport_addr* addr) {
   }
 
   state_ = NR_CONNECTING;
+  addr_in_use_ = false;
 
   MOZ_ASSERT(io_thread_);
   RUN_ON_THREAD(io_thread_,
@@ -1253,10 +1288,12 @@ int NrUdpSocketIpc::create(nr_transport_addr* addr) {
   mon.Wait();
 
   if (err_) {
+    bool inUse = addr_in_use_;
     close();
-    ABORT(R_INTERNAL);
+    ABORT(inUse ? R_ALREADY : R_INTERNAL);
   }
 
+  StealthSocketAttached(&my_addr_, &stealth_own_port_, addr, NS_OK);
   state_ = NR_CONNECTED;
 
   _status = 0;
@@ -1278,6 +1315,8 @@ int NrUdpSocketIpc::sendto(const void* msg, size_t len, int flags,
   if (state_ != NR_CONNECTED) {
     return R_INTERNAL;
   }
+
+  to = StealthOwnPeerToKernel(&my_addr_, to);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
 
   // Block outgoing packets to ports that are not allowed for webrtc, the same
   // way NrSocket::sendto does for sockets we own. This is the content process,
@@ -1310,6 +1349,7 @@ int NrUdpSocketIpc::sendto(const void* msg, size_t len, int flags,
 }
 
 void NrUdpSocketIpc::close() {
+  StealthOwnPortReleased(&my_addr_, &stealth_own_port_);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
   r_log(LOG_GENERIC, LOG_DEBUG, "NrUdpSocketIpc::close()");
 
   ASSERT_ON_THREAD(sts_thread_);
@@ -1356,6 +1396,7 @@ int NrUdpSocketIpc::recvfrom(void* buf, size_t maxlen, size_t* len, int flags,
       MOZ_ASSERT(false, "Get bogus address for received UDP packet");
       ABORT(r);
     }
+    StealthOwnPeerFromKernel(&my_addr_, from);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
 
     consumed_len = std::min(maxlen, msg->data->len());
     if (consumed_len < msg->data->len()) {
@@ -1458,6 +1499,10 @@ void NrUdpSocketIpc::create_i(const nsACString& host, const uint16_t port) {
     return;
   }
 
+  if (proxy_config_) {
+    socket_child_->SetStealthProxyLoadInfo(
+        Some(proxy_config_->GetConfig().loadInfoArgs()));
+  }
   // XXX bug 1126232 - don't use null Principal!
   if (NS_FAILED(socket_child_->Bind(proxy, nullptr, host, port,
                                     /* addressReuse = */ false,
@@ -1596,12 +1641,12 @@ int NrSocketBase::CreateSocket(
   // create IPC bridge for content process
   if (XRE_IsParentProcess()) {
     // TODO: Make NrTcpSocket work on the parent process
-    *sock = new NrSocket();
+    *sock = StealthNrSocketOf(config, new NrSocket());  // STEALTH-HOOK(network/proxy-udp)
   } else {
     if (addr->protocol == IPPROTO_TCP) {
       *sock = new NrTcpSocket(config);
     } else {
-      *sock = new NrUdpSocketIpc();
+      *sock = new NrUdpSocketIpc(config);  // STEALTH-HOOK(network/proxy-udp)
     }
   }
 

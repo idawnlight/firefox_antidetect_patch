@@ -63,6 +63,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "nsTArray.h"
 #include "sigslot.h"
 
+#include "nr_stealth_network.h"  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
+
 typedef struct nr_ice_ctx_ nr_ice_ctx;
 typedef struct nr_ice_peer_ctx_ nr_ice_peer_ctx;
 typedef struct nr_ice_media_stream_ nr_ice_media_stream;
@@ -251,6 +253,7 @@ class NrIceCtx {
   const std::shared_ptr<NrSocketProxyConfig>& GetProxyConfig() {
     return proxy_config_;
   }
+  StealthHostPorts& StealthPorts() { return host_ports_; }  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
 
   void SetCtxFlags(bool default_route_only);
 
@@ -336,6 +339,7 @@ class NrIceCtx {
   Config config_;
   RefPtr<TestNat> nat_;
   std::shared_ptr<NrSocketProxyConfig> proxy_config_;
+  StealthHostPorts host_ports_;  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
   std::map<std::string, std::string> obfuscated_host_addresses_;
 };
 

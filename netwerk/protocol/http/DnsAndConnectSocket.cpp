@@ -28,6 +28,8 @@
 #include "nsSocketTransportService2.h"
 #include "nsURLHelper.h"
 
+#include "StealthHttp3Socks.h"  // STEALTH-HOOK(network/proxy-udp)
+
 // Log on level :5, instead of default :4.
 #undef LOG
 #define LOG(args) LOG5(args)
@@ -72,7 +74,7 @@ DnsAndConnectSocket::DnsAndConnectSocket(nsHttpConnectionInfo* ci,
        trans, mConnInfo->Origin(), mConnInfo->HashKey().get()));
 
   if (mConnInfo->UsingProxy()) {
-    mIsHttp3 = mConnInfo->IsHttp3ProxyConnection();
+    mIsHttp3 = StealthHttp3ThroughSocks5(mConnInfo, mConnInfo->IsHttp3ProxyConnection());  // STEALTH-HOOK(network/proxy-udp)
   } else {
     mIsHttp3 = mConnInfo->IsHttp3();
   }
@@ -136,7 +138,7 @@ void DnsAndConnectSocket::CheckProxyConfig() {
       }
     }
 
-    if (mProxyTransparentResolvesHost) {
+    if (StealthSocksResolvesHost(mIsHttp3, mProxyTransparentResolvesHost)) {  // STEALTH-HOOK(network/proxy-udp)
       // Name resolution is done on the server side.  Just pretend
       // client resolution is complete, this will get picked up later.
       // since we don't need to do DNS now, we bypass the resolving

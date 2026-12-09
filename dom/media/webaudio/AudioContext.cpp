@@ -84,6 +84,8 @@
 #include "nsPrintfCString.h"
 #include "nsRFPService.h"
 
+#include "StealthAudioContextValues.h"  // STEALTH-HOOK(fingerprint/audio/context-values)
+
 extern mozilla::LazyLogModule gAutoplayPermissionLog;
 
 #define AUTOPLAY_LOG(msg, ...) \
@@ -561,6 +563,7 @@ double AudioContext::OutputLatency() {
   if (mIsShutDown) {
     return 0.0;
   }
+  if (double stealth; StealthAudioOutputLatency(&stealth)) return stealth;  // STEALTH-HOOK(fingerprint/audio/context-values)
   // When reduceFingerprinting is enabled, return a latency figure that is
   // fixed, but plausible for the platform.
   double latency_s = 0.0;
@@ -716,6 +719,7 @@ void AudioContext::UnregisterActiveNode(AudioNode* aNode) {
 }
 
 uint32_t AudioContext::MaxChannelCount() const {
+  if (uint32_t stealth; StealthAudioMaxChannelCount(&stealth)) return stealth;  // STEALTH-HOOK(fingerprint/audio/context-values)
   if (mShouldResistFingerprinting) {
     return 2;
   }

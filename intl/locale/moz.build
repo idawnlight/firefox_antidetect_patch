@@ -40,6 +40,7 @@ EXPORTS.mozilla.intl += [
     "OSPreferences.h",
     "Quotes.h",
 ]
+EXPORTS.mozilla.intl += ["StealthSessionPrefs.h"]  # STEALTH-HOOK(fingerprint/locale-time/session-declaration)
 
 UNIFIED_SOURCES += [
     "AppCollator.cpp",
@@ -51,6 +52,7 @@ UNIFIED_SOURCES += [
     "OSPreferences.cpp",
     "Quotes.cpp",
 ]
+UNIFIED_SOURCES += ["StealthSessionPrefs.cpp"]  # STEALTH-HOOK(fingerprint/locale-time/session-declaration)
 
 MOZ_SRC_FILES += [
     "LangPackMatcher.sys.mjs",

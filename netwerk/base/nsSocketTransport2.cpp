@@ -70,6 +70,8 @@
 #endif
 /* End keepalive config inclusions. */
 
+#include "StealthIPv6Literal.h"  // STEALTH-HOOK(network/ipv6-literal)
+
 #define SUCCESSFUL_CONNECTING_TO_IPV4_ADDRESS 0
 #define UNSUCCESSFUL_CONNECTING_TO_IPV4_ADDRESS 1
 #define SUCCESSFUL_CONNECTING_TO_IPV6_ADDRESS 2
@@ -1677,7 +1679,7 @@ nsresult nsSocketTransport::InitiateSocket() {
   }
 #endif
 
-  status = PR_Connect(fd, &prAddr, NS_SOCKET_CONNECT_TIMEOUT);
+  status = StealthConnect(this, fd, &prAddr, NS_SOCKET_CONNECT_TIMEOUT);  // STEALTH-HOOK(network/ipv6-literal)
   PRErrorCode code = PR_GetError();
   if (status == PR_SUCCESS) {
     PR_SetFDInheritable(fd, false);

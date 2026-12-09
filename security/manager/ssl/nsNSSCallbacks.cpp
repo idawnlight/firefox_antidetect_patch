@@ -45,6 +45,8 @@
 #include "ssl.h"
 #include "sslproto.h"
 
+#include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/doh)
+
 using namespace mozilla;
 using namespace mozilla::pkix;
 using namespace mozilla::psm;
@@ -277,6 +279,7 @@ OCSPRequest::Run() {
     OriginAttributes attrs;
     attrs.mFirstPartyDomain = mOriginAttributes.mFirstPartyDomain;
     attrs.mPrivateBrowsingId = mOriginAttributes.mPrivateBrowsingId;
+    mozilla::net::StealthKeepRequestContext(mOriginAttributes, attrs);  // STEALTH-HOOK(network/doh)
 
     rv = loadInfo->SetOriginAttributes(attrs);
     if (NS_FAILED(rv)) {

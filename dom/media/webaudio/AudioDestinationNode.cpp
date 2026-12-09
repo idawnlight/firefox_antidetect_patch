@@ -29,6 +29,8 @@
 #include "nsGlobalWindowInner.h"
 #include "nsPIDOMWindowInlines.h"
 
+#include "StealthAudioNoise.h"  // STEALTH-HOOK(fingerprint/audio/noise)
+
 extern mozilla::LazyLogModule gAudioChannelLog;
 
 #define AUDIO_CHANNEL_LOG(msg, ...) \
@@ -131,6 +133,7 @@ class OfflineDestinationNodeEngine final : public AudioNodeEngine {
           }
         }
       }
+      StealthAddOfflineAudioNoise(aInput.IsNull(), i, inputChannelCount, mWriteIndex, mLength, duration, outputData);  // STEALTH-HOOK(fingerprint/audio/noise)
     }
     mWriteIndex += duration;
 

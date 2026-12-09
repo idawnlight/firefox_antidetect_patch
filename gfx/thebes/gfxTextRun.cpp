@@ -40,6 +40,8 @@
 #  include "gfxWindowsPlatform.h"
 #endif
 
+#include "StealthBundleFontList.h"  // STEALTH-HOOK(fingerprint/fonts/bundle)
+
 using namespace mozilla;
 using namespace mozilla::gfx;
 using namespace mozilla::intl;
@@ -3175,7 +3177,7 @@ already_AddRefed<gfxFont> gfxFontGroup::FindFallbackFaceForChar(
   // If async fallback is enabled, and the family isn't fully initialized yet,
   // just start the async cmap loading and return.
   if (!aFamily->IsFullyInitialized() &&
-      StaticPrefs::gfx_font_rendering_fallback_async() &&
+      StealthFallbackMayDefer(StaticPrefs::gfx_font_rendering_fallback_async()) &&  // STEALTH-HOOK(fingerprint/fonts/bundle)
       !XRE_IsParentProcess()) {
     pfl->StartCmapLoadingFromFamily(aFamily - list->Families());
     return nullptr;

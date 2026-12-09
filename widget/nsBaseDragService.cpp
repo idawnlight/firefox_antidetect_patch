@@ -54,6 +54,8 @@
 #include "nsXULPopupManager.h"
 #include "nscore.h"
 
+#include "StealthChromeOffset.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+
 using namespace mozilla;
 using namespace mozilla::dom;
 using namespace mozilla::gfx;
@@ -777,7 +779,7 @@ nsresult nsBaseDragSession::EndDragSessionImpl(bool aDoneDrag,
     if (NS_WARN_IF(!bp)) {
       continue;
     }
-    (void)bp->SendEndDragSession(aDoneDrag, mUserCancelled, mEndDragPoint,
+    (void)bp->SendEndDragSession(aDoneDrag, mUserCancelled, StealthDragPoint(mSourceTopWindowContext, mEndDragPoint),  // STEALTH-HOOK(fingerprint/screen-window/geometry)
                                  aKeyModifiers, dropEffect);
     // Continue sending input events with input priority when stopping the dnd
     // session.
@@ -969,6 +971,7 @@ nsresult nsBaseDragSession::DrawDrag(nsINode* aDOMNode,
       *aSurface = mDragStartData->TakeVisualization(aScreenDragRect);
     }
 
+    StealthMapDragRect(mSourceTopWindowContext, aScreenDragRect);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
     mDragStartData = nullptr;
     return NS_OK;
   }
@@ -1138,7 +1141,7 @@ nsresult nsBaseDragSession::DrawDragForImage(
   }
 
   NS_ASSERTION(aCanvas, "both image and canvas are null");
-  *aSurface = aCanvas->GetSurfaceSnapshot();
+  *aSurface = aCanvas->GetSurfaceSnapshotAsDrawn();  // STEALTH-HOOK(fingerprint/canvas/as-drawn)
   if (!*aSurface) {
     return NS_ERROR_FAILURE;
   }
@@ -1390,7 +1393,7 @@ nsBaseDragSession::SendStoreDropTargetAndDelayEndDragSession(
     dropEffect = mDataTransfer->DropEffectInt();
   }
   (void)mDelayedDropBrowserParent->SendStoreDropTargetAndDelayEndDragSession(
-      aEvent->WidgetEventPtr()->mRefPoint, dropEffect, mDragAction,
+      StealthDragPoint(mDelayedDropBrowserParent, aEvent->WidgetEventPtr()->mRefPoint), dropEffect, mDragAction,  // STEALTH-HOOK(fingerprint/screen-window/geometry)
       mTriggeringPrincipal, mPolicyContainer);
   return NS_OK;
 }

@@ -171,6 +171,8 @@ UNIFIED_SOURCES += [
     "WebTransportStreamBase.cpp",
     "ZeroRttHandle.cpp",
 ]
+UNIFIED_SOURCES += ["StealthInterception.cpp"]  # STEALTH-HOOK(automation/network-interception)
+UNIFIED_SOURCES += ["StealthHttp3Socks.cpp"]  # STEALTH-HOOK(network/proxy-udp)
 
 if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":
     UNIFIED_SOURCES += [

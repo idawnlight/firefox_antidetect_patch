@@ -112,7 +112,7 @@ class SourceSurfaceRecording final : public SourceSurface {
   SurfaceFormat GetFormat() const override { return mFormat; }
   already_AddRefed<DataSourceSurface> GetDataSurface() override {
     if (mOriginalSurface) {
-      return mOriginalSurface->GetDataSurface();
+      return StealthProjectOriginal(this, mOriginalSurface->GetDataSurface());  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
     }
 
     return nullptr;
@@ -122,12 +122,14 @@ class SourceSurfaceRecording final : public SourceSurface {
 
   IntRect mRect;
   SurfaceFormat mFormat;
+  StealthStandIn mStealth;  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
   RefPtr<DrawEventRecorderPrivate> mRecorder;
   // If a SourceSurfaceRecording is returned from an OptimizeSourceSurface call
   // we need GetDataSurface to work, so we hold the original surface we
   // optimized to return its GetDataSurface.
   RefPtr<SourceSurface> mOriginalSurface;
 };
+#include "StealthRecordingProjectedSurface.inc.h"  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
 
 class GradientStopsRecording : public GradientStops {
  public:

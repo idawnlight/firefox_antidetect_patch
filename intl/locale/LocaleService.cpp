@@ -32,6 +32,8 @@
 #  include "mozilla/WidgetUtilsGtk.h"
 #endif
 
+#include "mozilla/intl/StealthSessionPrefs.h"  // STEALTH-HOOK(fingerprint/locale-time/language)
+
 #define INTL_SYSTEM_LOCALES_CHANGED "intl:system-locales-changed"
 
 #define ACCEPT_LANGUAGES_PREF "intl.accept_languages"
@@ -499,6 +501,7 @@ LocaleService::GetRegionalPrefsLocales(nsTArray<nsCString>& aRetVal) {
   // If the user specified that they want to use OS Regional Preferences
   // locales, try to retrieve them and use.
   if (useOSLocales) {
+    if (StealthDeclaredRegionalPrefsLocales(aRetVal)) return NS_OK;  // STEALTH-HOOK(fingerprint/locale-time/language)
     if (NS_SUCCEEDED(
             OSPreferences::GetInstance()->GetRegionalPrefsLocales(aRetVal))) {
       return NS_OK;
@@ -519,6 +522,7 @@ LocaleService::GetRegionalPrefsLocales(nsTArray<nsCString>& aRetVal) {
   AutoTArray<nsCString, 10> regionalPrefsLocales;
   LocaleService::GetInstance()->GetAppLocaleAsBCP47(appLocale);
 
+  if (!StealthDeclaredRegionalPrefsLocales(regionalPrefsLocales))  // STEALTH-HOOK(fingerprint/locale-time/language)
   if (NS_FAILED(OSPreferences::GetInstance()->GetRegionalPrefsLocales(
           regionalPrefsLocales))) {
     GetAppLocalesAsBCP47(aRetVal);

@@ -71,6 +71,8 @@
 #include "prthread.h"
 #include "prtime.h"
 
+#include "StealthQuotaEstimate.h"  // STEALTH-HOOK(fingerprint/hardware/storage-quota)
+
 namespace mozilla::dom::quota {
 
 namespace {
@@ -3857,7 +3859,7 @@ void EstimateOp::GetResponse(RequestResponse& aResponse) {
   EstimateResponse estimateResponse;
 
   estimateResponse.usage() = mUsageAndLimit.first;
-  estimateResponse.limit() = mUsageAndLimit.second;
+  estimateResponse.limit() = StealthEstimateLimit(mScope, mUsageAndLimit.second);  // STEALTH-HOOK(fingerprint/hardware/storage-quota)
 
   aResponse = estimateResponse;
 }

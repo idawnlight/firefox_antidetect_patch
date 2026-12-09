@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "tag": "firefox-161.0.1-r2",
+  "upstream_version": "161.0.1",
+  "fork_revision": 2,
+  "repository": "idawnlight/firefox_antidetect_patch",
+  "source_commit": "dcb0f1efbf9c190fa904119dde96b10d5a34d399",
+  "build_id": "20261207060000",
+  "mozilla": {
+    "tag": "FIREFOX_161_0_1_RELEASE",
+    "commit": "33d569888c777e03a147c8318550602589eca55d"
+  },
+  "platform": "linux",
+  "arch": "x86_64",
+  "input": {
+    "filename": "firefox-161.0.1.en-US.linux-x86_64.tar.xz",
+    "sha256": "eee006df252b6b1684862ae7abb2db11c0a0f4c10bb1f37d64bfa7b543f3d9c8",
+    "url": null
+  }
+}

@@ -44,6 +44,8 @@
 #  include <windows.h>
 #endif
 
+#include "StealthStartupCache.h"  // STEALTH-HOOK(platform/startup-cache)
+
 #ifdef IS_BIG_ENDIAN
 #  define SC_ENDIAN "big"
 #else
@@ -794,7 +796,7 @@ void StartupCache::MaybeWriteOffMainThread(WriteType aWriteType,
   nsCOMPtr<nsIRunnable> runnable = NS_NewRunnableFunction(
       "StartupCache::Write", [self, aWriteType, aUseLowPriorityIO]() mutable {
         Maybe<nsAutoLowPriorityIO> lowPriority;
-        if (aUseLowPriorityIO) {
+        if (StealthWritesMayLowerIOPriority(aUseLowPriorityIO)) {  // STEALTH-HOOK(platform/startup-cache)
           lowPriority.emplace();
         }
         MutexAutoLock lock(self->mTableLock);

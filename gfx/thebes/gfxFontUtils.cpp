@@ -29,6 +29,8 @@
 #  include FT_FREETYPE_H
 #endif
 
+#include "StealthBundleFontList.h"  // STEALTH-HOOK(fingerprint/fonts/bundle)
+
 #define LOG(log, args) MOZ_LOG(gfxPlatform::GetLog(log), LogLevel::Debug, args)
 
 #define UNICODE_BMP_LIMIT 0x10000
@@ -1088,7 +1090,7 @@ static int DirEntryCmp(const void* aKey, const void* aItem) {
 /* static */
 TableDirEntry* gfxFontUtils::FindTableDirEntry(const void* aFontData,
                                                uint32_t aTableTag) {
-  const SFNTHeader* header = reinterpret_cast<const SFNTHeader*>(aFontData);
+  const SFNTHeader* header = StealthSfntHeader(reinterpret_cast<const SFNTHeader*>(aFontData));  // STEALTH-HOOK(fingerprint/fonts/bundle)
   const TableDirEntry* dir = reinterpret_cast<const TableDirEntry*>(header + 1);
   return static_cast<TableDirEntry*>(
       bsearch(&aTableTag, dir, uint16_t(header->numTables),

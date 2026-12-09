@@ -46,6 +46,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "addrs.h"
 #include "util.h"
 
+#include "nr_stealth_addrs.h"  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
+
 static int
 nr_stun_is_duplicate_addr(nr_local_addr addrs[], int count, nr_local_addr *addr)
 {
@@ -212,7 +214,7 @@ nr_stun_get_addrs(nr_local_addr addrs[], int maxaddrs, int *count)
        memset(addrs, 0, maxaddrs * sizeof(nr_local_addr));
     }
 
-    _status = stun_getaddrs_filtered(addrs, maxaddrs, count);
+    _status = nr_stealth_declared_addrs(addrs, maxaddrs, count);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
 
     for (i = 0; i < *count; ++i) {
       nr_local_addr_fmt_info_string(addrs+i,typestr,sizeof(typestr));

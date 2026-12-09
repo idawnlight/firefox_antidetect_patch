@@ -53,6 +53,8 @@
 #include "nsRedirectHistoryEntry.h"
 #include "nsSandboxFlags.h"
 
+#include "StealthLoadInfo.h"  // STEALTH-HOOK(automation/navigation)
+
 using namespace mozilla::dom;
 
 namespace mozilla::net {
@@ -745,6 +747,7 @@ LoadInfo::LoadInfo(const LoadInfo& rhs)
       mSchemelessInput(rhs.mSchemelessInput),
       mUserNavigationInvolvement(rhs.mUserNavigationInvolvement),
       mSkipHTTPSUpgrade(rhs.mSkipHTTPSUpgrade) {
+  StealthLoadInfoCopied(this, rhs.mJugglerLoadIdentifier);  // STEALTH-HOOK(automation/navigation)
 }
 
 LoadInfo::LoadInfo(

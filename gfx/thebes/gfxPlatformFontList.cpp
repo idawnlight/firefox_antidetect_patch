@@ -49,6 +49,8 @@
 
 #include <numeric>
 
+#include "StealthFontListHooks.h"  // STEALTH-HOOK(fingerprint/fonts/font-list)
+
 using namespace mozilla;
 using mozilla::intl::Locale;
 using mozilla::intl::LocaleParser;
@@ -264,6 +266,7 @@ gfxPlatformFontList::MemoryReporter::CollectReports(
                        "Memory used for (platform-specific) font loader.");
   }
 
+  StealthReportBundleFiles(aHandleReport, aData);  // STEALTH-HOOK(fingerprint/fonts/font-list)
   if (sizes.mSharedSize) {
     MOZ_COLLECT_REPORT(
         "font-list-shmem", KIND_NONHEAP, UNITS_BYTES, sizes.mSharedSize,
@@ -1356,6 +1359,7 @@ already_AddRefed<gfxFont> gfxPlatformFontList::CommonFontFallback(
   AutoTArray<const char*, NUM_FALLBACK_FONTS> defaultFallbacks;
   gfxPlatform::GetPlatform()->GetCommonFallbackFonts(
       aCh, aRunScript, aPresentation, defaultFallbacks);
+  StealthReplaceCommonFallbackFonts(this, aCh, aRunScript, aPresentation, defaultFallbacks);  // STEALTH-HOOK(fingerprint/fonts/font-list)
   GlobalFontMatch data(aCh, aNextCh, *aMatchStyle, aPresentation);
   FontVisibility level = aFontVisibilityProvider
                              ? aFontVisibilityProvider->GetFontVisibility()
@@ -1433,7 +1437,7 @@ already_AddRefed<gfxFont> gfxPlatformFontList::GlobalFontFallback(
     uint32_t aNextCh, Script aRunScript, FontPresentation aPresentation,
     const gfxFontStyle* aMatchStyle, uint32_t& aCmapCount,
     FontFamily& aMatchedFamily) {
-  bool useCmaps = IsFontFamilyWhitelistActive() ||
+  bool useCmaps = StealthUseCmaps(this, IsFontFamilyWhitelistActive()) ||  // STEALTH-HOOK(fingerprint/fonts/font-list)
                   gfxPlatform::GetPlatform()->UseCmapsDuringSystemFallback();
   FontVisibility level = aFontVisibilityProvider
                              ? aFontVisibilityProvider->GetFontVisibility()
@@ -1484,7 +1488,7 @@ already_AddRefed<gfxFont> gfxPlatformFontList::GlobalFontFallback(
           continue;
         }
         if (!family.IsFullyInitialized() &&
-            StaticPrefs::gfx_font_rendering_fallback_async() &&
+            StealthMayDeferCmapLoading(this, StaticPrefs::gfx_font_rendering_fallback_async()) &&  // STEALTH-HOOK(fingerprint/fonts/font-list)
             !XRE_IsParentProcess()) {
           // Start loading all the missing charmaps; but this is async,
           // so for now we just continue, ignoring this family.
@@ -1732,6 +1736,7 @@ bool gfxPlatformFontList::FindAndAddFamiliesLocked(
   nsAutoCString key;
   GenerateFontListKey(aFamily, key);
 
+  StealthApplyAlias(this, key);  // STEALTH-HOOK(fingerprint/fonts/font-list)
   bool allowHidden = bool(aFlags & FindFamiliesFlags::eSearchHiddenFamilies);
   FontVisibility visibilityLevel =
       aFontVisibilityProvider ? aFontVisibilityProvider->GetFontVisibility()
@@ -2010,6 +2015,7 @@ bool gfxPlatformFontList::InitializeFamily(fontlist::Family* aFamily,
     }
   }
 
+  StealthLoadMissingCharacterMaps(list, aFamily, aLoadCmaps);  // STEALTH-HOOK(fingerprint/fonts/font-list)
   if (aLoadCmaps && aFamily->IsInitialized()) {
     aFamily->SetupFamilyCharMap(list);
   }
@@ -2279,6 +2285,7 @@ void gfxPlatformFontList::ResolveGenericFontNames(
     gfxFontUtils::ParseFontList(value, genericFamilies);
   }
 
+  StealthPrependDeclaredGeneric(this, aGenericType, langGroupStr, genericFamilies);  // STEALTH-HOOK(fingerprint/fonts/font-list)
   nsAtom* langGroup = GetLangGroupForPrefLang(aPrefLang);
   MOZ_ASSERT(langGroup, "null lang group for pref lang");
 
@@ -2314,6 +2321,7 @@ void gfxPlatformFontList::ResolveEmojiFontNames(
     gfxFontUtils::ParseFontList(value, genericFamilies);
   }
 
+  StealthPrependEmojiFamily(this, genericFamilies);  // STEALTH-HOOK(fingerprint/fonts/font-list)
   GetFontFamiliesFromGenericFamilies(
       aFontVisibilityProvider, StyleGenericFontFamily::MozEmoji,
       genericFamilies, nullptr, aGenericFamilies);

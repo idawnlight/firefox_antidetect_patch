@@ -18,6 +18,8 @@
 #include "mozilla/gfx/Logging.h"
 #include "mozilla/gfx/gfxVars.h"
 
+#include "StealthTextQuality.h"  // STEALTH-HOOK(fingerprint/fonts/metrics)
+
 using namespace mozilla;
 using namespace mozilla::gfx;
 
@@ -34,6 +36,7 @@ using namespace mozilla::gfx;
 // Cleartype can be dynamically enabled/disabled, so we have to allow for
 // dynamically updating it.
 static BYTE GetSystemTextQuality() {
+  if (StealthTextQualityDeclared()) return StealthDeclaredTextQuality();  // STEALTH-HOOK(fingerprint/fonts/metrics)
   BOOL font_smoothing;
   UINT smoothing_type;
 
@@ -198,7 +201,7 @@ void gfxDWriteFont::UpdateClearTypeVars() {
 
   // Override these from DWrite function if available.
   RefPtr<IDWriteRenderingParams> defaultRenderingParams;
-  HRESULT hr = Factory::GetDWriteFactory()->CreateRenderingParams(
+  HRESULT hr = StealthDWriteFactory(Factory::GetDWriteFactory())->CreateRenderingParams(  // STEALTH-HOOK(fingerprint/fonts/metrics)
       getter_AddRefs(defaultRenderingParams));
   if (SUCCEEDED(hr) && defaultRenderingParams) {
     clearTypeLevel = defaultRenderingParams->GetClearTypeLevel();
@@ -232,7 +235,7 @@ void gfxDWriteFont::UpdateClearTypeVars() {
   // gfxWindowsPlatform::SetupClearTypeParams, but it seems odd because the
   // default params will still be the ClearType ones although we won't use the
   // anti-alias for ClearType because of GetSystemDefaultAAMode.
-  if (gfxVars::SystemTextQuality() == CLEARTYPE_QUALITY) {
+  if (StealthClearTypeParamsApply(gfxVars::SystemTextQuality() == CLEARTYPE_QUALITY)) {  // STEALTH-HOOK(fingerprint/fonts/metrics)
     int32_t prefInt = Preferences::GetInt(GFX_CLEARTYPE_PARAMS_LEVEL, -1);
     if (prefInt >= 0 && prefInt <= 100) {
       clearTypeLevel = float(prefInt / 100.0);

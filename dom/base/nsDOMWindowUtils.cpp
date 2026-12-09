@@ -149,6 +149,9 @@
 #  undef GetClassName
 #endif
 
+#include "StealthInputEventBirth.h"  // STEALTH-HOOK(fingerprint/input/event-birth)
+#include "StealthJugglerInput.h"  // STEALTH-HOOK(automation/input)
+
 using namespace mozilla;
 using namespace mozilla::dom;
 using namespace mozilla::ipc;
@@ -734,7 +737,8 @@ nsDOMWindowUtils::SendWheelEvent(float aX, float aY, double aDeltaX,
                                  uint32_t aDeltaMode, int32_t aModifiers,
                                  int32_t aLineOrPageDeltaX,
                                  int32_t aLineOrPageDeltaY, uint32_t aOptions,
-                                 nsISynthesizedEventCallback* aCallback) {
+                                 nsISynthesizedEventCallback* aCallback,
+                                 double aLatency) {  // STEALTH-HOOK(fingerprint/input/event-birth)
   if (XRE_IsContentProcess() && aCallback &&
       ((aOptions & WHEEL_EVENT_ASYNC_ENABLED) ||
        StaticPrefs::test_events_async_enabled())) {
@@ -769,6 +773,7 @@ nsDOMWindowUtils::SendWheelEvent(float aX, float aY, double aDeltaX,
   wheelEvent.mCallbackId = notifier.SaveCallback();
   wheelEvent.mFlags.mIsSynthesizedForTests = true;
 
+  StealthSetInputEventBirth(wheelEvent, aLatency, GetDocument());  // STEALTH-HOOK(fingerprint/input/event-birth)
   nsPresContext* presContext = GetPresContext();
   NS_ENSURE_TRUE(presContext, NS_ERROR_FAILURE);
 

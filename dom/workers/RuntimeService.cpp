@@ -89,6 +89,8 @@
 #  include "nsICookieJarSettings.h"
 #endif
 
+#include "StealthHardwareConcurrency.h"  // STEALTH-HOOK(fingerprint/hardware/concurrency)
+
 #define WORKERS_SHUTDOWN_TOPIC "web-workers-shutdown"
 
 static mozilla::LazyLogModule gWorkerShutdownDumpLog("WorkerShutdownDump");
@@ -2102,6 +2104,7 @@ void RuntimeService::MemoryPressureAllWorkers() {
 
 uint32_t RuntimeService::ClampedHardwareConcurrency(bool aRFPHardcoded,
                                                     bool aRFPTiered) const {
+  if (uint32_t stealth; StealthClampedHardwareConcurrency(&stealth)) return stealth;  // STEALTH-HOOK(fingerprint/hardware/concurrency)
   // The Firefox Hardware Report says 34% of Firefox users have exactly 4 cores.
   // When the resistFingerprinting pref is set, we want to blend into the crowd
   // so spoof navigator.hardwareConcurrency = 4 to reduce user uniqueness. On

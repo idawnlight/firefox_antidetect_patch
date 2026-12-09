@@ -84,6 +84,8 @@ from ..util import FileAvoidWrite, ensureParentDir, pairwise
 from .common import CommonBackend
 from .make import MakeBackend
 
+from mozbuild.stealth_build_tools import stealth_absolute_object_path  # STEALTH-HOOK(platform/build-tools)
+
 # To protect against accidentally adding logic to Makefiles that belong in moz.build,
 # we check if moz.build-like variables are defined in Makefiles. If they are, we throw
 # an error to encourage the usage of moz.build instead.
@@ -1829,7 +1831,7 @@ class RecursiveMakeBackend(MakeBackend):
         if isinstance(obj, (Program, SharedLibrary)):
             obj_target = self._pretty_path(obj.output_path, backend_file)
 
-        objs_ref = " \\\n    ".join(os.path.relpath(o, obj.objdir) for o in objs)
+        objs_ref = " \\\n    ".join(stealth_absolute_object_path(o, os.path.relpath(o, obj.objdir)) for o in objs)  # STEALTH-HOOK(platform/build-tools)
         if isinstance(obj, (SimpleProgram, Program, SharedLibrary)):
             # Don't bother with a list file if we're only linking objects built
             # in this directory.

@@ -12,6 +12,8 @@
 #include "mozilla/dom/AnalyserNodeBinding.h"
 #include "nsMathUtils.h"
 
+#include "StealthAudioNoise.h"  // STEALTH-HOOK(fingerprint/audio/noise)
+
 namespace mozilla {
 
 static const uint32_t MAX_FFT_SIZE = 32768;
@@ -221,6 +223,7 @@ void AnalyserNode::GetFloatFrequencyData(const Float32Array& aArray) {
       aData[i] = WebAudioUtils::ConvertLinearToDecibels(
           mOutputBuffer[i], -std::numeric_limits<float>::infinity());
     }
+    StealthAddFrequencyNoise(aData, length);  // STEALTH-HOOK(fingerprint/audio/noise)
   });
 }
 
@@ -253,6 +256,7 @@ void AnalyserNode::GetFloatTimeDomainData(const Float32Array& aArray) {
     size_t length = std::min(aData.Length(), size_t(FftSize()));
 
     GetTimeDomainData(aData.Elements(), length);
+    StealthAddTimeDomainNoise(aData, length);  // STEALTH-HOOK(fingerprint/audio/noise)
   });
 }
 

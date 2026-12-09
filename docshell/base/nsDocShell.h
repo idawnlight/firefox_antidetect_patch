@@ -1398,8 +1398,10 @@ class nsDocShell final : public nsDocLoader,
   bool mIsBeingDestroyed : 1;
 
   bool mIsExecutingOnLoadHandler : 1;
+  bool mFileInputInterceptionEnabled : 1 = false;  // STEALTH-HOOK(automation/docshell-attrs)
 
   bool mInvisible : 1;
+  bool mBypassCSPEnabled : 1 = false;  // STEALTH-HOOK(automation/docshell-attrs)
 
   // There has been an OnStartRequest for a non-about:blank URI
   bool mHasLoadedNonBlankURI : 1;

@@ -27,6 +27,8 @@ const MAX_NAME_LENGTH: usize = 255;
 
 #[macro_use]
 extern crate log;
+#[cfg(test)] mod stealth_tests;  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
+mod stealth_interface;  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
 
 struct Callback {
     data: *const c_void,
@@ -459,7 +461,7 @@ impl MDNSService {
         socket.set_multicast_loop_v4(true)?;
         socket.set_read_timeout(Some(time::Duration::from_millis(1)))?;
         socket.set_write_timeout(Some(time::Duration::from_millis(1)))?;
-        for addr in addrs {
+        for addr in stealth_interface::stealth_note_first(addrs) {  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
             if let Err(err) = socket.join_multicast_v4(&mdns_addr, &addr) {
                 warn!(
                     "Could not join multicast group on interface: {:?}: {}",
@@ -467,6 +469,7 @@ impl MDNSService {
                 );
             }
         }
+        stealth_interface::set_multicast_if(&socket);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
 
         let thread_name = "mdns_service";
         let builder = thread::Builder::new().name(thread_name.into());

@@ -238,6 +238,7 @@ class WidgetMouseEventBase : public WidgetInputEvent {
 
   // Possible values a in MouseEvent
   uint16_t mInputSource;
+  uint32_t mJugglerEventId = 0;  // STEALTH-HOOK(automation/input)
 
   bool IsLeftButtonPressed() const {
     return !!(mButtons & MouseButtonsFlag::ePrimaryFlag);
@@ -257,6 +258,7 @@ class WidgetMouseEventBase : public WidgetInputEvent {
 
   void AssignMouseEventBaseData(const WidgetMouseEventBase& aEvent,
                                 bool aCopyTargets) {
+    mJugglerEventId = aEvent.mJugglerEventId;  // STEALTH-HOOK(automation/input)
     AssignInputEventData(aEvent, aCopyTargets);
 
     mButton = aEvent.mButton;

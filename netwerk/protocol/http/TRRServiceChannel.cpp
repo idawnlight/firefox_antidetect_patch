@@ -28,6 +28,8 @@
 #include "nsThreadUtils.h"
 #include "nsURLHelper.h"
 
+#include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/doh)
+
 namespace mozilla::net {
 
 NS_IMPL_ADDREF(TRRServiceChannel)
@@ -248,7 +250,7 @@ nsresult TRRServiceChannel::MaybeResolveProxyAndBeginConnect() {
   if (!mProxyInfo && !mConnectionInfo &&
       !(mLoadFlags & (nsICachingChannel::LOAD_ONLY_FROM_CACHE |
                       nsICachingChannel::LOAD_NO_NETWORK_IO)) &&
-      NS_SUCCEEDED(ResolveProxy())) {
+      NS_SUCCEEDED(StealthTRRServiceProxyLookup(this, ResolveProxy()))) {  // STEALTH-HOOK(network/doh)
     return NS_OK;
   }
 
@@ -273,6 +275,7 @@ nsresult TRRServiceChannel::ResolveProxy() {
 
   RefPtr<TRRServiceChannel> self = this;
   nsCOMPtr<nsICancelable> proxyRequest;
+  StealthSetTRRLookupContext(this);  // STEALTH-HOOK(network/doh)
   nsresult rv = ProxyConfigLookup::Create(
       [self](nsIProxyInfo* aProxyInfo, nsresult aStatus) {
         self->OnProxyAvailable(nullptr, nullptr, aProxyInfo, aStatus);
@@ -337,6 +340,7 @@ TRRServiceChannel::OnProxyAvailable(nsICancelable* request, nsIChannel* channel,
   }
 
   nsresult rv;
+  if (StealthTRRServiceOnProxyAnswer(this, status, pi)) return NS_OK;  // STEALTH-HOOK(network/doh)
 
   // If status is a failure code, then it means that we failed to resolve
   // proxy info.  That is a non-fatal error assuming it wasn't because the
@@ -404,7 +408,7 @@ nsresult TRRServiceChannel::BeginConnect() {
                                          mCallbacks, OriginAttributes());
 
   RefPtr<nsHttpConnectionInfo> connInfo = new nsHttpConnectionInfo(
-      host, port, ""_ns, mUsername, proxyInfo, OriginAttributes(), isHttps);
+      host, port, ""_ns, mUsername, proxyInfo, StealthTRRConnectionAttributes(this, OriginAttributes()), isHttps);  // STEALTH-HOOK(network/doh)
   bool http2Allowed = !gHttpHandler->IsHttp2Excluded(connInfo);
   bool http3Allowed = Http3Allowed();
   if (!http3Allowed) {
@@ -442,7 +446,7 @@ nsresult TRRServiceChannel::BeginConnect() {
     LOG(("TRRServiceChannel %p Using connection info from altsvc mapping",
          this));
     mapping->GetConnectionInfo(getter_AddRefs(mConnectionInfo), proxyInfo,
-                               OriginAttributes());
+                               StealthTRRConnectionAttributes(this, OriginAttributes()));  // STEALTH-HOOK(network/doh)
     glean::http::transaction_use_altsvc
         .EnumGet(glean::http::TransactionUseAltsvcLabel::eTrue)
         .Add();

@@ -379,6 +379,10 @@ constinit std::unique_ptr<WaylandProxy> gWaylandProxy;
 
 #include "BinaryPath.h"
 
+#include "StealthIcePrefs.h"  // STEALTH-HOOK(network/proxy-udp)
+#include "StealthGfxFeatureStatus.h"  // STEALTH-HOOK(platform/declaration-gate)
+#include "mozilla/widget/StealthDeclaredScreen.h"  // STEALTH-HOOK(fingerprint/screen-window/screen)
+
 #ifdef FUZZING
 #  include "FuzzerRunner.h"
 
@@ -6455,6 +6459,11 @@ nsresult XREMain::XRE_mainRun() {
     // Initialize user preferences before notifying startup observers so they're
     // ready in time for early consumers, such as the component loader.
     mDirProvider.InitializeUserPrefs();
+
+    StealthLockIcePrefs();  // STEALTH-HOOK(network/proxy-udp)
+    mozilla::gfx::StealthMarkUserPrefsRead();  // STEALTH-HOOK(platform/declaration-gate)
+    mozilla::widget::StealthFireHostGLProbeIfStock();  // STEALTH-HOOK(platform/declaration-gate)
+    mozilla::widget::StealthRefreshScreensFromDeclaration();  // STEALTH-HOOK(fingerprint/screen-window/screen)
 
     // Now that preferences are loaded the profile service may be able to
     // determine the correct startup profile.

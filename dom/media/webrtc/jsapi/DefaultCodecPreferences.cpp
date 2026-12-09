@@ -9,6 +9,8 @@
 #include "mozilla/StaticPrefs_media.h"
 #include "nsTArray.h"
 
+#include "StealthMediaDeclaration.h"  // STEALTH-HOOK(fingerprint/media/decode-declaration)
+
 namespace mozilla {
 
 bool DefaultCodecPreferences::AV1EnabledStatic() {
@@ -25,6 +27,7 @@ bool DefaultCodecPreferences::H264EnabledStatic() {
 }
 
 bool DefaultCodecPreferences::SoftwareH264EnabledStatic() {
+  if (bool declared; StealthDeclaredSoftwareH264(&declared)) return declared;  // STEALTH-HOOK(fingerprint/media/decode-declaration)
 #ifdef MOZ_WIDGET_ANDROID
   // Although Play Store policy doesn't allow GMP plugin, Android has H.264 SW
   // codec.
@@ -44,6 +47,7 @@ bool DefaultCodecPreferences::HardwareH264EnabledStatic() {
 
 bool DefaultCodecPreferences::
     SendingH264PacketizationModeZeroSupportedStatic() {
+  if (bool declared; StealthDeclaredSoftwareH264(&declared)) return declared;  // STEALTH-HOOK(fingerprint/media/decode-declaration)
   // Packetization mode 0 is unsupported by MediaDataEncoder.
   return HaveGMPFor("encode-video"_ns, {"h264"_ns});
 }

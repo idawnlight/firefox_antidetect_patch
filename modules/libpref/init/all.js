@@ -2677,19 +2677,19 @@ pref("font.size.monospace.x-math", 13);
   pref("font.name-list.sans-serif.ar", "sans-serif");
   pref("font.name-list.monospace.ar", "monospace");
   pref("font.name-list.cursive.ar", "cursive");
-  pref("font.size.monospace.ar", 12);
+  pref("font.size.monospace.ar", 13);  // STEALTH-HOOK(platform/prefs)
 
   pref("font.name-list.serif.el", "serif");
   pref("font.name-list.sans-serif.el", "sans-serif");
   pref("font.name-list.monospace.el", "monospace");
   pref("font.name-list.cursive.el", "cursive");
-  pref("font.size.monospace.el", 12);
+  pref("font.size.monospace.el", 13);  // STEALTH-HOOK(platform/prefs)
 
   pref("font.name-list.serif.he", "serif");
   pref("font.name-list.sans-serif.he", "sans-serif");
   pref("font.name-list.monospace.he", "monospace");
   pref("font.name-list.cursive.he", "cursive");
-  pref("font.size.monospace.he", 12);
+  pref("font.size.monospace.he", 13);  // STEALTH-HOOK(platform/prefs)
 
   pref("font.name-list.serif.ja", "serif");
   pref("font.name-list.sans-serif.ja", "sans-serif");
@@ -2726,7 +2726,7 @@ pref("font.size.monospace.x-math", 13);
   pref("font.name-list.sans-serif.x-cyrillic", "sans-serif");
   pref("font.name-list.monospace.x-cyrillic", "monospace");
   pref("font.name-list.cursive.x-cyrillic", "cursive");
-  pref("font.size.monospace.x-cyrillic", 12);
+  pref("font.size.monospace.x-cyrillic", 13);  // STEALTH-HOOK(platform/prefs)
 
   pref("font.name-list.serif.x-devanagari", "serif");
   pref("font.name-list.sans-serif.x-devanagari", "sans-serif");
@@ -2797,13 +2797,13 @@ pref("font.size.monospace.x-math", 13);
   pref("font.name-list.sans-serif.x-unicode", "sans-serif");
   pref("font.name-list.monospace.x-unicode", "monospace");
   pref("font.name-list.cursive.x-unicode", "cursive");
-  pref("font.size.monospace.x-unicode", 12);
+  pref("font.size.monospace.x-unicode", 13);  // STEALTH-HOOK(platform/prefs)
 
   pref("font.name-list.serif.x-western", "serif");
   pref("font.name-list.sans-serif.x-western", "sans-serif");
   pref("font.name-list.monospace.x-western", "monospace");
   pref("font.name-list.cursive.x-western", "cursive");
-  pref("font.size.monospace.x-western", 12);
+  pref("font.size.monospace.x-western", 13);  // STEALTH-HOOK(platform/prefs)
 
   pref("font.name-list.serif.zh-CN", "serif");
   pref("font.name-list.sans-serif.zh-CN", "sans-serif");
@@ -3064,7 +3064,7 @@ pref("network.tcp.keepalive.idle_time", 600); // seconds; 10 mins
 // All the Geolocation preferences are here.
 //
 #if !defined(ANDROID) && !defined(XP_WIN)
-  pref("geo.provider.network.url", "https://www.googleapis.com/geolocation/v1/geolocate?key=%GOOGLE_LOCATION_SERVICE_API_KEY%&solution_channel=%OS%");
+  pref("geo.provider.network.url", "");  // STEALTH-HOOK(fingerprint/geolocation/no-host-provider)
 
   // Timeout to wait before sending the location request.
   pref("geo.provider.network.timeToWaitBeforeSending", 5000);

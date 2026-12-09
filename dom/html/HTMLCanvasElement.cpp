@@ -1700,12 +1700,12 @@ void HTMLCanvasElement::SetFrameCapture(
   }
 }
 
-already_AddRefed<SourceSurface> HTMLCanvasElement::GetSurfaceSnapshot(
+already_AddRefed<SourceSurface> HTMLCanvasElement::GetSurfaceSnapshotAsDrawn(  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
     gfxAlphaType* const aOutAlphaType, DrawTarget* aTarget) {
   if (mCurrentContext) {
     return mCurrentContext->GetOptimizedSnapshot(aTarget, aOutAlphaType);
   } else if (mOffscreenDisplay) {
-    return mOffscreenDisplay->GetSurfaceSnapshot();
+    return mOffscreenDisplay->GetSurfaceSnapshotAsDrawn();  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
   }
   return nullptr;
 }

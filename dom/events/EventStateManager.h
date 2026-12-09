@@ -1473,6 +1473,7 @@ class EventStateManager : public nsSupportsWeakReference, public nsIObserver {
   Modifiers mGestureModifiers;
   uint16_t mGestureDownButtons;
   int16_t mGestureDownButton;
+  bool mGestureDownFromJuggler = false;  // STEALTH-HOOK(automation/input)
 
   AutoTArray<LastMouseButtonPressInfo, 5> mLastButtonPressInfo = {
       {}, {}, {}, {}, {}};

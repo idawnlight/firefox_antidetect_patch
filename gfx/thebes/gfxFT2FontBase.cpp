@@ -22,6 +22,8 @@
 #include FT_ADVANCES_H
 #include FT_MULTIPLE_MASTERS_H
 
+#include "StealthDesignMetrics.h"  // STEALTH-HOOK(fingerprint/fonts/metrics)
+
 #ifndef FT_LOAD_COLOR
 #  define FT_LOAD_COLOR (1L << 20)
 #endif
@@ -513,6 +515,7 @@ void gfxFT2FontBase::InitExtraMetrics(gfxFloat aEmHeight,
   if (mMetrics.aveCharWidth == 0.0) {
     mMetrics.aveCharWidth = mMetrics.spaceWidth;
   }
+  StealthDWriteAveCharWidth(*this, mMetrics);  // STEALTH-HOOK(fingerprint/fonts/metrics)
   // Apparently hinting can mean that max_advance is not always accurate.
   mMetrics.maxAdvance = std::max(mMetrics.maxAdvance, mMetrics.aveCharWidth);
 
@@ -702,6 +705,7 @@ bool gfxFT2FontBase::GetFTGlyphExtents(uint16_t aGID, int32_t* aAdvance,
     }
     *aAdvance = NS_lround(advance * extentsScale);
   }
+  StealthDesignAdvance(*this, aGID, bold.x, aAdvance);  // STEALTH-HOOK(fingerprint/fonts/metrics)
 
   if (aBounds) {
     const FT_Glyph_Metrics& metrics = face.get()->glyph->metrics;
@@ -784,6 +788,7 @@ gfxFT2FontBase::GlyphMetrics gfxFT2FontBase::GetCachedGlyphMetrics(
 
 bool gfxFT2FontBase::GetGlyphBounds(uint16_t aGID, gfxRect* aBounds,
                                     bool aTight) {
+  if (StealthDesignGlyphBounds(*this, aGID, aBounds)) return true;  // STEALTH-HOOK(fingerprint/fonts/metrics)
   IntRect bounds;
   const GlyphMetrics metrics = GetCachedGlyphMetrics(aGID, &bounds);
   if (!metrics.HasValidBounds()) {

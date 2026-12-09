@@ -10,6 +10,8 @@
 #include "WebGLRenderbuffer.h"
 #include "WebGLTexture.h"
 
+#include "StealthWebGLParams.h"  // STEALTH-HOOK(fingerprint/webgl/parameters)
+
 namespace mozilla {
 
 void WebGLContext::Clear(GLbitfield mask) {
@@ -126,6 +128,7 @@ void WebGLContext::ColorMask(const Maybe<GLuint> i, const uint8_t mask) {
   if (IsContextLost()) return;
 
   if (i) {
+    if (StealthWebGLDrawBuffersIndexedMissing(this)) return;  // STEALTH-HOOK(fingerprint/webgl/parameters)
     MOZ_RELEASE_ASSERT(
         IsExtensionEnabled(WebGLExtensionID::OES_draw_buffers_indexed));
     const auto limit = MaxValidDrawBuffers();

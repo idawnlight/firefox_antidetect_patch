@@ -34,6 +34,8 @@
 #include "nsThreadUtils.h"
 #include "prenv.h"
 
+#include "StealthIgnoreHTTPSErrors.h"  // STEALTH-HOOK(automation/ignore-https-errors)
+
 using namespace mozilla;
 using namespace mozilla::psm;
 
@@ -617,6 +619,7 @@ void nsCertOverrideService::CountPermanentOverrideTelemetry(
 
 static bool IsDebugger() {
 #ifdef ENABLE_WEBDRIVER
+  if (StealthJugglerPipeConnected()) return true;  // STEALTH-HOOK(automation/ignore-https-errors)
   nsCOMPtr<nsIMarionette> marionette = do_GetService(NS_MARIONETTE_CONTRACTID);
   if (marionette) {
     bool marionetteRunning = false;

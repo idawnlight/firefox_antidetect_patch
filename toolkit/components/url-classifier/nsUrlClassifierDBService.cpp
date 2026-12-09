@@ -61,6 +61,8 @@
 #include "nsThreadUtils.h"
 #include "nsToolkitCompsCID.h"
 
+#include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/doh)
+
 namespace mozilla {
 namespace safebrowsing {
 
@@ -1257,12 +1259,14 @@ class nsUrlClassifierHashCompleterBase
 
   RefPtr<nsUrlClassifierDBService> mDBService;
   nsCOMPtr<nsIUrlClassifierCallback> mCallback;
+  uint32_t mStealthUserContextId = mozilla::net::StealthCurrentLookupContext();  // STEALTH-HOOK(network/doh)
   ConstCacheResultArray mCacheResults;
   uint32_t mPendingCompletions = 0;
 };
 
 NS_IMPL_ISUPPORTS(nsUrlClassifierHashCompleterBase,
                   nsIUrlClassifierHashCompleterCallback)
+#include "StealthHashCompleterContext.inc.h"  // STEALTH-HOOK(network/doh)
 
 nsUrlClassifierHashCompleterBase::~nsUrlClassifierHashCompleterBase() {
   if (mCallback) {
@@ -2111,6 +2115,7 @@ nsresult nsUrlClassifierDBService::Init() {
 NS_IMETHODIMP
 nsUrlClassifierDBService::Classify(nsIPrincipal* aPrincipal,
                                    nsIURIClassifierCallback* c, bool* aResult) {
+  mozilla::net::StealthLookupContextScope stealthScope(aPrincipal);  // STEALTH-HOOK(network/doh)
   NS_ENSURE_ARG(aPrincipal);
   MOZ_ASSERT(c);
   NS_ENSURE_ARG(aResult);

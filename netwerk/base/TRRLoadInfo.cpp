@@ -11,6 +11,8 @@
 #include "nsContentUtils.h"
 #include "nsIRedirectHistoryEntry.h"
 
+#include "StealthLoadInfo.h"  // STEALTH-HOOK(network/doh)
+
 using namespace mozilla::dom;
 
 namespace mozilla {
@@ -25,7 +27,7 @@ TRRLoadInfo::TRRLoadInfo(nsIURI* aResultPrincipalURI,
 
 already_AddRefed<nsILoadInfo> TRRLoadInfo::Clone() const {
   nsCOMPtr<nsILoadInfo> loadInfo =
-      new TRRLoadInfo(mResultPrincipalURI, mInternalContentPolicyType);
+      StealthTRRCloneContext(this, new TRRLoadInfo(mResultPrincipalURI, mInternalContentPolicyType));  // STEALTH-HOOK(network/doh)
 
   return loadInfo.forget();
 }
@@ -302,6 +304,7 @@ nsresult TRRLoadInfo::GetOriginAttributes(
 
 nsresult TRRLoadInfo::SetOriginAttributes(
     const mozilla::OriginAttributes& aOriginAttributes) {
+  if (nsresult rv; StealthTRRSetOriginAttributes(mOriginAttributes, aOriginAttributes, &rv)) return rv;  // STEALTH-HOOK(network/doh)
   return NS_ERROR_NOT_IMPLEMENTED;
 }
 

@@ -84,6 +84,7 @@ UNIFIED_SOURCES += [
     "TRRService.cpp",
     "TRRServiceBase.cpp",
 ]
+UNIFIED_SOURCES += ["StealthSessionResolver.cpp", "StealthTRRRequest.cpp"]  # STEALTH-HOOK(network/doh)
 
 IPDL_SOURCES = [
     "PDNSRequest.ipdl",

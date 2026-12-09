@@ -13,6 +13,8 @@
 #include "mozilla/gfx/DisplayConfigWindows.h"
 #include "nsTArray.h"
 
+#include "mozilla/widget/StealthDeclaredScreen.h"  // STEALTH-HOOK(fingerprint/screen-window/screen)
+
 static mozilla::LazyLogModule sScreenLog("WidgetScreen");
 
 namespace mozilla {
@@ -203,7 +205,7 @@ void ScreenHelperWin::RefreshScreens() {
   if (!result) {
     NS_WARNING("Unable to EnumDisplayMonitors");
   }
-  ScreenManager::Refresh(std::move(cmParam.screens));
+  ScreenManager::Refresh(StealthDeclaredScreens(std::move(cmParam.screens)));  // STEALTH-HOOK(fingerprint/screen-window/screen)
 }
 
 }  // namespace widget

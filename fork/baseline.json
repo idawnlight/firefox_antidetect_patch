@@ -1,0 +1,10 @@
+{
+  "mozilla_tag": "FIREFOX_162_0_RELEASE",
+  "mozilla_commit": "e1faf9f52600559fe0ac1366c4f05c58cf746cd7",
+  "reference_tag": "firefox-72",
+  "reference_commit": "7e97fcb9b0b6",
+  "reference_mozilla_version": "159.0",
+  "core_version": "162.87.0",
+  "wrapper_version": "0.63.0",
+  "client_version": "1.61.0"
+}

@@ -28,6 +28,8 @@
 #include "mozilla/layers/WebRenderCanvasRenderer.h"
 #include "nsDisplayList.h"
 
+#include "mozilla/dom/StealthCanvasUtils.h"  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
+
 namespace mozilla {
 
 inline void ImplCycleCollectionTraverse(
@@ -349,6 +351,7 @@ mozilla::UniquePtr<uint8_t[]> CanvasContext::GetImageBuffer(
   if (!snapshot) {
     return nullptr;
   }
+  snapshot = CanvasUtils::StealthProjectWebGPUSnapshot(this, snapshot.forget());  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
 
   RefPtr<gfx::DataSourceSurface> dataSurface = snapshot->GetDataSurface();
   *out_imageSize = dataSurface->GetSize();
@@ -374,6 +377,7 @@ NS_IMETHODIMP CanvasContext::GetInputStream(
   if (!snapshot) {
     return NS_ERROR_FAILURE;
   }
+  snapshot = CanvasUtils::StealthProjectWebGPUSnapshot(this, snapshot.forget());  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
 
   RefPtr<gfx::DataSourceSurface> dataSurface = snapshot->GetDataSurface();
 

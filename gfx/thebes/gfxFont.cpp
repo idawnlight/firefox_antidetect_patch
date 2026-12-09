@@ -58,6 +58,8 @@
 #include <limits>
 #include <numeric>
 
+#include "StealthTextMeasuring.h"  // STEALTH-HOOK(fingerprint/fonts/metrics)
+
 using namespace mozilla;
 using namespace mozilla::gfx;
 using namespace mozilla::unicode;
@@ -142,6 +144,7 @@ gfxFontCache::Observer::Observe(nsISupports* aSubject, const char* aTopic,
 }
 
 nsresult gfxFontCache::Init() {
+  StealthTextMeasuringInit();  // STEALTH-HOOK(fingerprint/fonts/metrics)
   StaticMutexAutoLock lock(gMutex);
   NS_ASSERTION(!gGlobalCache, "Where did this come from?");
   gGlobalCache = new gfxFontCache(GetMainThreadSerialEventTarget());
@@ -4677,6 +4680,7 @@ void gfxFont::SanitizeMetrics(bool aIsBadUnderlineFont) {
     memset(&mMetrics, 0, sizeof(mMetrics));
     return;
   }
+  StealthImposeBundleVMetrics(mFontEntry, GetAdjustedSize(), &mMetrics);  // STEALTH-HOOK(fingerprint/fonts/metrics)
 
   // If the font entry has ascent/descent/lineGap-override values,
   // replace the metrics from the font with the overrides.
