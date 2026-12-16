@@ -293,6 +293,28 @@ extern "C" uint32_t stealth_wgpu_vulkan_adapter(uint8_t* aName,
                                                 uint8_t* aBadNames,
                                                 size_t aBadNamesLen);
 
+TEST(StealthWebGPUBundledVulkan, PlatformInitIsLazyBeforeFirstPreload)
+{
+  gfxPlatform::GetPlatform();
+  const bool before = gfx::gfxVars::AllowWebGPU();
+  auto restore = MakeScopeExit([before] {
+    Preferences::ClearUser("zoom.stealth.fpp.hw_seed");
+    gfx::gfxVars::SetAllowWebGPU(before);
+  });
+
+  Preferences::SetInt("zoom.stealth.fpp.hw_seed", 7);
+  gfx::gfxVars::SetAllowWebGPU(true);
+  StealthWebGPUPlatformInit();
+  EXPECT_TRUE(gfx::gfxVars::AllowWebGPU());
+  EXPECT_TRUE(StealthWebGPUBundledVulkanAvailable());
+  // Startup validation must not eagerly dlopen libvulkan_lvp.so.
+  void* byName = dlopen("libvulkan.so.1", RTLD_NOW | RTLD_NOLOAD);
+  if (byName) {
+    dlclose(byName);
+  }
+  EXPECT_EQ(byName, nullptr);
+}
+
 TEST(StealthWebGPUBundledVulkan, TheLoaderNameLeadsToOurDriver)
 {
   ASSERT_TRUE(StealthWebGPUPreloadBundledVulkan());
@@ -358,10 +380,10 @@ TEST(StealthWebGPUBundledVulkan, TheAdapterIsOursAndHoldsTheDeclaration)
 }
 
 // gfxPlatform::InitWebGPUConfig calls StealthWebGPUPlatformInit: with the
-// engine on the bundled driver is mapped under the loader's name and WebGPU
-// stays as Firefox decided (it is turned off only when the driver cannot be
-// mapped, never left to a host driver). Engine off: nothing is mapped here and
-// the answer is Firefox's.
+// engine on, WebGPU stays enabled when the bundled driver is available (it is
+// turned off when unavailable, never left to a host driver), and the first
+// preload maps the bundled driver under the loader's name. Engine off:
+// Firefox's value is left alone.
 TEST(StealthWebGPUBundledVulkan, AllowWebGPUFollowsTheBundledVulkan)
 {
   gfxPlatform::GetPlatform();
@@ -377,11 +399,13 @@ TEST(StealthWebGPUBundledVulkan, AllowWebGPUFollowsTheBundledVulkan)
   StealthWebGPUPlatformInit();
   EXPECT_TRUE(gfx::gfxVars::AllowWebGPU());
 
-  // Engine on: the driver is ours, and WebGPU stays on.
+  // Engine on: bundled driver is available, WebGPU stays on, and lazy preload
+  // maps our bundled driver under the loader's name.
   Preferences::SetInt("zoom.stealth.fpp.hw_seed", 7);
   gfx::gfxVars::SetAllowWebGPU(true);
   StealthWebGPUPlatformInit();
   EXPECT_TRUE(gfx::gfxVars::AllowWebGPU());
+  ASSERT_TRUE(StealthWebGPUPreloadBundledVulkan());
   void* byName = dlopen("libvulkan.so.1", RTLD_NOW | RTLD_NOLOAD);
   ASSERT_TRUE(byName);
   Dl_info info = {};

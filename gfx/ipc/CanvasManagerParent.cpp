@@ -18,6 +18,7 @@
 #include "mozilla/layers/ISurfaceAllocator.h"
 #include "mozilla/layers/LayerTreeLog.h"
 #include "mozilla/layers/SharedSurfacesParent.h"
+#include "mozilla/webgpu/StealthWebGPUDeclaration.h"  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
 #include "mozilla/webgpu/WebGPUParent.h"
 #include "nsIThread.h"
 #include "nsThreadUtils.h"
@@ -155,6 +156,10 @@ CanvasManagerParent::AllocPWebGPUParent() {
   if (NS_WARN_IF(!gfxVars::AllowWebGPU() ||
                  !StaticPrefs::dom_webgpu_enabled())) {
     MOZ_ASSERT_UNREACHABLE("AllocPWebGPUParent without WebGPU");
+    return nullptr;
+  }
+  if (webgpu::StealthWebGPUDeclared() &&
+      !webgpu::StealthWebGPUPreloadBundledVulkan()) {  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
     return nullptr;
   }
 

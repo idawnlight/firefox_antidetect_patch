@@ -75,16 +75,23 @@ auto StealthAdaptLimitKey(const Limit aLimit) {
   return nsDependentCSubstring(key.data(), key.size());
 }
 
-// Linux: maps Firefox's own Vulkan driver, <libxul's dir>/lavapipe/
+// Linux: checks without dlopen whether Firefox's bundled Vulkan driver
+// (<exe dir>/lavapipe/libvulkan_lvp.so) is readable and no non-bundled
+// libvulkan.so.1 is already mapped. True on other OSes.
+bool StealthWebGPUBundledVulkanAvailable();
+
+// Linux: thread-safely maps Firefox's own Vulkan driver, <exe dir>/lavapipe/
 // libvulkan_lvp.so (scripts/ci/lavapipe_build.py), under the Vulkan loader's
-// name, so that wgpu's dlopen("libvulkan.so.1") is answered by it and never by
-// the host's loader or drivers. False when the file is missing, when the host's
-// libvulkan.so.1 is already mapped, or when the name does not lead to ours:
-// fail closed, never a host driver. True on other OSes (nothing to do).
+// name on first WebGPU use, so that wgpu's dlopen("libvulkan.so.1") is
+// answered by it and never by the host's loader or drivers. False when the
+// file is missing, when a host libvulkan.so.1 is already mapped, or when the
+// name does not lead to ours: fail closed, never a host driver. True on other
+// OSes (nothing to do).
 bool StealthWebGPUPreloadBundledVulkan();
 
-// gfxPlatform::InitWebGPUConfig, parent process: with the engine on, the
-// bundled Vulkan driver is mapped, and WebGPU is off when it cannot be.
+// gfxPlatform::InitWebGPUConfig, parent process: with the engine on, verifies
+// bundled Vulkan availability without eagerly mapping it, disabling WebGPU
+// when unavailable.
 void StealthWebGPUPlatformInit();
 
 // Instance::RequestAdapter, right after the power preference is computed

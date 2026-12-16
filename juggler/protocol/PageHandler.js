@@ -1149,6 +1149,8 @@ export class PageHandler {
   }
 
   async ['Page.close']({runBeforeUnload}) {
+    if (!runBeforeUnload)
+      this._pageNetwork?.dispose();
     // Postpone target close to deliver response in session.
     Services.tm.dispatchToMainThread(() => {
       this._pageTarget.close(runBeforeUnload);
@@ -1175,6 +1177,24 @@ export class PageHandler {
   }
 
   async ['Heap.collectGarbage']() {
+    // Reclaim browser-wide memory (including bfcache via nsSHistory's
+    // memory-pressure observer, child process memory minimization, and
+    // jemalloc dirty page purge) without touching cookies, storage, or
+    // session history URLs.
+    try {
+      const memMgr = Cc['@mozilla.org/memory-reporter-manager;1'].getService(
+        Ci.nsIMemoryReporterManager
+      );
+      await new Promise(resolve => {
+        try {
+          memMgr.minimizeMemoryUsage(() => resolve());
+        } catch (e) {
+          resolve();
+        }
+      });
+    } catch (e) {
+      Services.obs.notifyObservers(null, "memory-pressure", "heap-minimize");
+    }
     Services.obs.notifyObservers(null, "child-gc-request");
     Cu.forceGC();
     Services.obs.notifyObservers(null, "child-cc-request");

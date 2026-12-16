@@ -110,17 +110,14 @@ static nsAutoCString DeclaredLimits() {
 // already mapped object carries as its SONAME with that object, so mapping
 // ours first is the whole hook. The checks make it fail closed: a host loader
 // mapped before ours, a missing file, or a name that leads elsewhere all
-// leave WebGPU without an adapter rather than with the host's.
-bool StealthWebGPUPreloadBundledVulkan() {
+// leave WebGPU without an adapter rather than with the host's. Mapping is
+// deferred until first WebGPU use (CanvasManagerParent::AllocPWebGPUParent) so
+// non-WebGPU sessions never pay the ~74 MB RSS cost of libvulkan_lvp.so.
 #if defined(XP_LINUX) && !defined(ANDROID)
-  static void* sOurs = nullptr;
-  if (sOurs) {
-    return true;
-  }
-  if (void* host = dlopen("libvulkan.so.1", RTLD_NOW | RTLD_NOLOAD)) {
-    dlclose(host);
-    return false;
-  }
+static StaticMutex sVulkanLock MOZ_UNANNOTATED;
+static void* sBundledVulkan = nullptr;
+
+static bool BundledVulkanPath(std::string& aOut) {
   // Next to the executable: the install dir, where libxul is too, and dist/bin
   // for the gtests (whose libxul is in dist/bin/gtest).
   char exe[4096];
@@ -134,6 +131,45 @@ bool StealthWebGPUPreloadBundledVulkan() {
     return false;
   }
   path.replace(slash, std::string::npos, "/lavapipe/libvulkan_lvp.so");
+  aOut = std::move(path);
+  return true;
+}
+#endif
+
+bool StealthWebGPUBundledVulkanAvailable() {
+#if defined(XP_LINUX) && !defined(ANDROID)
+  StaticMutexAutoLock lock(sVulkanLock);
+  if (sBundledVulkan) {
+    return true;
+  }
+  if (void* host = dlopen("libvulkan.so.1", RTLD_NOW | RTLD_NOLOAD)) {
+    dlclose(host);
+    return false;
+  }
+  std::string path;
+  if (!BundledVulkanPath(path)) {
+    return false;
+  }
+  return access(path.c_str(), R_OK) == 0;
+#else
+  return true;
+#endif
+}
+
+bool StealthWebGPUPreloadBundledVulkan() {
+#if defined(XP_LINUX) && !defined(ANDROID)
+  StaticMutexAutoLock lock(sVulkanLock);
+  if (sBundledVulkan) {
+    return true;
+  }
+  if (void* host = dlopen("libvulkan.so.1", RTLD_NOW | RTLD_NOLOAD)) {
+    dlclose(host);
+    return false;
+  }
+  std::string path;
+  if (!BundledVulkanPath(path)) {
+    return false;
+  }
   void* ours = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
   if (!ours) {
     return false;
@@ -146,14 +182,14 @@ bool StealthWebGPUPreloadBundledVulkan() {
     dlclose(ours);
     return false;
   }
-  sOurs = ours;
+  sBundledVulkan = ours;
 #endif
   return true;
 }
 
 void StealthWebGPUPlatformInit() {
 #if defined(XP_LINUX) && !defined(ANDROID)
-  if (gfx::StealthEngineActive() && !StealthWebGPUPreloadBundledVulkan()) {
+  if (gfx::StealthEngineActive() && !StealthWebGPUBundledVulkanAvailable()) {
     gfx::gfxVars::SetAllowWebGPU(false);
   }
 #endif

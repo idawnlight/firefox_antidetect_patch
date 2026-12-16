@@ -37,12 +37,18 @@ const helper = new Helper();
 
 // Cap response storage with 100Mb per tracked tab.
 const MAX_RESPONSE_STORAGE_SIZE = 100 * 1024 * 1024;
+// Cap a single stored response body at 10Mb.
+const MAX_SINGLE_RESPONSE_SIZE = MAX_RESPONSE_STORAGE_SIZE / 10;
 // A response whose body was dropped stays as a small marker, so that Network.getResponseBody says "evicted" and
 // not "not found"; the markers of a tab are capped by number.
 const MAX_RESPONSE_STORAGE_ENTRIES = 2000;
 const MAX_NAVIGATION_STARTS = 100;
+const RESPONSE_STORAGE_DIR_NAME = 'juggler-response-bodies';
+const FILE_READ_CHUNK_SIZE = 1024 * 1024;
 
 const pageNetworkSymbol = Symbol('PageNetwork');
+const livePageNetworks = new Set();
+let nextResponseStorageDirId = 1;
 
 export class PageNetwork {
   static forPageTarget(target) {
@@ -56,20 +62,62 @@ export class PageNetwork {
     return result;
   }
 
+  static disposeForPageTarget(target) {
+    if (!target)
+      return;
+    const pageNetwork = target[pageNetworkSymbol];
+    if (pageNetwork) {
+      delete target[pageNetworkSymbol];
+      pageNetwork.dispose();
+    }
+  }
+
+  static disposeAll() {
+    for (const pageNetwork of [...livePageNetworks])
+      pageNetwork.dispose();
+  }
+
   constructor(target) {
     helper.decorateAsEventEmitter(this);
     this._target = target;
+    this._disposed = false;
     this._extraHTTPHeaders = null;
     // Stealthfox 2026-08-30: put back. It costs memory - up to 100 MB per tab,
     // 10 MB per single response, with eviction - and these are the limits of upstream,
     // not invented here. The price is paid because without this
     // response.text() is refused, and the traces and the HARs come out with empty bodies
     // without telling anyone.
-    this._responseStorage = new ResponseStorage(MAX_RESPONSE_STORAGE_SIZE, MAX_RESPONSE_STORAGE_SIZE / 10);
+    this._responseStorage = new ResponseStorage(
+      MAX_RESPONSE_STORAGE_SIZE,
+      MAX_SINGLE_RESPONSE_SIZE,
+      MAX_RESPONSE_STORAGE_ENTRIES,
+      createGeckoDiskStore(`tab-${nextResponseStorageDirId++}`)
+    );
     this._requestInterceptionEnabled = false;
     // This is requestId => NetworkRequest map, only contains requests that are
     // awaiting interception action (abort, resume, fulfill) over the protocol.
     this._interceptedRequests = new Map();
+    livePageNetworks.add(this);
+  }
+
+  dispose() {
+    if (this._disposed)
+      return;
+    this._disposed = true;
+    this._requestInterceptionEnabled = false;
+    livePageNetworks.delete(this);
+    if (this._target && this._target[pageNetworkSymbol] === this)
+      delete this._target[pageNetworkSymbol];
+    const held = [...this._interceptedRequests.values()];
+    this._interceptedRequests.clear();
+    for (const intercepted of held) {
+      try {
+        intercepted.abort('aborted');
+      } catch (e) {
+        intercepted._interceptedChannel = undefined;
+      }
+    }
+    this._responseStorage?.dispose();
   }
 
   setExtraHTTPHeaders(headers) {
@@ -154,8 +202,8 @@ class NetworkRequest {
     this.requestId = httpChannel.channelId + '';
     this.navigationId = httpChannel.isMainDocumentChannel && loadInfo ? helper.toProtocolNavigationId(loadInfo.jugglerLoadIdentifier) : undefined;
 
-    // Stealthfox 2026-08-30: put back with the reading of the bodies.
-    this._responseBodyChunks = [];
+    // Streaming writer allocated lazily on the first onDataAvailable chunk.
+    this._bodyWriter = null;
     // Set by NetworkObserver._onServiceWorkerResponse when a service worker
     // answered this request; read once, when the response is reported.
     this._fulfilledByServiceWorker = false;
@@ -440,6 +488,14 @@ class NetworkRequest {
       this.resume();
       return;
     }
+    if (pageNetwork._disposed) {
+      try {
+        this.abort('aborted');
+      } catch (e) {
+        this._interceptedChannel = undefined;
+      }
+      return;
+    }
 
     // Ok, so now we have intercepted the request, let's issue onRequest.
     // If interception has been disabled while we were intercepting, resume and forget.
@@ -501,7 +557,16 @@ class NetworkRequest {
 
     // Copy received data as they come.
     const data = iStream.readBytes(aCount);
-    this._responseBodyChunks.push(data);
+    const pageNetwork = this._pageNetwork;
+    if (pageNetwork && !pageNetwork._disposed && pageNetwork._responseStorage) {
+      if (!this._bodyWriter && pageNetwork._responseStorage.beginResponseBody)
+        this._bodyWriter = pageNetwork._responseStorage.beginResponseBody();
+      if (this._bodyWriter)
+        this._bodyWriter.write(data);
+    } else if (this._bodyWriter) {
+      this._bodyWriter.abort();
+      this._bodyWriter = null;
+    }
 
     oStream.writeBytes(data, aCount);
     try {
@@ -559,17 +624,29 @@ class NetworkRequest {
       // For requests with internal redirect (e.g. intercepted by Service Worker),
       // we do not get onResponse normally, but we do get nsIRequestObserver notifications.
       this._sendOnResponse(false);
-      // Stealthfox 2026-08-30: put back.
-      const body = this._responseBodyChunks.join('');
       const pageNetwork = this._pageNetwork;
-      if (pageNetwork)
-        pageNetwork._responseStorage.addResponseBody(this, body);
+      const writer = this._bodyWriter;
+      this._bodyWriter = null;
+      if (pageNetwork && !pageNetwork._disposed && pageNetwork._responseStorage) {
+        if (pageNetwork._responseStorage.commitResponseBody)
+          pageNetwork._responseStorage.commitResponseBody(this, writer);
+        else
+          pageNetwork._responseStorage.addResponseBody(this, writer ? (writer.finish().body || '') : '');
+      } else if (writer) {
+        writer.abort();
+      }
       this._sendOnRequestFinished();
     } else {
+      this._discardBodyWriter();
       this._sendOnRequestFailed(aStatusCode);
     }
+  }
 
-    delete this._responseBodyChunks;
+  _discardBodyWriter() {
+    if (this._bodyWriter) {
+      this._bodyWriter.abort();
+      this._bodyWriter = null;
+    }
   }
 
   _shouldIntercept() {
@@ -757,6 +834,7 @@ class NetworkRequest {
   // "Cannot find request", and disableRequestInterception does not resume a
   // channel that is gone.
   _ended() {
+    this._discardBodyWriter();
     const pageNetwork = this._pageNetwork;
     if (pageNetwork?._interceptedRequests.get(this.requestId) === this)
       pageNetwork._interceptedRequests.delete(this.requestId);
@@ -808,6 +886,9 @@ export class NetworkObserver {
   constructor(targetRegistry, earlyHold = null) {
     helper.decorateAsEventEmitter(this);
 
+    // Clear any stale response body files left behind by a crashed run of a persistent profile.
+    cleanupResponseStorageRoot();
+
     this._targetRegistry = targetRegistry;
 
     this._channelToRequest = new Map();  // http channel -> network request
@@ -851,7 +932,18 @@ export class NetworkObserver {
       // Gecko's own notification, the one the devtools read, sent before the
       // synthesized response reaches http-on-examine-response.
       helper.addObserver(this._onServiceWorkerResponse.bind(this), 'service-worker-synthesized-response'),
+      helper.addObserver(() => {
+        PageNetwork.disposeAll();
+        cleanupResponseStorageRoot();
+      }, 'profile-before-change'),
     ];
+    if (this._targetRegistry && typeof this._targetRegistry.on === 'function' &&
+        this._targetRegistry.constructor?.Events?.TargetDestroyed) {
+      this._eventListeners.push(
+        helper.on(this._targetRegistry, this._targetRegistry.constructor.Events.TargetDestroyed,
+          target => PageNetwork.disposeForPageTarget(target))
+      );
+    }
   }
 
   // The one line that says why channels wait (see EarlyProxyHold.noteHeld, which
@@ -1278,18 +1370,231 @@ PageNetwork.Events = {
 // The cost is declared: the limits are those of upstream, 100 MB per tab and
 // a tenth of that per single response, with eviction when it is exceeded.
 
-class ResponseStorage {
-  constructor(maxTotalSize, maxResponseSize, maxEntries = MAX_RESPONSE_STORAGE_ENTRIES) {
+function getResponseStorageRootDir() {
+  if (typeof Services === 'undefined' || !Services.dirsvc || !Ci.nsIFile)
+    return null;
+  let base = null;
+  try {
+    base = Services.dirsvc.get('ProfD', Ci.nsIFile);
+  } catch (e) {
+    try {
+      base = Services.dirsvc.get('TmpD', Ci.nsIFile);
+    } catch (e2) {
+      return null;
+    }
+  }
+  if (!base)
+    return null;
+  const dir = base.clone();
+  dir.append(RESPONSE_STORAGE_DIR_NAME);
+  return dir;
+}
+
+function cleanupResponseStorageRoot() {
+  const root = getResponseStorageRootDir();
+  if (!root)
+    return;
+  try {
+    if (root.exists())
+      root.remove(true);
+  } catch (e) {
+  }
+}
+
+function createGeckoDiskStore(subdirName) {
+  const root = getResponseStorageRootDir();
+  if (!root || !Cc['@mozilla.org/network/file-output-stream;1'] || !Cc['@mozilla.org/network/file-input-stream;1'])
+    return null;
+  const dir = root.clone();
+  dir.append(subdirName);
+  let fileSeq = 0;
+  let dirReady = false;
+
+  function ensureDir() {
+    if (dirReady)
+      return;
+    if (!root.exists())
+      root.create(Ci.nsIFile.DIRECTORY_TYPE, 0o700);
+    if (!dir.exists())
+      dir.create(Ci.nsIFile.DIRECTORY_TYPE, 0o700);
+    dirReady = true;
+  }
+
+  function removeQuietly(file, recursive = false) {
+    if (!file)
+      return;
+    try {
+      if (file.exists())
+        file.remove(recursive);
+    } catch (e) {
+    }
+  }
+
+  return {
+    openWrite() {
+      ensureDir();
+      const file = dir.clone();
+      file.append(`${++fileSeq}.bin`);
+      const fos = Cc['@mozilla.org/network/file-output-stream;1'].createInstance(Ci.nsIFileOutputStream);
+      // PR_WRONLY (0x02) | PR_CREATE_FILE (0x08) | PR_TRUNCATE (0x20)
+      fos.init(file, 0x02 | 0x08 | 0x20, 0o600, 0);
+      let bos;
+      try {
+        bos = new BinaryOutputStream(fos);
+      } catch (e) {
+        try { fos.close(); } catch (e2) {}
+        removeQuietly(file, false);
+        throw e;
+      }
+      let closed = false;
+      return {
+        handle: file,
+        write(data) {
+          if (data.length > 0)
+            bos.writeBytes(data, data.length);
+        },
+        close() {
+          if (closed)
+            return;
+          closed = true;
+          try { bos.close(); } catch (e) {}
+          try { fos.close(); } catch (e) {}
+        },
+      };
+    },
+    readAll(file, size) {
+      const fis = Cc['@mozilla.org/network/file-input-stream;1'].createInstance(Ci.nsIFileInputStream);
+      let bis = null;
+      try {
+        fis.init(file, 0x01 /* PR_RDONLY */, 0, 0);
+        bis = new BinaryInputStream(fis);
+        const parts = [];
+        let remaining = size;
+        while (remaining > 0) {
+          const n = Math.min(remaining, FILE_READ_CHUNK_SIZE);
+          parts.push(bis.readBytes(n));
+          remaining -= n;
+        }
+        return parts.join('');
+      } finally {
+        if (bis)
+          try { bis.close(); } catch (e) {}
+        try { fis.close(); } catch (e) {}
+      }
+    },
+    remove(file) {
+      removeQuietly(file, false);
+    },
+    destroy() {
+      dirReady = false;
+      removeQuietly(dir, true);
+    },
+  };
+}
+
+export class ResponseStorage {
+  constructor(maxTotalSize, maxResponseSize, maxEntries = MAX_RESPONSE_STORAGE_ENTRIES, diskStore = null) {
     this._totalSize = 0;
     this._maxResponseSize = maxResponseSize;
     this._maxTotalSize = maxTotalSize;
     this._maxEntries = maxEntries;
+    this._diskStore = diskStore;
+    this._disposed = false;
+    this._activeWriters = new Set();
     this._responses = new Map();
     // What a navigation found stored when its main document was requested: everything before it belongs to the
     // documents the tab is leaving, everything after to the document that is coming (its sub-resources have no
     // navigation id of their own).
     this._sequence = 0;
     this._navigationStarts = new Map();
+  }
+
+  beginResponseBody() {
+    const storage = this;
+    let size = 0;
+    let oversized = false;
+    let failed = false;
+    let finished = false;
+    let diskWriter = null;
+    let memChunks = null;
+
+    const writer = {
+      write(data) {
+        if (finished || oversized || failed || storage._disposed)
+          return;
+        if (!data || !data.length)
+          return;
+        if (size + data.length > storage._maxResponseSize) {
+          oversized = true;
+          this._cleanup();
+          return;
+        }
+        if (storage._diskStore) {
+          try {
+            if (!diskWriter)
+              diskWriter = storage._diskStore.openWrite();
+            diskWriter.write(data);
+            size += data.length;
+          } catch (e) {
+            failed = true;
+            this._cleanup();
+          }
+        } else {
+          if (!memChunks)
+            memChunks = [];
+          memChunks.push(data);
+          size += data.length;
+        }
+      },
+      _cleanup() {
+        if (diskWriter) {
+          const w = diskWriter;
+          diskWriter = null;
+          try { w.close(); } catch (e) {}
+          try { storage._diskStore?.remove(w.handle); } catch (e) {}
+        }
+        memChunks = null;
+      },
+      abort() {
+        if (finished)
+          return;
+        finished = true;
+        storage._activeWriters.delete(writer);
+        this._cleanup();
+      },
+      finish() {
+        if (finished)
+          return { evicted: true, size: 0, file: null, body: '' };
+        finished = true;
+        storage._activeWriters.delete(writer);
+        if (storage._disposed || oversized || failed) {
+          this._cleanup();
+          return { evicted: true, size: 0, file: null, body: '' };
+        }
+        if (size === 0) {
+          this._cleanup();
+          return { evicted: false, size: 0, file: null, body: '' };
+        }
+        if (diskWriter) {
+          const w = diskWriter;
+          diskWriter = null;
+          try {
+            w.close();
+          } catch (e) {
+            try { storage._diskStore?.remove(w.handle); } catch (e2) {}
+            return { evicted: true, size: 0, file: null, body: '' };
+          }
+          return { evicted: false, size, file: w.handle, body: null };
+        }
+        const body = memChunks ? memChunks.join('') : '';
+        memChunks = null;
+        return { evicted: false, size, file: null, body };
+      },
+    };
+
+    if (!this._disposed)
+      this._activeWriters.add(writer);
+    return writer;
   }
 
   // The main document of a navigation was requested.
@@ -1301,6 +1606,23 @@ class ResponseStorage {
         break;
       this._navigationStarts.delete(id);
     }
+  }
+
+  _evictEntry(response) {
+    if (response.evicted)
+      return;
+    this._totalSize -= response.size;
+    if (response.file !== null && response.file !== undefined) {
+      try {
+        this._diskStore?.remove(response.file);
+      } catch (e) {
+      }
+      response.file = null;
+    }
+    response.body = '';
+    response.size = 0;
+    response.encodings = [];
+    response.evicted = true;
   }
 
   // The documents the main frame left: their bodies go, their entries stay as evicted markers. What stays is what
@@ -1318,10 +1640,7 @@ class ResponseStorage {
         continue;
       if (response.navigationId === navigationId || response.sequence > boundary)
         continue;
-      this._totalSize -= response.body.length;
-      response.body = '';
-      response.encodings = [];
-      response.evicted = true;
+      this._evictEntry(response);
     }
     this._trimEntries();
   }
@@ -1338,16 +1657,36 @@ class ResponseStorage {
     for (const [requestId, response] of this._responses) {
       if (this._responses.size <= this._maxEntries)
         return;
-      this._totalSize -= response.body.length;
+      this._evictEntry(response);
       this._responses.delete(requestId);
     }
   }
 
   addResponseBody(request, body) {
-    if (body.length > this._maxResponseSize) {
+    const writer = this.beginResponseBody();
+    if (body)
+      writer.write(body);
+    this.commitResponseBody(request, writer);
+  }
+
+  commitResponseBody(request, writer) {
+    const payload = writer ? writer.finish() : { evicted: false, size: 0, file: null, body: '' };
+    if (this._disposed) {
+      if (payload.file !== null && payload.file !== undefined) {
+        try { this._diskStore?.remove(payload.file); } catch (e) {}
+      }
+      return;
+    }
+    if (payload.evicted || payload.size > this._maxResponseSize) {
+      if (payload.file !== null && payload.file !== undefined) {
+        try { this._diskStore?.remove(payload.file); } catch (e) {}
+      }
       this._responses.set(request.requestId, {
         evicted: true,
+        size: 0,
+        file: null,
         body: '',
+        encodings: [],
         sequence: ++this._sequence,
       });
       this._trimEntries();
@@ -1355,22 +1694,50 @@ class ResponseStorage {
     }
     let encodings = [];
     // Note: fulfilled request comes with decoded body right away.
-    if ((request.httpChannel instanceof Ci.nsIEncodedChannel) && request.httpChannel.contentEncodings && !request.httpChannel.applyConversion && !request._fulfilled) {
+    if (Ci.nsIEncodedChannel && (request.httpChannel instanceof Ci.nsIEncodedChannel) && request.httpChannel.contentEncodings && !request.httpChannel.applyConversion && !request._fulfilled) {
       const encodingHeader = request.httpChannel.getResponseHeader("Content-Encoding");
       encodings = encodingHeader.split(/\s*\t*,\s*\t*/);
     }
-    this._responses.set(request.requestId, {body, encodings, navigationId: request.navigationId, sequence: ++this._sequence});
-    this._totalSize += body.length;
+    const entry = {
+      evicted: false,
+      size: payload.size,
+      file: payload.file,
+      body: payload.body,
+      encodings,
+      navigationId: request.navigationId,
+      sequence: ++this._sequence,
+    };
+    const previous = this._responses.get(request.requestId);
+    if (previous)
+      this._evictEntry(previous);
+    this._responses.set(request.requestId, entry);
+    this._totalSize += entry.size;
     if (this._totalSize > this._maxTotalSize) {
       for (let [requestId, response] of this._responses) {
-        this._totalSize -= response.body.length;
-        response.body = '';
-        response.evicted = true;
-        if (this._totalSize < this._maxTotalSize)
+        this._evictEntry(response);
+        if (this._totalSize <= this._maxTotalSize)
           break;
       }
     }
     this._trimEntries();
+  }
+
+  dispose() {
+    if (this._disposed)
+      return;
+    this._disposed = true;
+    for (const writer of [...this._activeWriters])
+      writer.abort();
+    this._activeWriters.clear();
+    for (const response of this._responses.values())
+      this._evictEntry(response);
+    this._responses.clear();
+    this._navigationStarts.clear();
+    this._totalSize = 0;
+    try {
+      this._diskStore?.destroy();
+    } catch (e) {
+    }
   }
 
   getBase64EncodedResponse(requestId) {
@@ -1379,7 +1746,19 @@ class ResponseStorage {
       throw new Error(`Request "${requestId}" is not found`);
     if (response.evicted)
       return {base64body: '', evicted: true};
-    let result = response.body;
+    if (response.size === 0)
+      return {base64body: ''};
+    let result;
+    if (response.file !== null && response.file !== undefined) {
+      try {
+        result = this._diskStore.readAll(response.file, response.size);
+      } catch (e) {
+        this._evictEntry(response);
+        return {base64body: '', evicted: true};
+      }
+    } else {
+      result = response.body;
+    }
     if (response.encodings && response.encodings.length) {
       for (const encoding of response.encodings)
         result = convertString(result, encoding, 'uncompressed');
