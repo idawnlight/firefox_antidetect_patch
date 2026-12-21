@@ -1035,7 +1035,7 @@ nsresult nsHttpChannel::OnBeforeConnect() {
 // that HTTPS records can be resolved on this network - false otherwise.
 // When TRR is enabled, we always return true, as resolving HTTPS
 // records don't depend on the network.
-static bool canUseHTTPSRRonNetwork(bool& aTRREnabled) {
+static bool canUseHTTPSRRonNetwork(bool& aTRREnabled, nsILoadInfo* aLoadInfo) {
   // Respect the pref.
   if (StaticPrefs::network_dns_force_use_https_rr()) {
     aTRREnabled = true;
@@ -1043,6 +1043,11 @@ static bool canUseHTTPSRRonNetwork(bool& aTRREnabled) {
   }
 
   aTRREnabled = false;
+
+  if (aLoadInfo && StealthProxyIsMandatory(false, aLoadInfo)) {
+    aTRREnabled = true;
+    return true;
+  }
 
   if (nsCOMPtr<nsIDNSService> dns = mozilla::components::DNS::Service()) {
     nsIDNSService::ResolverMode mode;
@@ -1111,7 +1116,7 @@ nsresult nsHttpChannel::MaybeUseHTTPSRRForUpgrade(bool aShouldUpgrade,
     // blocking HTTPS requests, then we should skip them so we don't
     // needlessly wait for a timeout.
     bool trrEnabled = false;
-    if (!canUseHTTPSRRonNetwork(trrEnabled)) {
+    if (!canUseHTTPSRRonNetwork(trrEnabled, mLoadInfo)) {
       return true;
     }
 
@@ -1720,6 +1725,11 @@ void nsHttpChannel::SpeculativeConnect() {
     return;
   }
 
+  if (mConnectionInfo &&
+      (mConnectionInfo->UsingConnect() || mConnectionInfo->UsingHttpProxy())) {
+    return;
+  }
+
   nsCOMPtr<nsIInterfaceRequestor> callbacks;
   NS_NewNotificationCallbacksAggregation(mCallbacks, mLoadGroup,
                                          getter_AddRefs(callbacks));
@@ -1732,7 +1742,8 @@ void nsHttpChannel::SpeculativeConnect() {
       mConnectionInfo, callbacks,
       mCaps & (NS_HTTP_DISALLOW_SPDY | NS_HTTP_TRR_MODE_MASK |
                NS_HTTP_DISABLE_IPV4 | NS_HTTP_DISABLE_IPV6 |
-               NS_HTTP_DISALLOW_HTTP3 | NS_HTTP_REFRESH_DNS),
+               NS_HTTP_DISALLOW_HTTP3 | NS_HTTP_REFRESH_DNS |
+               NS_HTTP_DISALLOW_HTTPS_RR),
       nsHttpHandler::EchConfigEnabled() && httpsRRAllowed);
 }
 
@@ -8357,7 +8368,8 @@ nsresult nsHttpChannel::BeginConnect() {
         mLoadInfo->GetExternalContentPolicyType() !=
             ExtContentPolicy::TYPE_DOCUMENT) &&
       dnsStrategy == nsIHttpChannelInternal::PROXY_DNS_STRATEGY_ORIGIN &&
-      !mConnectionInfo->UsingConnect() && canUseHTTPSRRonNetwork(trrEnabled) &&
+      !mConnectionInfo->UsingConnect() &&
+      canUseHTTPSRRonNetwork(trrEnabled, mLoadInfo) &&
       StaticPrefs::network_dns_use_https_rr_as_altsvc();
   if (!httpsRRAllowed) {
     DisallowHTTPSRR(mCaps);
@@ -8587,7 +8599,7 @@ void nsHttpChannel::MaybeStartDNSPrefetch() {
     bool unused;
     if (StaticPrefs::network_dns_use_https_rr_as_altsvc() && !mHTTPSSVCRecord &&
         !(mCaps & NS_HTTP_DISALLOW_HTTPS_RR) &&
-        canUseHTTPSRRonNetwork(unused)) {
+        canUseHTTPSRRonNetwork(unused, mLoadInfo)) {
       (void)mDNSPrefetch->FetchHTTPSSVC(mCaps & NS_HTTP_REFRESH_DNS, true,
                                         [](nsIDNSHTTPSSVCRecord*) {
                                           // Do nothing. This is a DNS prefetch.

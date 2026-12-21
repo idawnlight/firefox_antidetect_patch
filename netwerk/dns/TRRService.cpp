@@ -514,6 +514,13 @@ uint32_t TRRService::GetRequestTimeout() {
   return StaticPrefs::network_trr_request_timeout_ms();
 }
 
+uint32_t TRRService::GetRequestTimeout(nsIRequest::TRRMode aRequestMode) {
+  if (aRequestMode == nsIRequest::TRR_ONLY_MODE) {
+    return StaticPrefs::network_trr_request_timeout_mode_trronly_ms();
+  }
+  return GetRequestTimeout();
+}
+
 nsresult TRRService::Start() {
   MOZ_ASSERT(NS_IsMainThread(), "wrong thread");
   if (!mInitialized) {

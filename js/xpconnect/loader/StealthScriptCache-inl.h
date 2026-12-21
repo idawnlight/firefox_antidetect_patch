@@ -15,21 +15,23 @@
 //
 // Both functions are members of ScriptPreloader (declared in
 // ScriptPreloader.h), so the private state (mScripts, mMonitor,
-// mStealthWrittenCacheData and the nested type CachedStencil) is reached with no
-// friend declaration and no accessor.
+// mStealthWrittenCacheData, mStealthStagedWrittenCache, and the nested type
+// CachedStencil) is reached with no friend declaration and no accessor.
 //
-// Comment of the member `AutoMemMap mStealthWrittenCacheData` (declared in
-// ScriptPreloader.h between mCacheData and mMonitor, a position that fixes the
-// destruction order and must not change):
-//
-//   The mapping of the file we WROTE in this session, after
-//   StealthAdoptWrittenCache adopted it. It lives as long as the instance,
-//   because the mXDRRange of the entries point inside it: destroying it earlier
-//   would leave them dangling.
-//
-//   It is a member by value and not a pointer to a static like mCacheData
-//   because it must not outlive the instance - mCacheData does so only because
-//   of how the singleton is built, not because of a lifetime requirement.
+// Threading & lifetime invariants:
+// 1. StealthAdoptWrittenCache runs on mSaveThread inside WriteCache(). It ONLY
+//    maps aCacheFile into a local UniquePtr<AutoMemMap>, validates the header
+//    and CRC, parses (mCachePath, mSize, mRange) into a staged object, and
+//    stashes it in mStealthStagedWrittenCache under mMonitor. It never touches
+//    mScripts or any shared AutoMemMap.
+// 2. StealthCommitWrittenCache runs strictly on the main thread inside
+//    CacheWriteComplete() (for both parent and mChildCache), mutating mScripts
+//    and moving ownership of the adopted AutoMemMap into static
+//    gStealthWrittenCacheData.
+// 3. gStealthWrittenCacheData is freed in ScriptPreloader::
+//    DeleteCacheDataSingleton() (after gComponentManager->Shutdown()), so any
+//    borrowed JS::Stencil decoded from the adopted mapping stays valid past
+//    ScriptPreloader::DeleteSingleton().
 
 #ifndef StealthScriptCache_inl_h
 #define StealthScriptCache_inl_h
@@ -41,16 +43,28 @@
 
 namespace mozilla {
 
+StaticAutoPtr<nsTArray<UniquePtr<AutoMemMap>>>
+    ScriptPreloader::gStealthWrittenCacheData;
+
+/* static */
+void ScriptPreloader::StealthDeleteWrittenCacheData() {
+  gStealthWrittenCacheData = nullptr;
+}
+
 void ScriptPreloader::StealthReportWrittenCache(
     nsIHandleReportCallback* aHandleReport, nsISupports* aData) {
   // The mapping of the file written in THIS session, adopted in place of the
   // heap copies (StealthAdoptWrittenCache). It must be reported, otherwise the
   // megabytes vanish from the heap and show up nowhere else, and a total that
   // does not add up is indistinguishable from a real saving.
+  AssertIsOnMainThread();
+  size_t bytes = mStealthWrittenCacheData
+                     ? mStealthWrittenCacheData->nonHeapSizeOfExcludingThis()
+                     : 0;
   MOZ_COLLECT_REPORT(
       "explicit/script-preloader/non-heap/memmapped-written-cache",
       KIND_NONHEAP, UNITS_BYTES,
-      mStealthWrittenCacheData.nonHeapSizeOfExcludingThis(),
+      bytes,
       "The cache file this session wrote, mapped read-only and adopted in "
       "place of the heap copies of the same bytes.");
 }
@@ -76,29 +90,9 @@ void ScriptPreloader::StealthReportWrittenCache(
 // of the two log messages is the same as before.
 void ScriptPreloader::StealthAdoptWrittenCache(nsIFile* aCacheFile) {
   auto adopt = [&]() -> Result<Ok, nsresult> {
-    // Adopt ONLY ONCE, and this is not a theoretical precaution.
-    // AutoMemMap::init opens with MOZ_ASSERT(!fd): in debug it fires, in
-    // RELEASE the assert is not there and the second init would overwrite fd
-    // and addr, leaving the mXDRRange of the entries already adopted DANGLING -
-    // that is, pointers inside an unmapped region, which is a crash and not a
-    // degradation.
-    //
-    // A second write can happen: the comment in Run() says that the cache
-    // invalidation "can trigger a new write during shutdown". In that case the
-    // entries of that moment keep their heap copies, which is the previous
-    // behaviour, and the old mapping stays alive as long as the instance
-    // lives.
-    if (mStealthWrittenCacheData.initialized()) {
-      return Ok();
-    }
-
-    MOZ_TRY(mStealthWrittenCacheData.init(aCacheFile));
-
-    mMonitor.AssertNotCurrentThreadOwns();
-    MonitorAutoLock mal(mMonitor);
-
-    size_t adopted = 0;
-    size_t borrowed = 0;
+    auto staged = std::make_unique<StealthStagedWrittenCache>();
+    staged->mCacheData = std::make_unique<AutoMemMap>();
+    MOZ_TRY(staged->mCacheData->init(aCacheFile));
 
     // Reading the header of the mapped file: the same arithmetic and the same
     // checks as InitCacheInternal, READER side. The WRITER computes the start
@@ -107,7 +101,7 @@ void ScriptPreloader::StealthAdoptWrittenCache(nsIFile* aCacheFile) {
     // formulas give the same result only because the alignment is a divisor of
     // 4. This is a copy of InitCacheInternal (which stays as it is in Mozilla):
     // if that one changes, this one must change too.
-    auto size = mStealthWrittenCacheData.size();
+    auto size = staged->mCacheData->size();
 
     uint32_t headerSize;
     uint32_t crc;
@@ -115,7 +109,7 @@ void ScriptPreloader::StealthAdoptWrittenCache(nsIFile* aCacheFile) {
       return Err(NS_ERROR_UNEXPECTED);
     }
 
-    auto data = mStealthWrittenCacheData.get<uint8_t>();
+    auto data = staged->mCacheData->get<uint8_t>();
     MOZ_RELEASE_ASSERT(JS::IsTranscodingBytecodeAligned(data.get()));
 
     auto end = data + size;
@@ -143,82 +137,61 @@ void ScriptPreloader::StealthAdoptWrittenCache(nsIFile* aCacheFile) {
     data += headerSize;
 
     // Reconstruct alignment padding if required.
-    size_t currentOffset = data - mStealthWrittenCacheData.get<uint8_t>();
-    data += JS::AlignTranscodingBytecodeOffset(currentOffset) - currentOffset;
+    size_t currentOffset = data - staged->mCacheData->get<uint8_t>();
+    size_t alignedOffset = JS::AlignTranscodingBytecodeOffset(currentOffset);
+    if (alignedOffset > size) {
+      return Err(NS_ERROR_UNEXPECTED);
+    }
+    data += alignedOffset - currentOffset;
 
     InputBuffer buf(header);
 
     size_t offset = 0;
     while (!buf.finished()) {
-      auto script = std::make_unique<CachedStencil>(*this, buf);
-      MOZ_RELEASE_ASSERT(script);
-
-      auto scriptData = data + script->mOffset;
-      if (!JS::IsTranscodingBytecodeAligned(scriptData.get())) {
-        return Err(NS_ERROR_UNEXPECTED);
-      }
-
-      if (scriptData + script->mSize > end) {
+      nsCString url;
+      nsCString cachePath;
+      uint32_t scriptOffset = 0;
+      uint32_t scriptSize = 0;
+      EnumSet<ProcessType> processTypes{};
+      buf.codeString(url);
+      buf.codeString(cachePath);
+      buf.codeUint32(scriptOffset);
+      buf.codeUint32(scriptSize);
+      buf.codeUint8(processTypes);
+      if (buf.error()) {
         return Err(NS_ERROR_UNEXPECTED);
       }
 
       // Make sure offsets match what we'd expect based on script ordering and
       // size, as a basic sanity check.
-      if (script->mOffset != offset) {
+      if (scriptOffset != offset) {
         return Err(NS_ERROR_UNEXPECTED);
       }
-      offset += script->mSize;
-
-      script->mXDRRange.emplace(scriptData, scriptData + script->mSize);
-
-      auto* live = mScripts.Get(script->mCachePath);
-      if (!live) {
-        continue;
+      const size_t remaining = end - data;
+      if (scriptOffset > remaining || scriptSize > remaining - scriptOffset) {
+        return Err(NS_ERROR_UNEXPECTED);
       }
 
-      // A stencil that BORROWS the buffer cannot be left behind: destroying
-      // the buffer under it would give dangling pointers, and releasing our
-      // reference is not enough, because someone else may hold one. This entry
-      // stays as it is.
-      if (live->mStencil && JS::StencilIsBorrowed(live->mStencil)) {
-        borrowed++;
-        continue;
+      auto scriptData = data + scriptOffset;
+      if (!JS::IsTranscodingBytecodeAligned(scriptData.get())) {
+        return Err(NS_ERROR_UNEXPECTED);
       }
+      offset += scriptSize;
 
-      // The bytes must be the same, not only the key.
-      if (live->mSize != script->mSize) {
-        continue;
-      }
-
-      // Replace the heap copy with the same bytes taken from the mapped cache
-      // file. After this step IsMemMapped() is true, so FreeData() is again
-      // the correct no-op and there is nothing left to free: the only copy of
-      // the bytes is the file.
-      //
-      // It has already been verified (above) that no stencil is BORROWING the
-      // buffer (JS::StencilIsBorrowed), otherwise destroying it here would
-      // leave the stencil with dangling pointers.
-      live->mXDRRange.reset();
-      if (!live->mXDRData.empty()) {
-        live->mXDRData.destroy();
-      }
-      live->mXDRRange.emplace(script->Range());
-
-      // And the stencil goes away with them. It is not a cache loss: it is
-      // exactly the state this entry is in at the NEXT startup, where mStencil
-      // is null and GetStencil decodes from the mapped range. The first session
-      // stops being the special case that pays twice.
-      live->mStencil = nullptr;
-      adopted++;
+      staged->mEntries.AppendElement(StealthStagedWrittenEntry{
+          std::move(cachePath), scriptSize,
+          JS::TranscodeRange(scriptData, scriptData + scriptSize)});
     }
 
     if (buf.error()) {
       return Err(NS_ERROR_UNEXPECTED);
     }
 
-    MOZ_LOG(gLog, LogLevel::Info,
-            ("Adopted the written cache: %zu scripts, %zu left borrowed\n",
-             adopted, borrowed));
+    {
+      mMonitor.AssertNotCurrentThreadOwns();
+      MonitorAutoLock mal(mMonitor);
+      mStealthStagedWrittenCache = std::move(staged);
+    }
     return Ok();
   };
 
@@ -232,6 +205,88 @@ void ScriptPreloader::StealthAdoptWrittenCache(nsIFile* aCacheFile) {
              "heap copies\n",
              static_cast<uint32_t>(result.unwrapErr())));
   }
+}
+
+void ScriptPreloader::StealthCommitWrittenCache() {
+  AssertIsOnMainThread();
+
+  UniquePtr<StealthStagedWrittenCache> staged;
+  {
+    mMonitor.AssertNotCurrentThreadOwns();
+    MonitorAutoLock mal(mMonitor);
+    staged = std::move(mStealthStagedWrittenCache);
+  }
+
+  if (!staged || !staged->mCacheData || !staged->mCacheData->initialized()) {
+    return;
+  }
+
+  mSaveMonitor.NoteOnMainThread();
+  // Adopt ONLY ONCE per ScriptPreloader instance, and never after cache
+  // invalidation. Existing entries or borrowed stencils may point into the
+  // first adopted mapping, which stays alive in gStealthWrittenCacheData until
+  // DeleteCacheDataSingleton().
+  if (mCacheInvalidated || mStealthWrittenCacheData) {
+    return;
+  }
+
+  size_t adopted = 0;
+  size_t borrowed = 0;
+
+  {
+    mMonitor.AssertNotCurrentThreadOwns();
+    MonitorAutoLock mal(mMonitor);
+
+    for (const auto& entry : staged->mEntries) {
+      auto* live = mScripts.Get(entry.mCachePath);
+      if (!live) {
+        continue;
+      }
+
+      if (!live->mReadyToExecute) {
+        continue;
+      }
+
+      // A stencil that BORROWS the buffer cannot be left behind: destroying
+      // the buffer under it would give dangling pointers, and releasing our
+      // reference is not enough, because someone else may hold one. This entry
+      // stays as it is.
+      if (live->mStencil && JS::StencilIsBorrowed(live->mStencil)) {
+        borrowed++;
+        continue;
+      }
+
+      // The bytes must be the same, not only the key.
+      if (live->mSize != entry.mSize) {
+        continue;
+      }
+
+      // Replace the heap copy with the same bytes taken from the mapped cache
+      // file. After this step IsMemMapped() is true, so FreeData() is again
+      // the correct no-op and there is nothing left to free: the only copy of
+      // the bytes is the file.
+      live->mXDRRange.reset();
+      if (!live->mXDRData.empty()) {
+        live->mXDRData.destroy();
+      }
+      live->mXDRRange.emplace(entry.mRange);
+      live->mStencil = nullptr;
+      adopted++;
+    }
+  }
+
+  if (adopted > 0) {
+    if (!gStealthWrittenCacheData) {
+      gStealthWrittenCacheData = new nsTArray<UniquePtr<AutoMemMap>>();
+    }
+    AutoMemMap* raw = staged->mCacheData.get();
+    gStealthWrittenCacheData->AppendElement(std::move(staged->mCacheData));
+    mStealthWrittenCacheData = raw;
+  }
+
+  MOZ_LOG(gLog, LogLevel::Info,
+          ("Adopted the written cache: %zu scripts, %zu left borrowed\n",
+           adopted, borrowed));
 }
 
 }  // namespace mozilla

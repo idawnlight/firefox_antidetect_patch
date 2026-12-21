@@ -12,6 +12,7 @@ try {
     traceRegistry = (...args) => { try { traceRegistryModule.trace(...args); } catch (e) {} };
 } catch (e) {}
 const {setTimeout} = ChromeUtils.importESModule('resource://gre/modules/Timer.sys.mjs');
+const {clearTimeout} = ChromeUtils.importESModule('resource://gre/modules/Timer.sys.mjs');
 const {StealthCursor} = ChromeUtils.importESModule('resource://gre/modules/juggler/StealthCursor.js');
 const {ContentMux} = ChromeUtils.importESModule('resource://gre/modules/juggler/ContentMux.js');
 const {GoneContexts} = ChromeUtils.importESModule('resource://gre/modules/juggler/GoneContexts.js');
@@ -663,10 +664,52 @@ export class TargetRegistry {
     args.appendElement(undefined); // 7
     args.appendElement(Services.scriptSecurityManager.getSystemPrincipal()); // 8
 
+    if (!didCreateFirstPage)
+      await waitForFirstStartup();
+
+    const pickInitialTab = tabs => {
+      if (!tabs || !tabs.length)
+        return null;
+      const list = Array.from(tabs);
+      const matching = list.filter(tab => (tab.userContextId ?? 0) === browserContext.userContextId);
+      const candidates = matching.length ? matching : list;
+      return candidates.find(tab => tab.linkedBrowser?.currentURI?.spec === 'about:blank') || candidates[0] || null;
+    };
+
     const window = Services.ww.openWindow(null, AppConstants.BROWSER_CHROME_URL, '_blank', features, args);
     await waitForWindowReady(window);
-    if (window.gBrowser.browsers.length !== 1)
-      throw new Error(`Unexpected number of tabs in the new window: ${window.gBrowser.browsers.length}`);
+    const initialTab = pickInitialTab(window.gBrowser.tabs);
+    let initialBrowser = initialTab ? initialTab.linkedBrowser : window.gBrowser.browsers[0];
+    if (!didCreateFirstPage) {
+      await waitForSessionStoreRestored();
+      await waitForExperimentAPIReady();
+    }
+    if (window.gBrowser.tabs && window.gBrowser.tabs.length > 1) {
+      const currentTabs = Array.from(window.gBrowser.tabs);
+      let keepTab = currentTabs.find(tab => tab.linkedBrowser === initialBrowser) || null;
+      if (!keepTab) {
+        keepTab = pickInitialTab(currentTabs);
+        initialBrowser = keepTab ? keepTab.linkedBrowser : initialBrowser;
+      }
+      if (keepTab && window.gBrowser.selectedTab !== keepTab) {
+        try { window.gBrowser.selectedTab = keepTab; } catch (e) {}
+      }
+      for (const tab of currentTabs) {
+        if (tab.linkedBrowser !== initialBrowser) {
+          try {
+            window.gBrowser.removeTab(tab, { animate: false, skipPermitUnload: true });
+          } catch (e) {}
+        }
+      }
+      if (keepTab && Array.from(window.gBrowser.tabs).includes(keepTab) && window.gBrowser.selectedTab !== keepTab) {
+        try { window.gBrowser.selectedTab = keepTab; } catch (e) {}
+      }
+    }
+    if (window.gBrowser.browsers.length !== 1) {
+      const urls = Array.from(window.gBrowser.browsers, b => b.currentURI?.spec || '<none>');
+      try { window.close(); } catch (e) {}
+      throw new Error(`Unexpected number of tabs in the new window: ${window.gBrowser.browsers.length} [${urls.join(', ')}]`);
+    }
     const browser = window.gBrowser.browsers[0];
     let target = this._browserToTarget.get(browser);
     while (!target) {
@@ -1921,6 +1964,81 @@ async function waitForWindowReady(window) {
   if (window.document.readyState !== 'complete') {
     await helper.awaitEvent(window, 'load');
   }
+}
+
+const FIRST_PAGE_STARTUP_TIMEOUT_MS = 3000;
+const FIRST_STARTUP_POLL_MS = 25;
+const FIRST_STARTUP_URI = 'resource://gre/modules/FirstStartup.sys.mjs';
+const SESSION_STORE_URI = 'moz-src:///browser/components/sessionstore/SessionStore.sys.mjs';
+const EXPERIMENT_API_URI = 'resource://nimbus/ExperimentAPI.sys.mjs';
+
+function awaitWithTimeout(promise, timeoutMs) {
+  if (!promise || typeof promise.then !== 'function')
+    return Promise.resolve();
+  return new Promise(resolve => {
+    let settled = false;
+    const finish = () => {
+      if (settled)
+        return;
+      settled = true;
+      if (timer !== undefined && typeof clearTimeout === 'function')
+        clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    Promise.resolve(promise).then(finish, finish);
+  });
+}
+
+async function waitForFirstStartup(timeoutMs = FIRST_PAGE_STARTUP_TIMEOUT_MS) {
+  let FirstStartup;
+  try {
+    if (typeof Components !== 'undefined' && Components.utils &&
+        typeof Components.utils.isESModuleLoaded === 'function' &&
+        !Components.utils.isESModuleLoaded(FIRST_STARTUP_URI)) {
+      return;
+    }
+    ({FirstStartup} = ChromeUtils.importESModule(FIRST_STARTUP_URI));
+  } catch (e) {
+    return;
+  }
+  if (!FirstStartup || FirstStartup.state !== FirstStartup.IN_PROGRESS)
+    return;
+  const deadline = Date.now() + timeoutMs;
+  while (FirstStartup.state === FirstStartup.IN_PROGRESS) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0)
+      break;
+    await new Promise(resolve => setTimeout(resolve, Math.min(FIRST_STARTUP_POLL_MS, remaining)));
+  }
+}
+
+async function waitForSessionStoreRestored(timeoutMs = FIRST_PAGE_STARTUP_TIMEOUT_MS) {
+  let SessionStore;
+  try {
+    ({SessionStore} = ChromeUtils.importESModule(SESSION_STORE_URI));
+  } catch (e) {
+    return;
+  }
+  if (!SessionStore || !SessionStore.promiseAllWindowsRestored)
+    return;
+  try {
+    await awaitWithTimeout(SessionStore.promiseAllWindowsRestored, timeoutMs);
+  } catch (e) {}
+}
+
+async function waitForExperimentAPIReady(timeoutMs = FIRST_PAGE_STARTUP_TIMEOUT_MS) {
+  let ExperimentAPI;
+  try {
+    ({ExperimentAPI} = ChromeUtils.importESModule(EXPERIMENT_API_URI));
+  } catch (e) {
+    return;
+  }
+  if (!ExperimentAPI || typeof ExperimentAPI.ready !== 'function')
+    return;
+  try {
+    await awaitWithTimeout(ExperimentAPI.ready(), timeoutMs);
+  } catch (e) {}
 }
 
 TargetRegistry.Events = {

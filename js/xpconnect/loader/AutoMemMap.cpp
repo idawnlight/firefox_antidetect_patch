@@ -35,6 +35,7 @@ Result<Ok, nsresult> AutoMemMap::init(nsIFile* file) {
 
   mFile = MemoryMappedFile::Open(mFD.get(), UINT32_MAX);
   if (!mFile.IsValid()) {
+    mFD = nullptr;
     return Err(NS_ERROR_FAILURE);
   }
   return Ok();
@@ -56,6 +57,7 @@ Result<Ok, nsresult> AutoMemMap::init(const FileDescriptor& file) {
 
   mFile = MemoryMappedFile::Open(mFD.get(), UINT32_MAX);
   if (!mFile.IsValid()) {
+    mFD = nullptr;
     return Err(NS_ERROR_FAILURE);
   }
   return Ok();

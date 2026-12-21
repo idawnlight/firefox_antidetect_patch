@@ -113,6 +113,7 @@
 #include "nsURLHelper.h"
 
 #include "StealthHttp3Socks.h"  // STEALTH-HOOK(network/proxy-udp)
+#include "mozilla/net/StealthTRRContext.h"
 
 using mozilla::dom::ForceMediaDocument;
 using mozilla::dom::RequestMode;
@@ -522,8 +523,12 @@ HttpBaseChannel::GetTRRMode(nsIRequest::TRRMode* aTRRMode) {
   // then we set the mode for this channel as TRR_DISABLED_MODE.
   // We do this to prevent a TRR service channel's OCSP validation from
   // blocking DNS resolution completely.
-  if (dns && NS_SUCCEEDED(dns->GetCurrentTrrMode(&trrMode)) &&
-      trrMode == nsIDNSService::MODE_TRRONLY) {
+  if (StealthProxyIsMandatory(false, mLoadInfo.get())) {
+    trrMode = nsIDNSService::MODE_TRRONLY;
+  } else if (!dns || NS_FAILED(dns->GetCurrentTrrMode(&trrMode))) {
+    trrMode = nsIDNSService::MODE_NATIVEONLY;
+  }
+  if (trrMode == nsIDNSService::MODE_TRRONLY) {
     *aTRRMode = nsIRequest::TRR_DISABLED_MODE;
     return NS_OK;
   }

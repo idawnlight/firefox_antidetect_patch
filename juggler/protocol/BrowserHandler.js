@@ -141,6 +141,8 @@ export class BrowserHandler {
   }
 
   async ['Browser.newPage']({browserContextId}) {
+    if (this._startCompletePromise)
+      await this._startCompletePromise;
     const targetId = await this._targetRegistry.newPage({browserContextId});
     return {targetId};
   }

@@ -457,7 +457,8 @@ void AltSvcMapping::GetConnectionInfo(
   ci = ci->Mutate()
            .SetInsecureScheme(!mHttps && !mMixedScheme)
            .SetHappyEyeballsEnabled(
-               StaticPrefs::network_http_happy_eyeballs_enabled() && !pi)
+               StaticPrefs::network_http_happy_eyeballs_enabled() &&
+               (!pi || StaticPrefs::network_http_happy_eyeballs_proxy_enabled()))
            .SetPrivate(mPrivate)
            .Finalize();
   ci.forget(outCI);
@@ -903,7 +904,8 @@ void AltSvcCache::UpdateAltServiceMapping(
   // AltSvcMapping::GetConnectionInfo and Http3FirstAltSvcMapping: Happy
   // Eyeballs cannot reach an h3 alternate through a CONNECT proxy yet, so
   // validating one would hang (bug 2071358).
-  if (StaticPrefs::network_http_happy_eyeballs_enabled() && !pi) {
+  if (StaticPrefs::network_http_happy_eyeballs_enabled() &&
+      (!pi || StaticPrefs::network_http_happy_eyeballs_proxy_enabled())) {
     // Validating an h3 alternate must establish an h3 connection; don't let
     // Happy Eyeballs race h1/h2 and settle on a non-h3 connection.
     ci = ci->Mutate()
@@ -1167,7 +1169,8 @@ void Http3FirstAltSvcMapping::GetConnectionInfo(
       mAlternateHost, mAlternatePort, mIsHttp3, false);
   ci = ci->Mutate()
            .SetHappyEyeballsEnabled(
-               StaticPrefs::network_http_happy_eyeballs_enabled() && !pi)
+               StaticPrefs::network_http_happy_eyeballs_enabled() &&
+               (!pi || StaticPrefs::network_http_happy_eyeballs_proxy_enabled()))
            .SetPrivate(mPrivate)
            .Finalize();
   ci.forget(outCI);

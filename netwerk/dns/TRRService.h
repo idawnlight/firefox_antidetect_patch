@@ -47,6 +47,7 @@ class TRRService : public TRRServiceBase,
   void GetURI(nsACString& result) override;
   nsresult GetCredentials(nsCString& result);
   uint32_t GetRequestTimeout();
+  uint32_t GetRequestTimeout(nsIRequest::TRRMode aRequestMode);
   void RetryTRRConfirm();
 
   LookupStatus CompleteLookup(nsHostRecord*, nsresult, mozilla::net::AddrInfo*,

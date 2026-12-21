@@ -9,13 +9,16 @@
 
 #include "StealthTRRRequest.h"
 #include "TRRLoadInfo.h"
+#include "TRRService.h"
 #include "gtest/gtest.h"
 #include "mozilla/BasePrincipal.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/RefPtr.h"
+#include "mozilla/ScopeExit.h"
 #include "mozilla/SpinEventLoopUntil.h"
+#include "mozilla/StaticPrefs_network.h"
 #include "mozilla/net/ProxyConfigLookup.h"
 #include "mozilla/net/StealthTRRContext.h"
 #include "nsCOMPtr.h"
@@ -23,18 +26,21 @@
 #include "nsContentUtils.h"
 #include "nsIChannel.h"
 #include "nsIContentPolicy.h"
+#include "nsIHttpChannelInternal.h"
 #include "nsILoadInfo.h"
 #include "nsIProtocolProxyFilter.h"
 #include "nsIProtocolProxyService.h"
 #include "nsIParentalControlsService.h"
 #include "nsIPrincipal.h"
 #include "nsIProxyInfo.h"
+#include "nsIRequest.h"
 #include "nsISocketTransport.h"
 #include "nsISocketTransportService.h"
 #include "nsNetUtil.h"
 #include "nsServiceManagerUtils.h"
 #include "nsString.h"
 #include "nsTArray.h"
+#include "nsHttp.h"
 
 namespace mozilla::net {
 
@@ -877,6 +883,93 @@ TEST(TestStealthTRRContext, TheContextOfAChannelIsTheContextOfItsLoadInfo)
   Maybe<OriginAttributes> context = StealthTRRContextOf(channel);
   ASSERT_TRUE(context.isSome());
   EXPECT_EQ(context->mUserContextId, 7u);
+}
+
+TEST(StealthTRRFixes, CachedConnInfoDisabledWhenStealthProxyContextsActive)
+{
+  {
+    ContextsPrefScope empty(""_ns);
+    EXPECT_TRUE(StealthTRRConnInfoUsable(""_ns, true));
+    EXPECT_FALSE(StealthTRRConnInfoUsable("^userContextId=7"_ns, true));
+    EXPECT_FALSE(StealthTRRConnInfoUsable(""_ns, false));
+  }
+  {
+    ContextsPrefScope star("*"_ns);
+    EXPECT_FALSE(StealthTRRConnInfoUsable(""_ns, true));
+    EXPECT_FALSE(StealthTRRConnInfoUsable("^userContextId=7"_ns, true));
+  }
+  {
+    ContextsPrefScope ctxZero("0"_ns);
+    EXPECT_FALSE(StealthTRRConnInfoUsable(""_ns, true));
+  }
+  {
+    ContextsPrefScope ctxSeven("7"_ns);
+    EXPECT_FALSE(StealthTRRConnInfoUsable(""_ns, true));
+    EXPECT_FALSE(StealthTRRConnInfoUsable("^userContextId=7"_ns, true));
+  }
+}
+
+TEST(StealthTRRFixes, PerRequestTRROnlyGetsTRROnlyTimeoutUnderStrictFallback)
+{
+  TRRService* service = TRRService::Get();
+  if (!service) {
+    GTEST_SKIP() << "TRRService singleton not initialized";
+  }
+  const char* kStrictPref = "network.trr.strict_native_fallback";
+  bool hadStrict = Preferences::HasUserValue(kStrictPref);
+  bool oldStrict = Preferences::GetBool(kStrictPref, false, PrefValueKind::User);
+  auto restore = MakeScopeExit([&] {
+    if (hadStrict) {
+      Preferences::SetBool(kStrictPref, oldStrict);
+    } else {
+      Preferences::ClearUser(kStrictPref);
+    }
+  });
+  ASSERT_EQ(Preferences::SetBool(kStrictPref, true), NS_OK);
+  EXPECT_EQ(service->GetRequestTimeout(nsIRequest::TRR_ONLY_MODE),
+            StaticPrefs::network_trr_request_timeout_mode_trronly_ms());
+}
+
+extern const char kProxyType_SOCKS[];
+extern const char kProxyType_SOCKS5[];
+
+TEST(StealthTRRFixes, Socks5UsesOriginDNSStrategyWithoutTransparentProxyDNS)
+{
+  EXPECT_EQ(GetProxyDNSStrategyHelper(kProxyType_SOCKS, 0),
+            nsIHttpChannelInternal::PROXY_DNS_STRATEGY_ORIGIN);
+  EXPECT_EQ(GetProxyDNSStrategyHelper(kProxyType_SOCKS5, 0),
+            nsIHttpChannelInternal::PROXY_DNS_STRATEGY_ORIGIN);
+  EXPECT_EQ(
+      GetProxyDNSStrategyHelper(kProxyType_SOCKS5,
+                                nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST),
+      nsIHttpChannelInternal::PROXY_DNS_STRATEGY_PROXY);
+}
+
+TEST(StealthTRRFixes, OcspChannelOnProxiedContextReturnsTRRDisabledMode)
+{
+  ContextsPrefScope list("7"_ns);
+
+  nsCOMPtr<nsIChannel> proxiedChannel = NewDoHChannel();
+  ASSERT_TRUE(proxiedChannel);
+  ASSERT_EQ(StealthApplyTRRContextToChannel(proxiedChannel, ContextOf(7)),
+            NS_OK);
+  nsCOMPtr<nsIHttpChannelInternal> proxiedInternal =
+      do_QueryInterface(proxiedChannel);
+  ASSERT_TRUE(proxiedInternal);
+  ASSERT_EQ(proxiedInternal->SetIsOCSP(true), NS_OK);
+  nsIRequest::TRRMode mode = nsIRequest::TRR_DEFAULT_MODE;
+  ASSERT_EQ(proxiedChannel->GetTRRMode(&mode), NS_OK);
+  EXPECT_EQ(mode, nsIRequest::TRR_DISABLED_MODE);
+
+  nsCOMPtr<nsIChannel> unproxiedChannel = NewDoHChannel();
+  ASSERT_TRUE(unproxiedChannel);
+  nsCOMPtr<nsIHttpChannelInternal> unproxiedInternal =
+      do_QueryInterface(unproxiedChannel);
+  ASSERT_TRUE(unproxiedInternal);
+  ASSERT_EQ(unproxiedInternal->SetIsOCSP(true), NS_OK);
+  mode = nsIRequest::TRR_ONLY_MODE;
+  ASSERT_EQ(unproxiedChannel->GetTRRMode(&mode), NS_OK);
+  EXPECT_EQ(mode, nsIRequest::TRR_DEFAULT_MODE);
 }
 
 }  // namespace mozilla::net

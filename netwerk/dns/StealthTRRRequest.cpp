@@ -4,6 +4,7 @@
 
 #include "StealthTRRRequest.h"
 
+#include "mozilla/StaticPrefs_network.h"
 #include "mozilla/net/StealthTRRContext.h"
 #include "nsDebug.h"
 #include "nsIChannel.h"
@@ -21,6 +22,14 @@ bool StealthTRRApplyContext(const nsACString& aOriginSuffix,
 
 bool StealthTRRConnInfoUsable(const nsACString& aOriginSuffix,
                               bool aPrefValue) {
+  nsAutoCString contexts;
+  {
+    auto declared = StaticPrefs::network_trr_stealth_contexts();
+    contexts = *declared;
+  }
+  if (!contexts.IsEmpty()) {
+    return false;
+  }
   return aPrefValue && StealthTRRContextOfSuffix(aOriginSuffix).isNothing();
 }
 

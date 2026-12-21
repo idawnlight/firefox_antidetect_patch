@@ -6,6 +6,7 @@
 
 #include "AlternateServices.h"
 #include "ProxyConfigLookup.h"
+#include "StealthTRRRequest.h"
 #include "TRRService.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/StaticPrefs_network.h"
@@ -298,7 +299,7 @@ void TRRServiceBase::AsyncCreateTRRConnectionInfoInternal(
           return;
         }
 
-        if (NS_FAILED(aStatus)) {
+        if (NS_FAILED(aStatus) || !StealthTRRConnInfoUsable(""_ns, true)) {
           self->SetDefaultTRRConnectionInfo(nullptr);
           return;
         }

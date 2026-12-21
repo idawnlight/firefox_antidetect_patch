@@ -409,9 +409,12 @@ nsresult TRR::SendHTTPRequest() {
     mRec->mResolverType = ResolverType();
   }
 
+  nsIRequest::TRRMode requestMode =
+      mRec ? mRec->mEffectiveTRRMode : nsIRequest::TRR_DEFAULT_MODE;
   NS_NewTimerWithCallback(
       getter_AddRefs(mTimeout), this,
-      mTimeoutMs ? mTimeoutMs : TRRService::Get()->GetRequestTimeout(),
+      mTimeoutMs ? mTimeoutMs
+                 : TRRService::Get()->GetRequestTimeout(requestMode),
       nsITimer::TYPE_ONE_SHOT);
 
   mChannel = std::move(channel);

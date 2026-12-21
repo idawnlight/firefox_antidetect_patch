@@ -164,7 +164,7 @@ def _release(d: Path, version: str = "151.0", **overrides) -> Path:
     return d
 
 
-def _range_file(d: Path, text: str = "1.55.0\n1.61.0\n") -> Path:
+def _range_file(d: Path, text: str = "1.55.0\n1.66.1\n") -> Path:
     p = d / "stealth_playwright_range.txt"
     p.write_text(text, encoding="utf-8")
     return p
@@ -202,7 +202,7 @@ def test_a_clean_two_way_set_produces_a_usable_seal(d: Path):
     # Three independent CI runs give three BuildIDs. A seal-wide one matched
     # exactly one platform and refused the other two.
     assert len({r["build_id"] for r in seal["assets"].values()}) == 2
-    assert seal["playwright"] == {"min": "1.55.0", "max": "1.61.0"}
+    assert seal["playwright"] == {"min": "1.55.0", "max": "1.66.1"}
     json.dumps(seal)          # it has to survive being written
 
 
@@ -376,7 +376,7 @@ def test_a_from_tree_seal_records_the_source_commit_it_is_given(d: Path):
     """The fix: a from-tree seal carries the engine commit it was told about."""
     commit = "17140065a1b0477fabecf16f921120176803aa8b"
     seal = m.build_from_tree("firefox-51", _unpacked_tree(d),
-                             "1.55.0", "1.61.0", commit)
+                             "1.55.0", "1.66.1", commit)
     assert seal["source_commit"] == commit, seal["source_commit"]
     assert seal["assets"] == {}, "a from-tree seal has no assets, so it cannot ship"
     assert seal["build_id"] == "20261020000535"
@@ -386,7 +386,7 @@ def test_a_from_tree_seal_records_the_source_commit_it_is_given(d: Path):
 @case
 def test_a_from_tree_seal_without_a_commit_leaves_source_commit_empty(d: Path):
     """The plain local-dev seal is unchanged: no commit given, none recorded."""
-    seal = m.build_from_tree("local", _unpacked_tree(d), "1.55.0", "1.61.0")
+    seal = m.build_from_tree("local", _unpacked_tree(d), "1.55.0", "1.66.1")
     assert seal["source_commit"] == "", seal["source_commit"]
     assert seal["assets"] == {}
 
@@ -397,7 +397,7 @@ def test_a_from_tree_seal_without_a_commit_leaves_source_commit_empty(d: Path):
 
 def _cli(d: Path, commit_file: Path | None) -> tuple[int, Path]:
     rng = d / "range.txt"
-    rng.write_bytes(b"1.55.0\n1.61.0\n")
+    rng.write_bytes(b"1.55.0\n1.66.1\n")
     out = d / "seal.json"
     argv = ["--tag", "firefox-51", "--from-tree", str(_unpacked_tree(d)),
             "--playwright-range", str(rng), "-o", str(out)]

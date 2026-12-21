@@ -17,6 +17,7 @@
 #include "mozilla/Result.h"
 #include "mozilla/SPSCQueue.h"
 #include "mozilla/StaticPtr.h"
+#include "mozilla/UniquePtr.h"
 #include "mozilla/Vector.h"
 
 #include <prio.h>
@@ -68,6 +69,7 @@ struct Matcher {
 using namespace mozilla::loader;
 
 struct CachedStencilRefAndTime;
+struct StealthScriptCacheTestPeer;  // STEALTH-HOOK(platform/script-cache)
 
 class ScriptPreloader : public nsIObserver,
                         public nsIMemoryReporter,
@@ -77,6 +79,7 @@ class ScriptPreloader : public nsIObserver,
   MOZ_DEFINE_MALLOC_SIZE_OF(MallocSizeOf)
 
   friend class mozilla::loader::ScriptCacheChild;
+  friend struct StealthScriptCacheTestPeer;  // STEALTH-HOOK(platform/script-cache)
 
  public:
   NS_DECL_THREADSAFE_ISUPPORTS
@@ -91,6 +94,8 @@ class ScriptPreloader : public nsIObserver,
   static StaticRefPtr<ScriptPreloader> gChildScriptPreloader;
   static StaticAutoPtr<AutoMemMap> gCacheData;
   static StaticAutoPtr<AutoMemMap> gChildCacheData;
+  static StaticAutoPtr<nsTArray<UniquePtr<AutoMemMap>>>
+      gStealthWrittenCacheData;  // STEALTH-HOOK(platform/script-cache)
 
  public:
   static ScriptPreloader& GetSingleton();
@@ -424,6 +429,8 @@ class ScriptPreloader : public nsIObserver,
 
   void FinishContentStartup();
   void StealthReportWrittenCache(nsIHandleReportCallback* aHandleReport, nsISupports* aData);  // STEALTH-HOOK(platform/script-cache)
+  void StealthCommitWrittenCache();  // STEALTH-HOOK(platform/script-cache)
+  static void StealthDeleteWrittenCacheData();  // STEALTH-HOOK(platform/script-cache)
 
   // Returns true if scripts added to the cache now will be encoded and
   // written to the cache. If we've already encoded scripts for the cache
@@ -557,10 +564,25 @@ class ScriptPreloader : public nsIObserver,
   // fields, and its lifetime is guaranteed to be longer than ScriptPreloader
   // instance.
   AutoMemMap* mCacheData;
-  AutoMemMap mStealthWrittenCacheData;  // STEALTH-HOOK(platform/script-cache)
+  // Non-owning pointer to the adopted written-cache mapping owned by
+  // gStealthWrittenCacheData (freed in DeleteCacheDataSingleton).
+  AutoMemMap* mStealthWrittenCacheData = nullptr;  // STEALTH-HOOK(platform/script-cache)
+
+  struct StealthStagedWrittenEntry {  // STEALTH-HOOK(platform/script-cache)
+    nsCString mCachePath;
+    uint32_t mSize = 0;
+    JS::TranscodeRange mRange;
+  };
+  struct StealthStagedWrittenCache {  // STEALTH-HOOK(platform/script-cache)
+    UniquePtr<AutoMemMap> mCacheData;
+    nsTArray<StealthStagedWrittenEntry> mEntries;
+  };
 
   Monitor mMonitor MOZ_ACQUIRED_AFTER(mSaveMonitor.Lock());
   MainThreadAndLockCapability<Monitor> mSaveMonitor;
+
+  UniquePtr<StealthStagedWrittenCache> mStealthStagedWrittenCache
+      MOZ_GUARDED_BY(mMonitor);  // STEALTH-HOOK(platform/script-cache)
 };
 
 }  // namespace mozilla

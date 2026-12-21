@@ -86,20 +86,32 @@ ProcessType ScriptPreloader::sProcessType;
 
 nsresult ScriptPreloader::CollectReports(nsIHandleReportCallback* aHandleReport,
                                          nsISupports* aData, bool aAnonymize) {
+  size_t savedSize = 0;
+  size_t restoredSize = 0;
+  size_t otherSize = 0;
+  {
+    mMonitor.AssertNotCurrentThreadOwns();
+    MonitorAutoLock mal(mMonitor);
+    savedSize = SizeOfHashEntries<ScriptStatus::Saved>(mScripts, MallocSizeOf);
+    restoredSize =
+        SizeOfHashEntries<ScriptStatus::Restored>(mScripts, MallocSizeOf);
+    otherSize = ShallowHeapSizeOfIncludingThis(MallocSizeOf);
+  }
+
   MOZ_COLLECT_REPORT(
       "explicit/script-preloader/heap/saved-scripts", KIND_HEAP, UNITS_BYTES,
-      SizeOfHashEntries<ScriptStatus::Saved>(mScripts, MallocSizeOf),
+      savedSize,
       "Memory used to hold the scripts which have been executed in this "
       "session, and will be written to the startup script cache file.");
 
   MOZ_COLLECT_REPORT(
       "explicit/script-preloader/heap/restored-scripts", KIND_HEAP, UNITS_BYTES,
-      SizeOfHashEntries<ScriptStatus::Restored>(mScripts, MallocSizeOf),
+      restoredSize,
       "Memory used to hold the scripts which have been restored from the "
       "startup script cache file, but have not been executed in this session.");
 
   MOZ_COLLECT_REPORT("explicit/script-preloader/heap/other", KIND_HEAP,
-                     UNITS_BYTES, ShallowHeapSizeOfIncludingThis(MallocSizeOf),
+                     UNITS_BYTES, otherSize,
                      "Memory used by the script cache service itself.");
 
   // Since the mem-mapped cache file is mapped into memory, we want to report
@@ -192,6 +204,7 @@ void ScriptPreloader::DeleteCacheDataSingleton() {
 
   gCacheData = nullptr;
   gChildCacheData = nullptr;
+  StealthDeleteWrittenCacheData();  // STEALTH-HOOK(platform/script-cache)
 }
 
 void ScriptPreloader::InitContentChild(ContentParent& parent) {
@@ -929,9 +942,15 @@ nsresult ScriptPreloader::Run() {
 }
 
 void ScriptPreloader::CacheWriteComplete() {
+  AssertIsOnMainThread();
   mSaveThread->AsyncShutdown();
   mSaveThread = nullptr;
   mSaveComplete = true;
+
+  StealthCommitWrittenCache();  // STEALTH-HOOK(platform/script-cache)
+  if (mChildCache) {
+    mChildCache->StealthCommitWrittenCache();  // STEALTH-HOOK(platform/script-cache)
+  }
 
   nsCOMPtr<nsIAsyncShutdownClient> barrier = GetShutdownBarrier();
   barrier->RemoveBlocker(this);

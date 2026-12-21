@@ -35,6 +35,7 @@ namespace mozilla {
 namespace net {
 
 extern const char kProxyType_SOCKS[];
+extern const char kProxyType_SOCKS5[];
 
 // https://datatracker.ietf.org/doc/html/draft-ietf-webtrans-http3-15#section-4.4
 constexpr uint64_t kWebTransportErrorCodeStart = 0x52e4a40fa8db;
@@ -1178,7 +1179,7 @@ nsIHttpChannelInternal::ProxyDNSStrategy GetProxyDNSStrategyHelper(
   }
 
   if (!(aFlag & nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST)) {
-    if (aType == kProxyType_SOCKS) {
+    if (aType == kProxyType_SOCKS || aType == kProxyType_SOCKS5) {
       return nsIHttpChannelInternal::PROXY_DNS_STRATEGY_ORIGIN;
     }
   }

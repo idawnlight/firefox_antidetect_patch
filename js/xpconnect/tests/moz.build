@@ -11,6 +11,7 @@ TEST_DIRS += [
 
 if CONFIG["COMPILE_ENVIRONMENT"]:
     TEST_DIRS += [
+        "gtest",  # STEALTH-HOOK(platform/script-cache)
         "idl",
     ]
 

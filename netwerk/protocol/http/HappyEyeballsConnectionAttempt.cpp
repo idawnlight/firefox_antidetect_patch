@@ -197,7 +197,7 @@ nsresult HappyEyeballsConnectionAttempt::CreateHappyEyeballs(
     ConnectionEntry* ent) {
   happy_eyeballs::IpPreference ipPref =
       happy_eyeballs::IpPreference::DualStackPreferV6;
-  if (mConnInfo->GetIPv6Disabled()) {
+  if (mConnInfo->GetIPv6Disabled() || StaticPrefs::network_dns_disableIPv6()) {
     ipPref = happy_eyeballs::IpPreference::Ipv4Only;
   } else if (mConnInfo->GetIPv4Disabled()) {
     ipPref = happy_eyeballs::IpPreference::Ipv6Only;
@@ -798,7 +798,8 @@ HappyEyeballsConnectionAttempt::SetupDnsFlags(
       }
       return dnsFlags;
     case happy_eyeballs::DnsRecordType::Aaaa:
-      if (mCaps & NS_HTTP_DISABLE_IPV6) {
+      if ((mCaps & NS_HTTP_DISABLE_IPV6) ||
+          StaticPrefs::network_dns_disableIPv6()) {
         return Err(NS_ERROR_NOT_AVAILABLE);
       }
       dnsFlags |= nsIDNSService::RESOLVE_DISABLE_IPV4;
