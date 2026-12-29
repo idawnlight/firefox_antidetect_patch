@@ -28,5 +28,6 @@ SOURCE_HEADERS += [
     "AudioSink.h",
     "AudioSinkWrapper.h",
     "DecodedStream.h",
+    "StealthAudioSinkFallback.h",
     "VideoSink.h",
 ]

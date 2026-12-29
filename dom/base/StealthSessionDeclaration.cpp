@@ -11,21 +11,27 @@
 #include "mozilla/Assertions.h"
 #include "mozilla/ErrorResult.h"
 #include "mozilla/Maybe.h"
+#include "mozilla/Services.h"
 #include "mozilla/Span.h"
 #include "mozilla/dom/BrowsingContext.h"
 #include "mozilla/dom/Document.h"
 #include "mozilla/dom/DocumentInlines.h"
+#include "mozilla/dom/Event.h"
+#include "mozilla/dom/Navigator.h"
 #include "mozilla/intl/StealthSessionPrefs.h"
 #include "mozilla/intl/TimeZone.h"
 #include "nsAtom.h"
+#include "nsContentUtils.h"
 #include "nsGlobalWindowInner.h"
 #include "nsIGlobalObject.h"
+#include "nsIObserverService.h"
 #include "nsLanguageAtomService.h"
 #include "nsPresContext.h"
 #include "nsPIDOMWindow.h"
 #include "nsPIDOMWindowInlines.h"
 #include "nsString.h"
 #include "nsTArray.h"
+#include "nsThreadUtils.h"
 #include "nsUnicharUtils.h"
 #include "nsXULAppAPI.h"
 #include "xpcpublic.h"
@@ -347,6 +353,66 @@ nsAtom* StealthDocumentCharsetLanguage(const Document* aDocument,
   GetDeclaredLanguage(aDocument, declared);
   return ChooseCharsetLanguage(aFromCharset, process,
                                InternedLanguage(declared));
+}
+
+bool StealthWindowFollowsLanguageOverride(const nsGlobalWindowInner* aWindow) {
+  if (!aWindow) {
+    return false;
+  }
+  BrowsingContext* bc = aWindow->GetBrowsingContext();
+  return bc && !bc->Top()->GetLanguageOverride().IsEmpty();
+}
+
+void StealthSnapshotWindowLanguages(Navigator* aNavigator,
+                                    const nsCString& aOldOverride,
+                                    nsTArray<nsString>& aOutLanguages) {
+  MOZ_ASSERT(NS_IsMainThread());
+  aOutLanguages.Clear();
+  if (!aNavigator) {
+    return;
+  }
+  Navigator::GetAcceptLanguages(
+      aOutLanguages, aOldOverride.IsEmpty() ? nullptr : &aOldOverride);
+}
+
+void StealthDispatchWindowLanguageChange(
+    nsPIDOMWindowInner* aWindow, const nsTArray<nsString>& aOldLanguages,
+    const nsCString& aNewLanguage) {
+  MOZ_ASSERT(NS_IsMainThread());
+  if (!aWindow || !aWindow->IsCurrentInnerWindow()) {
+    return;
+  }
+  nsTArray<nsString> newLanguages;
+  Navigator::GetAcceptLanguages(
+      newLanguages, aNewLanguage.IsEmpty() ? nullptr : &aNewLanguage);
+  if (aOldLanguages == newLanguages) {
+    return;
+  }
+  nsGlobalWindowInner* inner = nsGlobalWindowInner::Cast(aWindow);
+  RefPtr<Event> event = NS_NewDOMEvent(inner, nullptr, nullptr);
+  event->InitEvent(u"languagechange"_ns, false, false);
+  event->SetTrusted(true);
+  IgnoredErrorResult rv;
+  inner->DispatchEvent(*event, rv);
+}
+
+void StealthNotifyRealmOverrideChanged(BrowsingContext* aContext) {
+  MOZ_ASSERT(NS_IsMainThread());
+  if (!aContext || !aContext->IsContent()) {
+    return;
+  }
+  const uint64_t topId = aContext->Top()->Id();
+  NS_DispatchToCurrentThread(NS_NewRunnableFunction(
+      "StealthNotifyRealmOverrideChanged", [topId]() {
+        if (nsCOMPtr<nsIObserverService> obs =
+                services::GetObserverService()) {
+          nsAutoString idStr;
+          idStr.AppendInt(topId);
+          obs->NotifyObservers(
+              nullptr, "stealth-browsing-context-realm-override-changed",
+              idStr.get());
+        }
+      }));
 }
 
 }  // namespace mozilla::dom

@@ -61,6 +61,7 @@
 #endif
 
 #include "mozilla/dom/StealthSessionDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/timezone)
+#include "StealthJSMath.h"  // STEALTH-HOOK(fingerprint/js-math)
 
 using namespace mozilla;
 using namespace mozilla::dom;
@@ -121,6 +122,7 @@ static void InitJSEngine() {
 
   JS::SetProfilingThreadCallbacks(profiler_register_thread,
                                   profiler_unregister_thread);
+  xpc::StealthInitNativeTrigFunctions();  // STEALTH-HOOK(fingerprint/js-math)
 }
 
 // static

@@ -322,6 +322,7 @@ void OffscreenCanvas::UpdateDisplayData(
     return;
   }
 
+  mDisplay->StealthSyncDisplayData(aData);  // STEALTH-HOOK(fingerprint/canvas/worker-webgl-yflip)
   mPendingUpdate = Some(aData);
   QueueCommitToCompositor();
 }

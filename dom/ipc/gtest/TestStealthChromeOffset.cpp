@@ -15,6 +15,7 @@
 
 #include "StealthChromeDelta.h"
 #include "StealthSnapOffset.h"
+#include "UnitTransforms.h"
 #include "Units.h"
 #include "gtest/gtest.h"
 #include "mozilla/gfx/Matrix.h"
@@ -234,4 +235,56 @@ TEST(StealthChromeOffset, TheDropEndsAtTheScreenPointOfTheDeclaredWindow)
   const LayoutDeviceIntPoint sent = StealthTranslatedPoint(end, d);
   EXPECT_EQ(sent.x.value - declaredT.x.value, w.x.value + p.x.value - realT.x.value);
   EXPECT_EQ(sent.y.value - declaredT.y.value, w.y.value + p.y.value - realT.y.value);
+}
+
+TEST(StealthChromeOffset, BrowserOriginInCSSPixelsRoundTripsThroughInputTransform)
+{
+  // Exact algebraic inverse of nsContentUtils::ToWidgetPoint followed by
+  // BrowserParent::TransformParentToChild across every scale, non-zero
+  // widget-to-widget offsets, and non-zero doc-to-widget app-unit offsets.
+  const LayoutDeviceIntPoint widgetOffsets[] = {
+      {0, 0}, {5, 13}, {-4, 21}};
+  const nsPoint docOffsets[] = {
+      nsPoint(0, 0), nsPoint(120, 480), nsPoint(30, 175)};
+  const LayoutDevicePoint childOrigins[] = {
+      {0.0f, 78.0f}, {1.0f, 107.0f}, {12.0f, 149.0f}};
+
+  for (int32_t apd : kAppUnitsPerDevPx) {
+    for (const auto& w2bp : widgetOffsets) {
+      for (const auto& docOff : docOffsets) {
+        for (const auto& childOrigin : childOrigins) {
+          const StealthBrowserOriginCSS origin =
+              StealthBrowserOriginInCSSPixels(childOrigin, w2bp, docOff, apd);
+          LayoutDeviceToLayoutDeviceMatrix4x4 childToParent =
+              LayoutDeviceToLayoutDeviceMatrix4x4::Translation(childOrigin);
+          LayoutDeviceToLayoutDeviceMatrix4x4 parentToChild = childToParent;
+          ASSERT_TRUE(parentToChild.Invert());
+
+          for (float x : {0.0f, 0.37f, 17.5f, 123.25f, 399.9f}) {
+            for (float y : {0.0f, 1.11f, 44.0f, 250.75f}) {
+              // Forward step 1: nsContentUtils::ToWidgetPoint
+              const nsPoint au =
+                  CSSPoint::ToAppUnits(
+                      CSSPoint(float(x + origin.mLeft), float(y + origin.mTop))) +
+                  docOff;
+              const LayoutDeviceIntPoint refPoint =
+                  LayoutDeviceIntPoint::FromAppUnitsRounded(au, apd);
+              // Forward step 2: BrowserParent::TransformParentToChild
+              const LayoutDeviceIntPoint inBpWidget = refPoint + w2bp;
+              const Maybe<LayoutDeviceIntPoint> inChild =
+                  UntransformBy(parentToChild, inBpWidget);
+              ASSERT_TRUE(inChild.isSome());
+              const LayoutDeviceIntPoint expected =
+                  LayoutDeviceIntPoint::FromAppUnitsRounded(
+                      CSSPoint::ToAppUnits(CSSPoint(x, y)), apd);
+              EXPECT_EQ(inChild->x.value, expected.x.value)
+                  << "apd=" << apd << " x=" << x;
+              EXPECT_EQ(inChild->y.value, expected.y.value)
+                  << "apd=" << apd << " y=" << y;
+            }
+          }
+        }
+      }
+    }
+  }
 }

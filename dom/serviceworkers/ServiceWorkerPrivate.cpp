@@ -1553,6 +1553,42 @@ void ServiceWorkerPrivate::UpdateIsOnContentBlockingAllowList(
       [] {});
 }
 
+void ServiceWorkerPrivate::UpdateLanguageOverride(  // STEALTH-HOOK(fingerprint/locale-time/workers)
+    const nsACString& aLanguageOverride,
+    const nsTArray<nsString>& aResolvedLanguages) {
+  AssertIsOnMainThread();
+  if (mRemoteWorkerData.languageOverrideLocale().Equals(aLanguageOverride)) {
+    return;
+  }
+  mRemoteWorkerData.languageOverrideLocale() = aLanguageOverride;
+  if (!mControllerChild) {
+    return;
+  }
+  RefPtr<ServiceWorkerOpPromise> opPromise = ExecServiceWorkerOp(
+      ServiceWorkerUpdateLanguageOverrideOpArgs(nsCString(aLanguageOverride),
+                                                aResolvedLanguages.Clone()),
+      ServiceWorkerLifetimeExtension(NoLifetimeExtension{}));
+  opPromise->Then(GetCurrentSerialEventTarget(), __func__,
+                  [](ServiceWorkerOpResult&&) {}, [] {});
+}
+
+void ServiceWorkerPrivate::UpdateTimezoneOverride(  // STEALTH-HOOK(fingerprint/locale-time/workers)
+    const nsAString& aTimezoneOverride) {
+  AssertIsOnMainThread();
+  if (mRemoteWorkerData.timezoneOverride().Equals(aTimezoneOverride)) {
+    return;
+  }
+  mRemoteWorkerData.timezoneOverride() = aTimezoneOverride;
+  if (!mControllerChild) {
+    return;
+  }
+  RefPtr<ServiceWorkerOpPromise> opPromise = ExecServiceWorkerOp(
+      ServiceWorkerUpdateTimezoneOverrideOpArgs(nsString(aTimezoneOverride)),
+      ServiceWorkerLifetimeExtension(NoLifetimeExtension{}));
+  opPromise->Then(GetCurrentSerialEventTarget(), __func__,
+                  [](ServiceWorkerOpResult&&) {}, [] {});
+}
+
 nsresult ServiceWorkerPrivate::GetDebugger(nsIWorkerDebugger** aResult) {
   MOZ_ASSERT(NS_IsMainThread());
   MOZ_ASSERT(aResult);

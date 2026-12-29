@@ -3226,8 +3226,13 @@ void nsHttpTransaction::BootstrapTimings(TimingStruct times) {
   // response timings are recorded by the transaction itself and must survive,
   // because the connection phase can be reported after the request was already
   // sent (a handshake finishing after 0-RTT data went out, for example).
-  mTimings.domainLookupStart = times.domainLookupStart;
-  mTimings.domainLookupEnd = times.domainLookupEnd;
+  bool keepOriginDns = mConnInfo && mConnInfo->UsingHttpProxy() && !mTimings.domainLookupStart.IsNull();  // STEALTH-HOOK(network/timing)
+  if (!keepOriginDns) {
+    mTimings.domainLookupStart = times.domainLookupStart;
+    mTimings.domainLookupEnd = times.domainLookupEnd;
+  } else if (mTimings.domainLookupEnd.IsNull() && !times.domainLookupEnd.IsNull()) {
+    mTimings.domainLookupEnd = times.domainLookupEnd;
+  }
   mTimings.connectStart = times.connectStart;
   mTimings.tcpConnectEnd = times.tcpConnectEnd;
   mTimings.secureConnectionStart = times.secureConnectionStart;
@@ -3239,6 +3244,9 @@ void nsHttpTransaction::BootstrapTimings(TimingStruct times) {
   if (!mTimings.connectStart.IsNull() && !mTimings.domainLookupEnd.IsNull() &&
       mTimings.connectStart < mTimings.domainLookupEnd) {
     mTimings.connectStart = mTimings.domainLookupEnd;
+    if (!mTimings.tcpConnectEnd.IsNull() && mTimings.tcpConnectEnd < mTimings.connectStart) { mTimings.tcpConnectEnd = mTimings.connectStart; }  // STEALTH-HOOK(network/timing)
+    if (!mTimings.secureConnectionStart.IsNull() && mTimings.secureConnectionStart < mTimings.connectStart) { mTimings.secureConnectionStart = mTimings.connectStart; }  // STEALTH-HOOK(network/timing)
+    if (!mTimings.connectEnd.IsNull() && mTimings.connectEnd < mTimings.connectStart) { mTimings.connectEnd = mTimings.connectStart; }  // STEALTH-HOOK(network/timing)
   }
   // Clamp requestStart to connectEnd: for 0-RTT, SENDING_TO fires before TLS
   // completes, setting requestStart earlier than connectEnd.

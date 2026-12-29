@@ -907,6 +907,7 @@ class WebGLContext : public VRefCounted, public SupportsWeakPtr {
 
   mutable GLenum mWebGLError = 0;
   bool mStealthPerPage = false;  // STEALTH-HOOK(fingerprint/webgl/shader-language)
+  bool mStealthAllowDrawNoise = false;  // STEALTH-HOOK(fingerprint/webgl/draw-noise)
 
   std::unique_ptr<webgl::ShaderValidator> CreateShaderValidator(
       GLenum shaderType) const;

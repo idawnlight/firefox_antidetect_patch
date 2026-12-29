@@ -29,7 +29,7 @@ function methodText(source, name, prefix) {
 
 // The page handler with the two methods of the input mapping, over a chrome window of the given scale whose <browser> starts
 // at (left, top) CSS pixels.
-function handler({scale, chromeAppUnits, zoom = 1}) {
+function handler({scale, chromeAppUnits, zoom = 1, windowUtils = undefined}) {
   const appUnitsPerDevicePixel = Math.round(60 / scale);
   const body = methodText(handlerSource, '_browserOrigin') + ',\n' + methodText(handlerSource, 'async _pagePixels', '');
   const object = new Function('return {\n' + body + '\n};')();
@@ -38,7 +38,7 @@ function handler({scale, chromeAppUnits, zoom = 1}) {
     _contentPage: {send: async () => ({zoom})},
     _pageTarget: {
       _linkedBrowser: {getBoundingClientRect: () => rect},
-      _window: {devicePixelRatio: 60 / appUnitsPerDevicePixel},
+      _window: {devicePixelRatio: 60 / appUnitsPerDevicePixel, windowUtils},
     },
     appUnitsPerDevicePixel,
   });
@@ -94,4 +94,52 @@ test('the browser\'s origin is the only thing the input mapping reads of the lay
   const body = methodText(handlerSource, 'async _pagePixels', '');
   const withoutComments = body.replace(/\/\/[^\n]*/g, '');
   assert.equal((withoutComments.match(/rect\.(left|top)/g) || []).length, 0, '_pagePixels adds no layout origin of its own');
+});
+
+test('compositor origin from jugglerGetBrowserOriginInCSSPixels is preferred and round-trips through ToWidgetPoint + TransformParentToChild', async () => {
+  for (const scale of [1, 1.25, 1.5, 1.75, 2]) {
+    const apd = Math.round(60 / scale);
+    const compositorOriginDevPx = { x: 7, y: 113 };
+    const widgetToBpDevPx = { x: 3, y: 9 };
+    const docOffsetAu = { x: 60, y: 180 };
+    const inWidgetX = compositorOriginDevPx.x - widgetToBpDevPx.x;
+    const inWidgetY = compositorOriginDevPx.y - widgetToBpDevPx.y;
+    const calls = [];
+    const windowUtils = {
+      jugglerGetBrowserOriginInCSSPixels: (browser, outLeft, outTop) => {
+        calls.push(browser);
+        outLeft.value = (inWidgetX * apd - docOffsetAu.x) / 60;
+        outTop.value = (inWidgetY * apd - docOffsetAu.y) / 60;
+        return true;
+      },
+    };
+    // Layout rect intentionally differs from the compositor origin to prove the compositor path wins.
+    const h = handler({scale, chromeAppUnits: 44 * 60, windowUtils});
+    const page = await h._pagePixels();
+    for (let x = 0; x < 400; x += 0.37) {
+      const pt = page.inWindow(x, x);
+      const refX = toDevice(toApp(pt.x) + docOffsetAu.x, apd);
+      const refY = toDevice(toApp(pt.y) + docOffsetAu.y, apd);
+      const childX = (refX + widgetToBpDevPx.x) - compositorOriginDevPx.x;
+      const childY = (refY + widgetToBpDevPx.y) - compositorOriginDevPx.y;
+      const expected = toDevice(toApp(x), apd);
+      assert.equal(childX, expected, 'x scale ' + scale + ', x=' + x);
+      assert.equal(childY, expected, 'y scale ' + scale + ', x=' + x);
+    }
+    assert.ok(calls.length > 0);
+    assert.equal(calls[0], h._pageTarget._linkedBrowser);
+  }
+});
+
+test('_browserOrigin falls back to snapped getBoundingClientRect when jugglerGetBrowserOriginInCSSPixels returns false or throws', () => {
+  for (const windowUtils of [
+    { jugglerGetBrowserOriginInCSSPixels: () => false },
+    { jugglerGetBrowserOriginInCSSPixels: () => { throw new Error('NS_ERROR_FAILURE'); } },
+  ]) {
+    const h = handler({scale: 1.75, chromeAppUnits: 44 * 60, windowUtils});
+    const apd = h.appUnitsPerDevicePixel;
+    const origin = h._browserOrigin();
+    assert.equal(origin.top * 60 / apd, toDevice(44 * 60, apd));
+    assert.equal(origin.left, 0);
+  }
 });

@@ -638,13 +638,13 @@
 #define CONFIG_PROTOCOLS 0
 #define CONFIG_AANDCTTABLES 0
 #define CONFIG_AC3DSP 0
-#define CONFIG_ADTS_HEADER 0
+#define CONFIG_ADTS_HEADER 1  /* STEALTH-HOOK(media/bundled-h264-aac) */
 #define CONFIG_ATSC_A53 0
 #define CONFIG_AUDIO_FRAME_QUEUE 0
 #define CONFIG_AUDIODSP 0
 #define CONFIG_BLOCKDSP 0
-#define CONFIG_BSWAPDSP 0
-#define CONFIG_CABAC 0
+#define CONFIG_BSWAPDSP 1  /* STEALTH-HOOK(media/bundled-h264-aac) */
+#define CONFIG_CABAC 1  /* STEALTH-HOOK(media/bundled-h264-aac) */
 #define CONFIG_CBS 1
 #define CONFIG_CBS_AV1 1
 #define CONFIG_CBS_H264 0
@@ -665,15 +665,18 @@
 #define CONFIG_FMTCONVERT 0
 #define CONFIG_FRAME_THREAD_ENCODER 0
 #define CONFIG_G722DSP 0
-#define CONFIG_GOLOMB 0
+#define CONFIG_GOLOMB 1  /* STEALTH-HOOK(media/bundled-h264-aac) */
 #define CONFIG_GPLV3 0
 #define CONFIG_H263DSP 0
-#define CONFIG_H264CHROMA 0
-#define CONFIG_H264DSP 0
-#define CONFIG_H264PARSE 0
+#define CONFIG_H264CHROMA 1  /* STEALTH-HOOK(media/bundled-h264-aac) */
+#define CONFIG_H264DSP 1  /* STEALTH-HOOK(media/bundled-h264-aac) */
+#define CONFIG_H264PARSE 1  /* STEALTH-HOOK(media/bundled-h264-aac) */
 #define CONFIG_H264PRED 1
-#define CONFIG_H264QPEL 0
+#define CONFIG_H264QPEL 1  /* STEALTH-HOOK(media/bundled-h264-aac) */
+#define CONFIG_H264_D3D12VA_HWACCEL 0  /* STEALTH-HOOK(media/bundled-h264-aac) */
+#define CONFIG_H264_SEI 1  /* STEALTH-HOOK(media/bundled-h264-aac) */
 #define CONFIG_HEVCPARSE 0
+#define CONFIG_HEVC_SEI 0  /* STEALTH-HOOK(media/bundled-h264-aac) */
 #define CONFIG_HPELDSP 0
 #define CONFIG_HUFFMAN 0
 #define CONFIG_HUFFYUVDSP 0
@@ -698,7 +701,7 @@
 #define CONFIG_MPEGAUDIO 1
 #define CONFIG_MPEGAUDIODSP 1
 #define CONFIG_MPEGAUDIOHEADER 1
-#define CONFIG_MPEG4AUDIO 0
+#define CONFIG_MPEG4AUDIO 1  /* STEALTH-HOOK(media/bundled-h264-aac) */
 #define CONFIG_MPEGVIDEO 0
 #define CONFIG_MPEGVIDEODEC 0
 #define CONFIG_MPEGVIDEOENC 0
@@ -716,10 +719,10 @@
 #define CONFIG_RTPENC_CHAIN 0
 #define CONFIG_RV34DSP 0
 #define CONFIG_SCENE_SAD 0
-#define CONFIG_SINEWIN 0
+#define CONFIG_SINEWIN 1  /* STEALTH-HOOK(media/bundled-h264-aac) */
 #define CONFIG_SNAPPY 0
 #define CONFIG_SRTP 0
-#define CONFIG_STARTCODE 0
+#define CONFIG_STARTCODE 1  /* STEALTH-HOOK(media/bundled-h264-aac) */
 #define CONFIG_TEXTUREDSP 0
 #define CONFIG_TEXTUREDSPENC 0
 #define CONFIG_TPELDSP 0
@@ -729,6 +732,7 @@
 #define CONFIG_VP3DSP 0
 #define CONFIG_VP56DSP 0
 #define CONFIG_VP8DSP 1
+#define CONFIG_VVC_SEI 0  /* STEALTH-HOOK(media/bundled-h264-aac) */
 #define CONFIG_WMA_FREQS 0
 #define CONFIG_WMV2DSP 0
 #endif /* FFMPEG_CONFIG_H */

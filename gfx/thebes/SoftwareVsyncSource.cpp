@@ -5,6 +5,7 @@
 
 #include "SoftwareVsyncSource.h"
 
+#include "StealthSoftwareVsync.h"  // STEALTH-HOOK(timing/vsync-grid)
 #include "base/task.h"
 #include "gfxPlatform.h"
 #include "nsThreadUtils.h"
@@ -44,6 +45,7 @@ void SoftwareVsyncSource::EnableVsync() {
   }
 
   MOZ_ASSERT(IsInSoftwareVsyncThread());
+  if (StealthScheduleFirstVsyncOnGrid(this, mGridEpoch)) { return; }  // STEALTH-HOOK(timing/vsync-grid)
   TimeStamp vsyncTime = TimeStamp::Now();
   TimeStamp outputTime = vsyncTime + GetVsyncRate();
   NotifyVsync(vsyncTime, outputTime);
@@ -119,6 +121,7 @@ void SoftwareVsyncSource::ScheduleNextVsync(TimeStamp aVsyncTimestamp) {
   if (delay.ToMilliseconds() < 0) {
     delay = TimeDuration::FromMilliseconds(0);
     nextVsync = TimeStamp::Now();
+    StealthSnapOverrunVsyncToGrid(mGridEpoch, vsyncRate, nextVsync, delay);  // STEALTH-HOOK(timing/vsync-grid)
   }
 
   TimeStamp outputTime = nextVsync + vsyncRate;

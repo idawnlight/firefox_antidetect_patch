@@ -237,6 +237,18 @@ already_AddRefed<nsProxyInfo> nsProxyInfo::CloneProxyInfoWithNewResolveFlags(
   return DeserializeProxyInfo(args);
 }
 
+already_AddRefed<nsProxyInfo> nsProxyInfo::CloneWithExtraFlags(
+    uint32_t aExtraFlags) {  // STEALTH-HOOK(network/doh-fallback)
+  nsTArray<ProxyInfoCloneArgs> args;
+  SerializeProxyInfo(this, args);
+
+  for (auto& arg : args) {
+    arg.flags() |= aExtraFlags;
+  }
+
+  return DeserializeProxyInfo(args);
+}
+
 already_AddRefed<nsProxyInfo> nsProxyInfo::CreateFallbackProxyInfo() {
   nsTArray<ProxyInfoCloneArgs> args;
   SerializeProxyInfo(this, args);

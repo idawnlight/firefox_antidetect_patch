@@ -70,6 +70,7 @@
 #include "mozilla/dom/ScriptDecoding.h"  // mozilla::dom::ScriptDecoding
 #include "mozilla/dom/ScriptSettings.h"
 #include "mozilla/dom/SpeculationRuleSet.h"
+#include "mozilla/dom/StealthBypassCSP.h"  // STEALTH-HOOK(automation/bypass-csp)
 #include "mozilla/dom/WindowContext.h"
 #include "mozilla/glean/DomMetrics.h"
 #include "mozilla/net/ChannelClassifierUtils.h"
@@ -1170,6 +1171,7 @@ static bool CSPAllowsInlineScript(nsIScriptElement* aElement,
   bool parserCreated =
       aElement->GetParserCreated() != mozilla::dom::NOT_FROM_PARSER;
   nsCOMPtr<Element> element = do_QueryInterface(aElement);
+  if (mozilla::dom::StealthCSPAllowsElement(aDocument, element)) return true;  // STEALTH-HOOK(automation/bypass-csp)
 
   bool allowInlineScript = false;
   nsresult rv = csp->GetAllowsInline(

@@ -4,6 +4,7 @@
 
 import { Log } from "resource://gre/modules/Log.sys.mjs";
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
+import { stealthApplyUsageReportingOS } from "resource://gre/modules/StealthWindowsVersion.sys.mjs";  // STEALTH-HOOK(fingerprint/os/windows-version)
 
 const LOGGER_NAME = "Toolkit.Telemetry";
 const LOGGER_PREFIX = "UsageReporting::";
@@ -71,6 +72,7 @@ export var UsageReporting = {
       }
 
       // Collect additional usage-reporting metrics
+      if (!stealthApplyUsageReportingOS(Glean)) {  // STEALTH-HOOK(fingerprint/os/windows-version)
       let os = lazy.ClientEnvironmentBase.os;
       Glean.usage.os.set(Services.appinfo.OS);
       Glean.usage.osVersion.set(os.version);
@@ -104,6 +106,7 @@ export var UsageReporting = {
           );
         }
       }
+      }  // STEALTH-HOOK(fingerprint/os/windows-version)
       Glean.usage.appBuild.set(Services.appinfo.appBuildID);
       Glean.usage.appDisplayVersion.set(lazy.ClientEnvironmentBase.version);
       Glean.usage.appChannel.set(lazy.ClientEnvironmentBase.channel);

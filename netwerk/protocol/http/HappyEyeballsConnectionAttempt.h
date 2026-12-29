@@ -365,6 +365,7 @@ class HappyEyeballsConnectionAttempt final : public ConnectionAttempt,
   // non-SOCKS proxy), so mHost is the proxy's and a failure to resolve it is
   // reported as NS_ERROR_UNKNOWN_PROXY_HOST.
   bool mProxyNotTransparent = false;
+  bool mFallbackToProxyDNS = false;  // STEALTH-HOOK(network/doh-fallback)
   RefPtr<ZeroRttHandle> mZeroRttHandle;
 
   // True once the real transaction has been handed to a winning carrier. After

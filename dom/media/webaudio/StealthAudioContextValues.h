@@ -19,7 +19,13 @@
 // is in milliseconds. Called right after Mozilla's shut-down check in
 // AudioContext::OutputLatency, before its reduceFingerprinting branch and the
 // backend read.
-inline bool StealthAudioOutputLatency(double* aOut) {
+inline bool StealthAudioOutputLatency(uint32_t aSampleRate, double* aOut) {
+  int32_t frames =
+      mozilla::StaticPrefs::zoom_stealth_audio_output_latency_frames();
+  if (frames > 0 && aSampleRate > 0) {
+    *aOut = double(frames) / double(aSampleRate);
+    return true;
+  }
   int32_t latency_ms =
       mozilla::StaticPrefs::zoom_stealth_audio_output_latency_ms();
   if (latency_ms > 0) {

@@ -493,12 +493,40 @@ nsDragSession::~nsDragSession() {
 
 NS_IMPL_ISUPPORTS_INHERITED0(nsDragSession, nsBaseDragSession)
 
+// STEALTH-HOOK(input/drag)
+namespace {
+class StealthHeadlessDragSession final : public nsBaseDragSession {
+ public:
+  StealthHeadlessDragSession() = default;
+
+  NS_IMETHOD GetNumDropItems(uint32_t* aNumItems) override {
+    *aNumItems = 0;
+    return NS_OK;
+  }
+
+  NS_IMETHOD IsDataFlavorSupported(const char* aDataFlavor,
+                                   bool* aRetval) override {
+    *aRetval = false;
+    return NS_OK;
+  }
+
+ protected:
+  ~StealthHeadlessDragSession() override = default;
+
+  MOZ_CAN_RUN_SCRIPT nsresult InvokeDragSessionImpl(
+      nsIWidget* aWidget, nsIArray* aTransferableArray,
+      const mozilla::Maybe<mozilla::CSSIntRegion>& aRegion,
+      uint32_t aActionType) override {
+    mDragAction = aActionType;
+    return NS_OK;
+  }
+};
+}  // namespace
+
 mozilla::StaticRefPtr<nsDragService> sDragServiceInstance;
 /* static */
 already_AddRefed<nsDragService> nsDragService::GetInstance() {
-  if (gfxPlatform::IsHeadless()) {
-    return nullptr;
-  }
+  // STEALTH-HOOK(input/drag)
   if (!sDragServiceInstance) {
     sDragServiceInstance = MakeRefPtr<nsDragService>();
     ClearOnShutdown(&sDragServiceInstance);
@@ -511,6 +539,10 @@ already_AddRefed<nsDragService> nsDragService::GetInstance() {
 nsDragService::nsDragService() = default;
 
 already_AddRefed<nsIDragSession> nsDragService::CreateDragSession() {
+  // STEALTH-HOOK(input/drag)
+  if (gfxPlatform::IsHeadless()) {
+    return MakeAndAddRef<StealthHeadlessDragSession>();
+  }
 #ifdef MOZ_WAYLAND
   if (StaticPrefs::widget_wayland_native_data_session_AtStartup() &&
       widget::GdkIsWaylandDisplay()) {

@@ -1,6 +1,6 @@
 {
-  "mozilla_tag": "FIREFOX_162_0_1_RELEASE",
-  "mozilla_commit": "ce6adfe35a9021167733ceda961c17a59df8928b",
+  "mozilla_tag": "FIREFOX_162_0_2_RELEASE",
+  "mozilla_commit": "240969af5975604545e2a230c17bcb3868808f45",
   "reference_tag": "firefox-72",
   "reference_commit": "7e97fcb9b0b6",
   "reference_mozilla_version": "159.0",

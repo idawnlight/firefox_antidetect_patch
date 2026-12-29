@@ -47,8 +47,8 @@
 #include "nsContentUtils.h"
 #include "nsDisplayList.h"
 
+#include "StealthWebGLDrawNoise.h"  // STEALTH-HOOK(fingerprint/webgl/draw-noise)
 #include "StealthWebGLParams.h"  // STEALTH-HOOK(fingerprint/webgl/parameters)
-#include "StealthWebGLReadback.h"  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
 
 namespace mozilla {
 
@@ -968,13 +968,14 @@ bool ClientWebGLContext::CreateHostContext(const uvec2& requestedSize) {
     const bool resistFingerprinting =
         ShouldResistFingerprinting(RFPTarget::WebGLRenderCapability);
     const auto principalKey = GetPrincipalHashValue();
-    const auto initDesc = webgl::InitContextDesc{
+    auto initDesc = webgl::InitContextDesc{
         .isWebgl2 = mIsWebGL2,
         .resistFingerprinting = resistFingerprinting,
         .principalKey = principalKey,
         .size = requestedSize,
         .options = options,
     };
+    StealthTagWebGLContextDesc(*this, initDesc);  // STEALTH-HOOK(fingerprint/webgl/draw-noise)
 
     // -
 
@@ -1431,7 +1432,6 @@ UniquePtr<uint8_t[]> ClientWebGLContext::GetImageBuffer(
   gfxAlphaType any;
   RefPtr<gfx::SourceSurface> snapshot = GetSurfaceSnapshot(&any);
   if (!snapshot) return nullptr;
-  StealthWebGLProjectReaderSnapshot(*this, snapshot, any);  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
 
   RefPtr<gfx::DataSourceSurface> dataSurface = snapshot->GetDataSurface();
 
@@ -1462,7 +1462,6 @@ ClientWebGLContext::GetInputStream(
   gfxAlphaType any;
   RefPtr<gfx::SourceSurface> snapshot = GetSurfaceSnapshot(&any);
   if (!snapshot) return NS_ERROR_FAILURE;
-  StealthWebGLProjectReaderSnapshot(*this, snapshot, any);  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
 
   RefPtr<gfx::DataSourceSurface> dataSurface = snapshot->GetDataSurface();
   const auto& premultAlpha = notLost->info.options.premultipliedAlpha;
@@ -5495,7 +5494,6 @@ void ClientWebGLContext::ReadPixels(GLint x, GLint y, GLsizei width,
                                           {format, type},
                                           state.mPixelPackState};
   Run<RPROC(ReadPixelsPbo)>(desc, static_cast<uint64_t>(offset));
-  StealthWebGLReadback::ProjectReadPixelsPbo(*this, desc, offset);  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
 }
 
 void ClientWebGLContext::ReadPixels(GLint x, GLint y, GLsizei width,
@@ -5543,7 +5541,7 @@ void ClientWebGLContext::ReadPixels(GLint x, GLint y, GLsizei width,
                                             *uvec2::From(width, height),
                                             {format, type},
                                             state.mPixelPackState};
-    bool succeeded = StealthDoReadPixels(this, desc, *range);  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
+    bool succeeded = DoReadPixels(desc, *range);
     if (succeeded) {
       CanvasUtils::ImageExtraction extraction =
           ImageExtractionResult(mCanvasElement, mOffscreenCanvas);
@@ -5626,7 +5624,6 @@ bool ClientWebGLContext::DoReadPixels(const webgl::ReadPixelsDesc& desc,
     Memcpy(&destRow, srcRow);
   }
 
-  StealthWebGLReadback::NoteReadPixels(*this, subrect, byteStride);  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
   return true;
 }
 
@@ -5762,7 +5759,7 @@ ClientWebGLContext::DoReadPixelsAsync() {
               {size.x, size.y}));
         }
 
-        promise->Resolve(StealthWebGLProjectAsyncSnapshot(*self, std::move(sourceSurface)), __func__);  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
+        promise->Resolve(sourceSurface, __func__);
       },
 
       [promise](const mozilla::ipc::ResponseRejectReason aReason) {

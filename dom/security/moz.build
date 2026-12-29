@@ -40,6 +40,7 @@ EXPORTS.mozilla.dom += [
     "SRIMetadata.h",
     "WAICTUtils.h",
 ]
+EXPORTS.mozilla.dom += ["StealthBypassCSP.h"]  # STEALTH-HOOK(automation/bypass-csp)
 
 EXPORTS += [
     "nsContentSecurityManager.h",

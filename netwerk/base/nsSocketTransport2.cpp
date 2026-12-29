@@ -834,6 +834,7 @@ nsresult nsSocketTransport::Init(const nsTArray<nsCString>& types,
         // and port to the proxy and let it do the DNS.
         mProxyTransparentResolvesHost = true;
       }
+      if (proxyInfo->Flags() & nsIProxyInfo::STEALTH_CONNECT_BY_NAME) { mProxyConnectByName = true; }  // STEALTH-HOOK(network/proxy)
     }
   }
 
@@ -1126,7 +1127,7 @@ nsresult nsSocketTransport::BuildSocket(PRFileDesc*& fd, bool& proxyTransparent,
   fd = nullptr;
 
   uint32_t controlFlags = 0;
-  if (mProxyTransparentResolvesHost) {
+  if (mProxyTransparentResolvesHost || (mProxyConnectByName && !HostIsIPLiteral(mHost))) {  // STEALTH-HOOK(network/proxy)
     controlFlags |= nsISocketProvider::PROXY_RESOLVES_HOST;
   }
 
@@ -1195,7 +1196,7 @@ nsresult nsSocketTransport::BuildSocket(PRFileDesc*& fd, bool& proxyTransparent,
       // and receives the origin name.
       const char* socketProviderHost = host;
       int32_t socketProviderPort = port;
-      if (mProxyTransparentResolvesHost &&
+      if ((mProxyTransparentResolvesHost || (mProxyConnectByName && !HostIsIPLiteral(mHost))) &&  // STEALTH-HOOK(network/proxy)
           (mTypes[0].EqualsLiteral("socks") ||
            mTypes[0].EqualsLiteral("socks4"))) {
         SOCKET_LOG(("SOCKS %d Host/Route override: %s:%d -> %s:%d\n",

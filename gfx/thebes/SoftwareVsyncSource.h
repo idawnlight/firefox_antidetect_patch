@@ -45,6 +45,7 @@ class SoftwareVsyncSource : public VsyncSource {
 
  private:
   DataMutex<TimeDuration> mVsyncRate;  // can be accessed on any thread
+  TimeStamp mGridEpoch = TimeStamp::Now();  // STEALTH-HOOK(timing/vsync-grid)
 };
 
 }  // namespace mozilla::gfx

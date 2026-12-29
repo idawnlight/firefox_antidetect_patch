@@ -103,6 +103,9 @@ UNIFIED_SOURCES += [
     "YUVBufferGenerator.cpp",
 ]
 UNIFIED_SOURCES += ["TestStealthAudioNoise.cpp"]  # STEALTH-HOOK(fingerprint/audio/noise)
+UNIFIED_SOURCES += ["TestStealthAudioContextValues.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
+UNIFIED_SOURCES += ["TestStealthEMEKeySystems.cpp"]  # STEALTH-HOOK(fingerprint/eme-playready)
+UNIFIED_SOURCES += ["TestStealthFFVPXCodecs.cpp"]  # STEALTH-HOOK(media/bundled-h264-aac)
 UNIFIED_SOURCES += ["TestStealthMediaDeclaration.cpp"]  # STEALTH-HOOK(fingerprint/media/decode-declaration)
 UNIFIED_SOURCES += ["TestStealthMediaEnumeration.cpp"]  # STEALTH-HOOK(fingerprint/media/enumeration)
 

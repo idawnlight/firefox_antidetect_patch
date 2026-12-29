@@ -80,6 +80,7 @@ UNIFIED_SOURCES += [
     "TestVariant.cpp",
     "TestXPCOMThreadWrapper.cpp",
 ]
+UNIFIED_SOURCES += ["TestStealthSystemInfo.cpp"]  # STEALTH-HOOK(fingerprint/os/windows-version)
 
 # Bug 1894540 - Fails under TSAN
 if not CONFIG["MOZ_TSAN"]:

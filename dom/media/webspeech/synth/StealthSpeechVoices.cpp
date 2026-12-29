@@ -7,16 +7,42 @@
 
 #include "SpeechSynthesis.h"
 #include "SpeechSynthesisVoice.h"
+#include "MainThreadUtils.h"
 #include "mozilla/Assertions.h"
+#include "mozilla/Preferences.h"
 #include "mozilla/RefPtr.h"
+#include "mozilla/Services.h"
 #include "mozilla/StaticPrefs_zoom.h"
 #include "nsIObserver.h"
+#include "nsIObserverService.h"
 #include "nsISupportsUtils.h"
 #include "nsReadableUtils.h"
 #include "nsString.h"
 #include "nsTArray.h"
 
 namespace mozilla::dom {
+
+namespace {
+
+void OnStealthVoicesPrefChanged(const char* aPref, void* aClosure) {
+  MOZ_ASSERT(NS_IsMainThread());
+  if (nsCOMPtr<nsIObserverService> obs = services::GetObserverService()) {
+    obs->NotifyObservers(nullptr, "synth-voices-changed", nullptr);
+  }
+}
+
+}  // namespace
+
+void StealthEnsureSpeechVoicesPrefCallback() {
+  MOZ_ASSERT(NS_IsMainThread());
+  static bool sRegistered = false;
+  if (sRegistered) {
+    return;
+  }
+  sRegistered = true;
+  Preferences::RegisterCallback(OnStealthVoicesPrefChanged,
+                                "zoom.stealth.voices.list"_ns);
+}
 
 // Stealth: if zoom.stealth.voices.list pref is set, fabricate voices from
 // the pref and bypass the OS voice registry entirely. Each pref entry has
@@ -27,6 +53,7 @@ bool StealthGetVoices(
     SpeechSynthesis* aSelf, nsTArray<RefPtr<SpeechSynthesisVoice>>& aResult,
     nsRefPtrHashtable<nsStringHashKey, SpeechSynthesisVoice>& aCache) {
   MOZ_ASSERT(aSelf);
+  StealthEnsureSpeechVoicesPrefCallback();
   // GetVoices clears aResult before calling us; uris below runs parallel to it.
   MOZ_ASSERT(aResult.IsEmpty());
 

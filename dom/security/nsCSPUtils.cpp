@@ -134,8 +134,6 @@ void CSP_ApplyMetaCSPToDoc(mozilla::dom::Document& aDoc,
     return;
   }
 
-  if (CSP_IsBypassedFor(aDoc)) return;  // STEALTH-HOOK(automation/bypass-csp)
-
   nsAutoString policyStr(
       nsContentUtils::TrimWhitespace<nsContentUtils::IsHTMLWhitespace>(
           aPolicyStr));

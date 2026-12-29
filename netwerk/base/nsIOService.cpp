@@ -58,6 +58,8 @@
 #include "nsNetCID.h"
 #include "nsNetUtil.h"
 #include "nsSimpleNestedURI.h"
+#include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/preconnect)
+#include "nsHttpHandler.h"  // STEALTH-HOOK(network/preconnect)
 #include "nsSocketTransport2.h"
 #include "nsTArray.h"
 #include "nsThreadUtils.h"
@@ -1784,14 +1786,6 @@ NS_IMETHODIMP
 IOServiceProxyCallback::OnProxyAvailable(nsICancelable* request,
                                          nsIChannel* channel, nsIProxyInfo* pi,
                                          nsresult status) {
-  // Checking proxy status for speculative connect
-  nsAutoCString type;
-  if (NS_SUCCEEDED(status) && pi && NS_SUCCEEDED(pi->GetType(type)) &&
-      !type.EqualsLiteral("direct")) {
-    // proxies dont do speculative connect
-    return NS_OK;
-  }
-
   nsCOMPtr<nsIURI> uri;
   nsresult rv = channel->GetURI(getter_AddRefs(uri));
   if (NS_FAILED(rv)) {
@@ -1816,6 +1810,14 @@ IOServiceProxyCallback::OnProxyAvailable(nsICancelable* request,
   nsLoadFlags loadFlags = 0;
   channel->GetLoadFlags(&loadFlags);
   bool anonymous = !!(loadFlags & nsIRequest::LOAD_ANONYMOUS);
+  if (NS_FAILED(status) && StealthProxyIsMandatory(false, loadInfo)) { return NS_OK; }  // STEALTH-HOOK(network/preconnect)
+  nsAutoCString type;  // STEALTH-HOOK(network/preconnect)
+  if (NS_SUCCEEDED(status) && pi && NS_SUCCEEDED(pi->GetType(type)) && !type.EqualsLiteral("direct")) {
+    if (gHttpHandler && (scheme.EqualsLiteral("http") || scheme.EqualsLiteral("https"))) {
+      (void)gHttpHandler->SpeculativeConnectWithProxy(uri, principal, std::move(mOriginAttributes), mCallbacks, anonymous, pi);
+    }
+    return NS_OK;
+  }
   if (mOriginAttributes) {
     speculativeHandler->SpeculativeConnectWithOriginAttributesNative(
         uri, std::move(mOriginAttributes.ref()), mCallbacks, anonymous);

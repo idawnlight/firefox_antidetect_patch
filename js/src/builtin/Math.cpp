@@ -39,6 +39,8 @@
 
 #include "vm/JSObject-inl.h"
 
+#include "builtin/StealthMath.h"  // STEALTH-HOOK(fingerprint/js-math)
+
 using namespace js;
 
 using JS::GenericNaN;
@@ -55,6 +57,7 @@ using mozilla::PositiveInfinity;
 using mozilla::WrappingMultiply;
 
 bool js::math_use_fdlibm_for_sin_cos_tan() {
+  if (js::StealthHasNativeTrigFunctions()) return false;  // STEALTH-HOOK(fingerprint/js-math)
   return JS::Prefs::use_fdlibm_for_sin_cos_tan();
 }
 
@@ -235,9 +238,9 @@ double js::math_cos_fdlibm_impl(double x) {
 }
 
 double js::math_cos_native_impl(double x) {
-  MOZ_ASSERT(!math_use_fdlibm_for_sin_cos_tan());
+  MOZ_ASSERT(!math_use_fdlibm_for_sin_cos_tan() || js::StealthTrigWasEverRegistered());  // STEALTH-HOOK(fingerprint/js-math)
   AutoUnsafeCallWithABI unsafe;
-  return std::cos(x);
+  return js::StealthNativeCos(x);  // STEALTH-HOOK(fingerprint/js-math)
 }
 
 static bool math_cos(JSContext* cx, unsigned argc, Value* vp) {
@@ -630,9 +633,9 @@ double js::math_sin_fdlibm_impl(double x) {
 }
 
 double js::math_sin_native_impl(double x) {
-  MOZ_ASSERT(!math_use_fdlibm_for_sin_cos_tan());
+  MOZ_ASSERT(!math_use_fdlibm_for_sin_cos_tan() || js::StealthTrigWasEverRegistered());  // STEALTH-HOOK(fingerprint/js-math)
   AutoUnsafeCallWithABI unsafe;
-  return std::sin(x);
+  return js::StealthNativeSin(x);  // STEALTH-HOOK(fingerprint/js-math)
 }
 
 static bool math_sin(JSContext* cx, unsigned argc, Value* vp) {
@@ -659,9 +662,9 @@ double js::math_tan_fdlibm_impl(double x) {
 }
 
 double js::math_tan_native_impl(double x) {
-  MOZ_ASSERT(!math_use_fdlibm_for_sin_cos_tan());
+  MOZ_ASSERT(!math_use_fdlibm_for_sin_cos_tan() || js::StealthTrigWasEverRegistered());  // STEALTH-HOOK(fingerprint/js-math)
   AutoUnsafeCallWithABI unsafe;
-  return std::tan(x);
+  return js::StealthNativeTan(x);  // STEALTH-HOOK(fingerprint/js-math)
 }
 
 static bool math_tan(JSContext* cx, unsigned argc, Value* vp) {

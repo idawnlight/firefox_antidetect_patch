@@ -8,6 +8,7 @@
 #include "MediaData.h"
 #include "jsfriendapi.h"
 #include "mozilla/StaticPrefs_media.h"
+#include "mozilla/StealthEMEKeySystems.h"  // STEALTH-HOOK(fingerprint/eme-playready)
 #include "mozilla/dom/BufferSourceBinding.h"
 #include "mozilla/dom/Document.h"
 #include "mozilla/dom/KeySystemNames.h"
@@ -114,6 +115,7 @@ nsString KeySystemToProxyName(const nsAString& aKeySystem) {
     return u"mfcdm-widevine"_ns;
   }
 #endif
+  if (StealthIsDeclaredKeySystem(aKeySystem)) return u"mfcdm-playready"_ns;  // STEALTH-HOOK(fingerprint/eme-playready)
   MOZ_ASSERT_UNREACHABLE("Not supported key system!");
   return u""_ns;
 }

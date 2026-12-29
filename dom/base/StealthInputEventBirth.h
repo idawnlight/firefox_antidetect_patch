@@ -10,9 +10,11 @@
 
 #include "mozilla/Assertions.h"
 #include "mozilla/BasicEvents.h"  // WidgetEventTime
+#include "mozilla/EventForwards.h"
 #include "mozilla/TimeStamp.h"
 #include "mozilla/dom/BrowsingContext.h"
 #include "nsError.h"
+#include "nsStringFwd.h"
 
 namespace mozilla {
 
@@ -205,11 +207,10 @@ inline TimeStamp StealthInputEventBirthOrNull(double aLatencyMs,
  * its construction. The scopes nest (a restore on exit); the processor lives
  * on the main thread only, as the births of the mouse and the wheel do.
  *
- * Known limit: on commitCompositionWith() the keydown and keyup carry the
- * birth, but the composition events and the input event that follow keep the
- * time of the delivery, as they did with the old timer. They are created by
- * TextEventDispatcher::CommitComposition(), whose call in
- * TextInputProcessor.cpp is a line of Mozilla's and takes no stamp from here.
+ * On commitCompositionWith(), StealthCommitComposition() also forwards the
+ * active scope's birth WidgetEventTime to TextEventDispatcher::
+ * CommitComposition(), so the compositionstart, compositioncommit/end and
+ * resulting input events carry the same birth instant.
  */
 class StealthKeyBirthScope {
  public:
@@ -232,6 +233,14 @@ class StealthKeyBirthScope {
     }
   }
 
+  static const WidgetEventTime* EventTime(WidgetEventTime& aStorage) {
+    if (Current().IsNull()) {
+      return nullptr;
+    }
+    aStorage.mTimeStamp = Current();
+    return &aStorage;
+  }
+
  private:
   static TimeStamp& Current() {
     static TimeStamp sBorn;
@@ -239,6 +248,21 @@ class StealthKeyBirthScope {
   }
   TimeStamp mPrevious;
 };
+
+/**
+ * Stealthfox [B299]: TextInputProcessor::CommitCompositionInternal() hook.
+ * Forwards the active StealthKeyBirthScope's birth instant (if any) to
+ * TextEventDispatcher::CommitComposition() so composition events and the
+ * resulting input event inherit the declared birth timestamp.
+ */
+template <class Dispatcher>
+inline nsresult StealthCommitComposition(Dispatcher* aDispatcher,
+                                         nsEventStatus& aStatus,
+                                         const nsAString* aCommitString) {
+  WidgetEventTime birthTime;
+  return aDispatcher->CommitComposition(
+      aStatus, aCommitString, StealthKeyBirthScope::EventTime(birthTime));
+}
 
 /**
  * Stealthfox [B299]: nsITextInputProcessor.setNextKeyLatency(). Chrome only

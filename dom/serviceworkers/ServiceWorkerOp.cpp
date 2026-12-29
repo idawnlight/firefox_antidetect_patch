@@ -43,6 +43,7 @@
 #include "mozilla/dom/RootedDictionary.h"
 #include "mozilla/dom/SafeRefPtr.h"
 #include "mozilla/dom/ServiceWorker.h"
+#include "StealthServiceWorkerDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/workers)
 #include "mozilla/dom/ServiceWorkerBinding.h"
 #include "mozilla/dom/ServiceWorkerGlobalScopeBinding.h"
 #include "mozilla/dom/WorkerCommon.h"
@@ -2142,6 +2143,7 @@ class ExtensionAPIEventOp final : public ServiceWorkerOp {
           std::move(aArgs), std::move(aCallback));
       break;
     default:
+      if ((op = StealthCreateServiceWorkerOp(std::move(aArgs), std::move(aCallback)))) break;  // STEALTH-HOOK(fingerprint/locale-time/workers)
       MOZ_CRASH("Unknown Service Worker operation!");
       return nullptr;
   }

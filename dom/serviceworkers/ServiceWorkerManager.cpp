@@ -4,6 +4,7 @@
 
 #include "ServiceWorkerManager.h"
 
+#include "StealthServiceWorkerDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/workers)
 #include <algorithm>
 
 #include "ServiceWorker.h"
@@ -3324,6 +3325,18 @@ ServiceWorkerManager::RemoveListener(
 
   mListeners.RemoveElement(aListener);
 
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+ServiceWorkerManager::StealthUpdateLanguageOverrideForUserContext(uint32_t aUserContextId, const nsACString& aLanguageOverride) {  // STEALTH-HOOK(fingerprint/locale-time/workers)
+  StealthBroadcastServiceWorkerLanguageOverride(aUserContextId, 0, aLanguageOverride);
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+ServiceWorkerManager::StealthUpdateTimezoneOverrideForUserContext(uint32_t aUserContextId, const nsAString& aTimezoneOverride) {  // STEALTH-HOOK(fingerprint/locale-time/workers)
+  StealthBroadcastServiceWorkerTimezoneOverride(aUserContextId, 0, aTimezoneOverride);
   return NS_OK;
 }
 

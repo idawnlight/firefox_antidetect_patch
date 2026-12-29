@@ -6,6 +6,7 @@
 
 #include "AudioDeviceInfo.h"
 #include "AudioSink.h"
+#include "StealthAudioSinkFallback.h"  // STEALTH-HOOK(media/headless-audio)
 #include "VideoUtils.h"
 #include "mozilla/Logging.h"
 #include "mozilla/StaticPrefs_media.h"
@@ -583,7 +584,7 @@ RefPtr<GenericPromise> AudioSinkWrapper::MaybeAsyncCreateAudioSink(
             }
 
             if (aValue.IsReject()) {
-              if (audioDevice) {
+              if (audioDevice || StealthAudioSinkFallbackToSystemClock()) {  // STEALTH-HOOK(media/headless-audio)
                 // Device will be started when available again.
                 ScheduleRetrySink();
               } else {
@@ -682,7 +683,7 @@ nsresult AudioSinkWrapper::SyncCreateAudioSink(const TimeUnit& aStartTime) {
     LOG("Sync AudioSinkWrapper initialization failed");
     // If a specific device has been specified through setSinkId()
     // the sink is started after the device becomes available again.
-    if (mAudioDevice) {
+    if (mAudioDevice || StealthAudioSinkFallbackToSystemClock()) {  // STEALTH-HOOK(media/headless-audio)
       ScheduleRetrySink();
       return NS_OK;
     }
@@ -770,7 +771,7 @@ void AudioSinkWrapper::OnAudioEnded(
     mEndedPromiseHolder.Resolve(aValue.ResolveValue(), __func__);
     return;
   }
-  if (mAudioDevice) {
+  if (mAudioDevice || StealthAudioSinkFallbackToSystemClock()) {  // STEALTH-HOOK(media/headless-audio)
     ScheduleRetrySink();  // Device will be restarted when available again.
     return;
   }

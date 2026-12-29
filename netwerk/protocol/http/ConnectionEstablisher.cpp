@@ -544,11 +544,13 @@ nsresult TCPConnectionEstablisher::CreateAndConfigureSocketTransport() {
                                  ? mConnInfo->OriginPort()
                                  : mConnInfo->RoutedPort();
 
+  RefPtr<nsProxyInfo> transportProxyInfo = mConnInfo->ProxyInfo();  // STEALTH-HOOK(network/doh-fallback)
+  if (mTarget.is<ByNameTarget>() && transportProxyInfo && transportProxyInfo->IsSOCKS() && !(transportProxyInfo->Flags() & nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST)) { transportProxyInfo = transportProxyInfo->CloneWithExtraFlags(nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST); }  // STEALTH-HOOK(network/doh-fallback)
   nsCOMPtr<nsIRoutedSocketTransportService> routedSTS(do_QueryInterface(sts));
   if (routedSTS) {
     rv = routedSTS->CreateRoutedTransport(
         socketTypes, mConnInfo->GetOrigin(), mConnInfo->OriginPort(),
-        routedHost, routedPort, mConnInfo->ProxyInfo(), addrRecord,
+        routedHost, routedPort, transportProxyInfo, addrRecord,
         getter_AddRefs(socketTransport));
   } else {
     if (!routedHost.IsEmpty()) {
@@ -563,7 +565,7 @@ nsresult TCPConnectionEstablisher::CreateAndConfigureSocketTransport() {
     }
 
     rv = sts->CreateTransport(socketTypes, mConnInfo->GetOrigin(),
-                              mConnInfo->OriginPort(), mConnInfo->ProxyInfo(),
+                              mConnInfo->OriginPort(), transportProxyInfo,
                               addrRecord, getter_AddRefs(socketTransport));
   }
 
@@ -637,7 +639,7 @@ nsresult TCPConnectionEstablisher::CreateAndConfigureSocketTransport() {
   rv = socketTransport->SetSecurityCallbacks(this);
   NS_ENSURE_SUCCESS(rv, rv);
 
-  if (nsHttpHandler::EchConfigEnabled() &&
+  if (nsHttpHandler::EchConfigEnabled() && !mConnInfo->UsingProxy() &&  // STEALTH-HOOK(network/ech)
       !mConnInfo->GetEchConfig().IsEmpty()) {
     LOG(("Setting ECH"));
     rv = socketTransport->SetEchConfig(mConnInfo->GetEchConfig());

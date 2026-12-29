@@ -4,6 +4,7 @@
 
 #include "nsDeviceSensors.h"
 
+#include "StealthDeviceSensors.h"  // STEALTH-HOOK(fingerprint/sensors)
 #include <cmath>
 
 #include "mozilla/ErrorResult.h"
@@ -166,7 +167,7 @@ NS_IMETHODIMP nsDeviceSensors::AddWindowListener(uint32_t aType,
 
   if (mWindowListeners[aType]->IndexOf(aWindow) != NoIndex) return NS_OK;
 
-  if (!IsSensorEnabled(aType)) {
+  if (!IsSensorEnabled(aType) && !StealthSuppressHostSensors()) {  // STEALTH-HOOK(fingerprint/sensors)
     RegisterSensorObserver((SensorType)aType, this);
   }
 
@@ -306,6 +307,7 @@ static Orientation RotationVectorToOrientation(double aX, double aY, double aZ,
 }
 
 void nsDeviceSensors::Notify(const mozilla::hal::SensorData& aSensorData) {
+  if (StealthSuppressHostSensors()) { return; }  // STEALTH-HOOK(fingerprint/sensors)
   uint32_t type = aSensorData.sensor();
 
   const nsTArray<float>& values = aSensorData.values();

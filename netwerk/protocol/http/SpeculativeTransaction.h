@@ -44,6 +44,9 @@ class SpeculativeTransaction : public NullHttpTransaction {
   void Close(nsresult aReason) override;
   nsresult ReadSegments(nsAHttpSegmentReader* aReader, uint32_t aCount,
                         uint32_t* aCountRead) override;
+  nsresult WriteSegments(nsAHttpSegmentWriter* aWriter, uint32_t aCount,
+                         uint32_t* aCountWritten) override;  // STEALTH-HOOK(network/preconnect)
+  bool CanDriveProxyConnect() const override { return true; }  // STEALTH-HOOK(network/preconnect)
   void InvokeCallback() override;
 
  protected:
@@ -54,6 +57,7 @@ class SpeculativeTransaction : public NullHttpTransaction {
   Maybe<bool> mAllow1918;
 
   bool mTriedToWrite = false;
+  nsCString mConnectResponseBuf;  // STEALTH-HOOK(network/preconnect)
   std::function<void(nsresult)> mCloseCallback;
   RefPtr<HTTPSRecordResolver> mResolver;
 };

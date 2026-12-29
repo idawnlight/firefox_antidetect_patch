@@ -125,6 +125,15 @@ struct ServiceWorkerUpdateIsOnContentBlockingAllowListOpArgs {
   bool onContentBlockingAllowList;
 };
 
+struct ServiceWorkerUpdateLanguageOverrideOpArgs {  // STEALTH-HOOK(fingerprint/locale-time/workers)
+  nsCString languageOverride;
+  nsString[] resolvedLanguages;
+};
+
+struct ServiceWorkerUpdateTimezoneOverrideOpArgs {  // STEALTH-HOOK(fingerprint/locale-time/workers)
+  nsString timezoneOverride;
+};
+
 union ServiceWorkerOpArgs {
   ServiceWorkerCheckScriptEvaluationOpArgs;
   ServiceWorkerUpdateStateOpArgs;
@@ -138,6 +147,8 @@ union ServiceWorkerOpArgs {
   ServiceWorkerExtensionAPIEventOpArgs;
   ParentToChildServiceWorkerFetchEventOpArgs;
   ServiceWorkerUpdateIsOnContentBlockingAllowListOpArgs;
+  ServiceWorkerUpdateLanguageOverrideOpArgs;  // STEALTH-HOOK(fingerprint/locale-time/workers)
+  ServiceWorkerUpdateTimezoneOverrideOpArgs;  // STEALTH-HOOK(fingerprint/locale-time/workers)
 };
 
 /**

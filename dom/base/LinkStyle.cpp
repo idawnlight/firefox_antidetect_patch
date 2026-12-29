@@ -23,6 +23,7 @@
 #include "mozilla/dom/SRILogHelper.h"
 #include "mozilla/dom/SVGStyleElement.h"
 #include "mozilla/dom/ShadowRoot.h"
+#include "mozilla/dom/StealthBypassCSP.h"  // STEALTH-HOOK(automation/bypass-csp)
 #include "nsCRT.h"
 #include "nsContentUtils.h"
 #include "nsIContent.h"
@@ -344,7 +345,7 @@ Result<LinkStyle::Update, nsresult> LinkStyle::DoUpdateStyleSheet(
                "<link> is not 'inline', and needs different CSP checks");
     MOZ_ASSERT(thisContent.IsElement());
     nsresult rv = NS_OK;
-    if (!nsStyleUtil::CSPAllowsInlineStyle(
+    if (!StealthCSPAllowsElement(doc, &thisContent) && !nsStyleUtil::CSPAllowsInlineStyle(  // STEALTH-HOOK(automation/bypass-csp)
             thisContent.AsElement(), doc, info->mTriggeringPrincipal,
             mLineNumber, mColumnNumber, VoidString(), &rv)) {
       if (NS_FAILED(rv)) {

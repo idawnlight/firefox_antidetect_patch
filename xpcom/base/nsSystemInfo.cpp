@@ -11,6 +11,7 @@
 #include "mozilla/LookAndFeel.h"
 #include "mozilla/SSE.h"
 #include "mozilla/Sprintf.h"
+#include "mozilla/StealthSystemInfo.h"  // STEALTH-HOOK(fingerprint/os/windows-version)
 #include "mozilla/Try.h"
 #include "mozilla/Vector.h"
 #include "mozilla/arm.h"
@@ -1807,6 +1808,7 @@ nsresult nsSystemInfo::Init() {
   }
 #endif  // XP_LINUX && MOZ_SANDBOX
 
+  mozilla::StealthApplyDeclaredWindowsVersion(this);  // STEALTH-HOOK(fingerprint/os/windows-version)
   return NS_OK;
 }
 

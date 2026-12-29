@@ -39,6 +39,7 @@ EXPORTS.mozilla.dom += [
     "ServiceWorkerShutdownState.h",
     "ServiceWorkerUtils.h",
 ]
+EXPORTS.mozilla.dom += ["StealthServiceWorkerDeclaration.h"]  # STEALTH-HOOK(fingerprint/locale-time/workers)
 
 UNIFIED_SOURCES += [
     "FetchEventOpChild.cpp",

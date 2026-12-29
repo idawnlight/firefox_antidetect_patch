@@ -28,6 +28,11 @@ bool StealthGetVoices(
     SpeechSynthesis* aSelf, nsTArray<RefPtr<SpeechSynthesisVoice>>& aResult,
     nsRefPtrHashtable<nsStringHashKey, SpeechSynthesisVoice>& aCache);
 
+// Lazily registers a non-AndCall Preferences::RegisterCallback on
+// zoom.stealth.voices.list so runtime persona updates notify
+// "synth-voices-changed" and fire trusted DOM `voiceschanged` events.
+void StealthEnsureSpeechVoicesPrefCallback();
+
 }  // namespace mozilla::dom
 
 #endif  // DOM_MEDIA_WEBSPEECH_SYNTH_STEALTHSPEECHVOICES_H_

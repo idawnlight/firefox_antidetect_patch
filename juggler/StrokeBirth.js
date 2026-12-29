@@ -69,10 +69,9 @@ export class StrokeBirth {
    */
   enter({stroke, at, latency} = {}) {
     const tagged = stroke !== undefined && stroke !== null && typeof at === 'number' && Number.isFinite(at);
+    const systemLatency = typeof latency === 'number' && Number.isFinite(latency) && latency > 0 ? latency : 0;
     let birth = 0;
-    let systemLatency = 0;
     if (tagged) {
-      systemLatency = typeof latency === 'number' && Number.isFinite(latency) && latency > 0 ? latency : 0;
       const offset = at > 0 ? at : 0;
       if (stroke !== this._stroke) {
         // A new stroke: the first event is born `latency` before its delivery, and never before the last birth.
@@ -83,6 +82,9 @@ export class StrokeBirth {
       // birth + latency in due(), and latency() is never negative.)
       birth = Math.max(this._anchor + offset, this._last);
       this._last = birth;
+    } else {
+      // Untagged events also record their birth instant on arrival so ticket.latency() compensates for dispatch stalls.
+      birth = this._now() - systemLatency;
     }
     const ticket = new StrokeTicket(this, tagged, birth, systemLatency, this._tail);
     this._tail = ticket;
@@ -115,8 +117,12 @@ class StrokeTicket {
     while (this._previous && !this._previous._released)
       await this._previous._releasePromise();
     this._previous = null;
-    if (!this.tagged)
+    if (!this.tagged) {
+      if (this._owner._settled > this._birth)
+        this._birth = this._owner._settled;
+      this._owner._settled = Math.max(this._owner._settled, this._birth);
       return;
+    }
     const owner = this._owner;
     const early = this._due - owner._now();
     if (early > 0) {
@@ -134,7 +140,7 @@ class StrokeTicket {
   }
 
   // The latency to declare to the engine NOW: the event is born at its birth, however long it took to get here.
-  // Never negative: a birth is not in the future. Only for a tagged ticket.
+  // Never negative: a birth is not in the future. Works for both tagged and untagged tickets.
   latency() {
     return Math.max(this._owner._now() - this._birth, 0);
   }

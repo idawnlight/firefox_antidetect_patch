@@ -22,9 +22,11 @@
 // takes back (a rect of the viewport, the end and the drop point of a drag)
 // therefore travels as p + d.
 
+#include "mozilla/AppUnits.h"
 #include "Units.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/gfx/Matrix.h"
+#include "nsPoint.h"
 
 namespace mozilla::dom {
 
@@ -71,6 +73,28 @@ inline LayoutDeviceIntPoint StealthDropEndScreenPoint(
     const LayoutDeviceIntPoint& aClientOrigin,
     const LayoutDeviceIntPoint& aWidgetPoint) {
   return aClientOrigin + aWidgetPoint;
+}
+
+// Exact algebraic inverse of nsContentUtils::ToWidgetPoint followed by
+// BrowserParent::TransformParentToChild for the child origin (0, 0).
+struct StealthBrowserOriginCSS {
+  double mLeft = 0.0;
+  double mTop = 0.0;
+};
+
+inline StealthBrowserOriginCSS StealthBrowserOriginInCSSPixels(
+    const LayoutDevicePoint& aChildOriginInBpWidget,
+    const LayoutDeviceIntPoint& aWidgetToBpWidgetOffset,
+    const nsPoint& aWidgetOffset, int32_t aAppUnitsPerDevPixel) {
+  const LayoutDevicePoint inWidget =
+      aChildOriginInBpWidget - LayoutDevicePoint(aWidgetToBpWidgetOffset);
+  const double auPerCss = double(AppUnitsPerCSSPixel());
+  return {
+      (double(inWidget.x) * aAppUnitsPerDevPixel - double(aWidgetOffset.x)) /
+          auPerCss,
+      (double(inWidget.y) * aAppUnitsPerDevPixel - double(aWidgetOffset.y)) /
+          auPerCss,
+  };
 }
 
 }  // namespace mozilla::dom

@@ -26,6 +26,7 @@
 #include "nsSocketTransport2.h"
 #include "nsSocketTransportService2.h"
 #include "sslerr.h"
+#include "StealthProxyNet.h"  // STEALTH-HOOK(network/proxy)
 
 // Log on level :5, instead of default :4.
 #undef LOG
@@ -279,11 +280,12 @@ nsresult HappyEyeballsConnectionAttempt::CreateHappyEyeballs(
       happy_eyeballs::ResolutionMode::ByIp;
   if (nsCOMPtr<nsProxyInfo> proxyInfo = mConnInfo->ProxyInfo()) {
     if (proxyInfo->IsSOCKS() &&
-        (proxyInfo->Flags() & nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST)) {
+        ((proxyInfo->Flags() & nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST) || mFallbackToProxyDNS)) {  // STEALTH-HOOK(network/doh-fallback)
       LOG(
           ("HappyEyeballsConnectionAttempt connecting by name (SOCKS resolves "
            "the origin)"));
       resolution = happy_eyeballs::ResolutionMode::ByName;
+      if (mFallbackToProxyDNS) { httpVersions.h3 = false; altSvcArray.Clear(); }  // STEALTH-HOOK(network/doh-fallback)
     }
   }
 
@@ -738,6 +740,23 @@ nsresult HappyEyeballsConnectionAttempt::ProcessHappyEyeballsOutput() {
       case happy_eyeballs::Output::Tag::Failed: {
         LOG(("happy_eyeballs::Output::Tag::Failed reason=%d",
              static_cast<uint32_t>(event.failed.reason)));
+        if (event.failed.reason == happy_eyeballs::FailureReason::DnsResolution && StealthShouldFallbackToProxyDNS(mConnInfo, false, mConnInfo->IsHttp3(), mFallbackToProxyDNS, mHost, mDnsMetadata.mEffectiveTRRMode, mDnsMetadata.mTrrSkipReason)) {  // STEALTH-HOOK(network/doh-fallback)
+          mFallbackToProxyDNS = true;
+          for (auto iter = mDnsRequestTable.Iter(); !iter.Done(); iter.Next()) {
+            iter.Data()->Cancel();
+          }
+          mDnsRequestTable.Clear();
+          mOriginDnsLookupIds.Clear();
+          if (mTimer) {
+            mTimer->Cancel();
+            mTimer = nullptr;
+          }
+          mDnsResolutionEnd = TimeStamp::Now();
+          MaybeSendTransportStatus(NS_NET_STATUS_RESOLVED_HOST);
+          if (NS_SUCCEEDED(CreateHappyEyeballs(mEntry))) {
+            continue;
+          }
+        }
         if (ShouldRetryWithoutTRR(event.failed.reason)) {
           RetryWithoutTRR();
           return NS_OK;
@@ -2298,6 +2317,7 @@ nsresult HappyEyeballsConnectionAttempt::OnAAAARecord(nsIDNSRecord* aRecord,
   }
 
   nsCOMPtr<nsIDNSAddrRecord> addrRecord = do_QueryInterface(aRecord);
+  if (addrRecord && (mDnsMetadata.mEffectiveTRRMode == nsIRequest::TRR_DEFAULT_MODE || (NS_FAILED(status) && mDnsMetadata.mTrrSkipReason == nsITRRSkipReason::TRR_OK))) { mDnsMetadata.Fill(addrRecord); }  // STEALTH-HOOK(network/doh-fallback)
 
   nsresult rv;
   if (NS_FAILED(status) || !addrRecord) {
@@ -2486,13 +2506,15 @@ nsresult HappyEyeballsConnectionAttempt::OnHTTPSRecord(nsIDNSRecord* aRecord,
           break;
         }
         case SvcParamKeyEchConfig: {
-          nsCOMPtr<nsISVCParamEchConfig> echConfigParam =
-              do_QueryInterface(value);
-          nsCString echConfig;
-          (void)echConfigParam->GetEchconfig(echConfig);
-          svcInfo.ech_config.AppendElements(
-              reinterpret_cast<const uint8_t*>(echConfig.BeginReading()),
-              echConfig.Length());
+          if (!mConnInfo->UsingProxy()) {  // STEALTH-HOOK(network/ech)
+            nsCOMPtr<nsISVCParamEchConfig> echConfigParam =
+                do_QueryInterface(value);
+            nsCString echConfig;
+            (void)echConfigParam->GetEchconfig(echConfig);
+            svcInfo.ech_config.AppendElements(
+                reinterpret_cast<const uint8_t*>(echConfig.BeginReading()),
+                echConfig.Length());
+          }
           break;
         }
         default:

@@ -397,6 +397,7 @@ bool OffscreenCanvasDisplayHelper::CommitFrameToCompositor(
   }
 
   if (surface) {
+    StealthPrepareCompositorSurface(surface, flags, !mData.mIsOpaque, mData.mIsAlphaPremult, StealthOriginPosForContextType(mType).valueOr(mData.mOriginPos));  // STEALTH-HOOK(fingerprint/canvas/worker-webgl-yflip)
     auto surfaceImage = MakeRefPtr<layers::SourceSurfaceImage>(surface);
     surfaceImage->SetTextureFlags(flags);
     image = surfaceImage;
@@ -554,6 +555,7 @@ OffscreenCanvasDisplayHelper::GetSurfaceSnapshotAsDrawn() {  // STEALTH-HOOK(fin
       // Now that we are on the correct thread, we can extract the snapshot. If
       // it is a Skia surface, perform a copy to threading issues.
       RefPtr<gfx::SourceSurface> surface;
+      Maybe<gl::OriginPos> originPos;  // STEALTH-HOOK(fingerprint/canvas/worker-webgl-yflip)
       if (canvas) {
         if (auto* context = canvas->GetContext()) {
           surface =
@@ -562,17 +564,19 @@ OffscreenCanvasDisplayHelper::GetSurfaceSnapshotAsDrawn() {  // STEALTH-HOOK(fin
             surface = gfx::Factory::CopyDataSourceSurface(
                 static_cast<gfx::DataSourceSurface*>(surface.get()));
           }
+          originPos = StealthOriginPosForContextType(canvas->GetContextType());  // STEALTH-HOOK(fingerprint/canvas/worker-webgl-yflip)
         }
       }
 
       MonitorAutoLock lock(mMonitor);
       mSurface = std::move(surface);
+      mOriginPos = originPos;  // STEALTH-HOOK(fingerprint/canvas/worker-webgl-yflip)
       mComplete = true;
       lock.NotifyAll();
       return true;
     }
 
-    already_AddRefed<gfx::SourceSurface> Wait(int32_t aTimeoutMs) {
+    already_AddRefed<gfx::SourceSurface> Wait(int32_t aTimeoutMs, Maybe<gl::OriginPos>* aOutOriginPos = nullptr) {  // STEALTH-HOOK(fingerprint/canvas/worker-webgl-yflip)
       MonitorAutoLock lock(mMonitor);
 
       TimeDuration timeout = TimeDuration::FromMilliseconds(aTimeoutMs);
@@ -582,6 +586,7 @@ OffscreenCanvasDisplayHelper::GetSurfaceSnapshotAsDrawn() {  // STEALTH-HOOK(fin
         }
       }
 
+      if (aOutOriginPos) { *aOutOriginPos = mOriginPos; }  // STEALTH-HOOK(fingerprint/canvas/worker-webgl-yflip)
       return mSurface.forget();
     }
 
@@ -589,6 +594,7 @@ OffscreenCanvasDisplayHelper::GetSurfaceSnapshotAsDrawn() {  // STEALTH-HOOK(fin
     Monitor mMonitor;
     RefPtr<OffscreenCanvasDisplayHelper> mDisplayHelper;
     RefPtr<gfx::SourceSurface> mSurface MOZ_GUARDED_BY(mMonitor);
+    Maybe<gl::OriginPos> mOriginPos MOZ_GUARDED_BY(mMonitor);  // STEALTH-HOOK(fingerprint/canvas/worker-webgl-yflip)
     bool mComplete MOZ_GUARDED_BY(mMonitor) = false;
   };
 
@@ -621,8 +627,9 @@ OffscreenCanvasDisplayHelper::GetSurfaceSnapshotAsDrawn() {  // STEALTH-HOOK(fin
   if (workerRunnable) {
     // We transferred to a DOM worker, so we need to do the readback on the
     // owning thread and wait for the result.
-    surface = workerRunnable->Wait(
-        StaticPrefs::gfx_offscreencanvas_snapshot_timeout_ms());
+    Maybe<gl::OriginPos> workerOriginPos;  // STEALTH-HOOK(fingerprint/canvas/worker-webgl-yflip)
+    surface = workerRunnable->Wait(StaticPrefs::gfx_offscreencanvas_snapshot_timeout_ms(), &workerOriginPos);  // STEALTH-HOOK(fingerprint/canvas/worker-webgl-yflip)
+    if (workerOriginPos) { originPos = *workerOriginPos; }  // STEALTH-HOOK(fingerprint/canvas/worker-webgl-yflip)
   } else if (canvasElement) {
     // If we have a context, it is owned by the main thread.
     const auto* offscreenCanvas = canvasElement->GetOffscreenCanvas();
@@ -630,6 +637,7 @@ OffscreenCanvasDisplayHelper::GetSurfaceSnapshotAsDrawn() {  // STEALTH-HOOK(fin
             offscreenCanvas->GetContext()) {
       surface =
           context->GetFrontBufferSnapshot(/* requireAlphaPremult */ false);
+      if (auto forced = StealthOriginPosForContextType(offscreenCanvas->GetContextType())) { originPos = *forced; }  // STEALTH-HOOK(fingerprint/canvas/worker-webgl-yflip)
     }
   }
 

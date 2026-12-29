@@ -70,6 +70,7 @@ SpeechSynthesis::SpeechSynthesis(nsPIDOMWindowInner* aParent)
     obs->AddObserver(this, "synth-voices-changed", true);
     obs->AddObserver(this, "synth-voices-error", true);
   }
+  StealthEnsureSpeechVoicesPrefCallback();  // STEALTH-HOOK(fingerprint/media/speech-voices)
 }
 
 SpeechSynthesis::~SpeechSynthesis() = default;

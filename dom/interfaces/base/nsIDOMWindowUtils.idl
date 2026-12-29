@@ -121,6 +121,10 @@ interface nsIDOMWindowUtils : nsISupports {
   readonly attribute unsigned long long lastTransactionId;
   readonly attribute boolean stealthEngineActive;  // STEALTH-HOOK(automation/input)
   boolean jugglerRollupForWheel(in float aX, in float aY);  // STEALTH-HOOK(automation/input)
+  boolean jugglerGetBrowserOriginInCSSPixels(in Element aBrowser, out double aLeft, out double aTop);  // STEALTH-HOOK(automation/input)
+  void jugglerMarkBypassCSPElement(in Node aNode);  // STEALTH-HOOK(automation/bypass-csp)
+  unsigned long long jugglerEnterBypassCSPScope();  // STEALTH-HOOK(automation/bypass-csp)
+  void jugglerLeaveBypassCSPScope(in unsigned long long aToken);  // STEALTH-HOOK(automation/bypass-csp)
 
   /**
    * Information retrieved from the <meta name="viewport"> tag.

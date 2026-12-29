@@ -1,5 +1,11 @@
 #include "config_components.h"
 static const FFCodec * const codec_list[] = {
+#if CONFIG_H264_DECODER  /* STEALTH-HOOK(media/bundled-h264-aac) */
+    &ff_h264_decoder,
+#endif
+#if CONFIG_AAC_DECODER  /* STEALTH-HOOK(media/bundled-h264-aac) */
+    &ff_aac_decoder,
+#endif
 #if CONFIG_VP8_DECODER
     &ff_vp8_decoder,
 #endif

@@ -12,16 +12,21 @@ UNIFIED_SOURCES += [
     "TestWAICTHeaderParsing.cpp",
     "TestWAICTManifestValidation.cpp",
 ]
+UNIFIED_SOURCES += ["TestStealthBypassCSP.cpp"]  # STEALTH-HOOK(automation/bypass-csp)
 
 if CONFIG["OS_TARGET"] != "Android":
     UNIFIED_SOURCES += [
         "TestUnexpectedPrivilegedLoads.cpp",
     ]
 
+include("/ipc/chromium/chromium-config.mozbuild")  # STEALTH-HOOK(automation/bypass-csp)
+
 FINAL_LIBRARY = "xul-gtest"
 
 LOCAL_INCLUDES += [
     "/caps",
+    "/docshell/base",  # STEALTH-HOOK(automation/bypass-csp)
+    "/netwerk/base",  # STEALTH-HOOK(automation/bypass-csp)
     "/toolkit/components/telemetry/",
     "/toolkit/components/telemetry/tests/gtest",
 ]

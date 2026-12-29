@@ -126,6 +126,15 @@ function udpFlagFor(proxy) {
   return proxy.type === 'socks' && proxy.udp === 'coherent' ? Ci.nsIProxyInfo.CARRIES_COHERENT_UDP : 0;
 }
 
+function proxyFlagsFor(proxy) {
+  let flags = udpFlagFor(proxy);
+  if (proxy.connectByName)
+    flags |= Ci.nsIProxyInfo.STEALTH_CONNECT_BY_NAME;
+  if ((proxy.type === 'http' || proxy.type === 'https') && proxy.port80Connect)
+    flags |= Ci.nsIProxyInfo.ALWAYS_TUNNEL_VIA_PROXY;
+  return flags;
+}
+
 function buildProxyInfo(proxy) {
   const carriesOwnCredentials = PROXY_TYPES_THAT_CARRY_THEIR_OWN_CREDENTIALS.has(proxy.type);
   const protocolProxyService = Cc['@mozilla.org/network/protocol-proxy-service;1'].getService();
@@ -137,7 +146,7 @@ function buildProxyInfo(proxy) {
       carriesOwnCredentials ? (proxy.password || '') : '',
       proxyAuthorizationHeaderFor(proxy), /* aProxyAuthorizationHeader */
       connectionIsolationKeyFor(proxy), /* aConnectionIsolationKey */
-      udpFlagFor(proxy), /* aFlags: the browser resolves names itself (DoH) and connects to the IP; the UDP flag only */
+      proxyFlagsFor(proxy), /* aFlags: browser resolves names itself (DoH); optional UDP/connectByName/port80Connect flags */
       UINT32_MAX, /* aFailoverTimeout */
       null, /* failover proxy */
   );

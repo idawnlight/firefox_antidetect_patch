@@ -222,6 +222,7 @@ class nsSocketTransport final : public nsASocketHandler,
   uint16_t mOriginPort{0};
   bool mProxyTransparent{false};
   bool mProxyTransparentResolvesHost{false};
+  bool mProxyConnectByName{false};  // STEALTH-HOOK(network/proxy)
   bool mHttpsProxy{false};
   Atomic<uint32_t, Relaxed> mConnectionFlags{0};
   // When we fail to connect using a prefered IP family, we tell the consumer to

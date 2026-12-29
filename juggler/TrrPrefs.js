@@ -68,6 +68,7 @@
 const LEGACY_MODE = 3;
 const MODE_PREF = 'network.trr.mode';
 const CONTEXTS_PREF = 'network.trr.stealth.contexts';
+const EXCLUDE_ETC_HOSTS_PREF = 'network.trr.exclude-etc-hosts';
 
 // The ASCII (punycode, lowercase) form of a host name, the form the DNS suffix
 // match of the excluded-domains list compares against. The platform's URL
@@ -124,7 +125,7 @@ export function trrStateFor(browserProxy, contexts) {
   const present = [browserProxy, ...[...contexts].map(context => context && context.proxy)].filter(Boolean);
   const names = [...new Set(present.map(proxy => nameOf(proxy.host)).filter(Boolean))].sort();
   return [
-    ['network.trr.exclude-etc-hosts', false],
+    [EXCLUDE_ETC_HOSTS_PREF, false],
     ['network.trr.excluded-domains', names.join(',')],
     [CONTEXTS_PREF, list],
   ];
@@ -134,7 +135,7 @@ export function trrStateFor(browserProxy, contexts) {
 // them in), each with a value of the kind it holds.
 const ALL_PREFS = [
   [CONTEXTS_PREF, ''],
-  ['network.trr.exclude-etc-hosts', false],
+  [EXCLUDE_ETC_HOSTS_PREF, false],
   ['network.trr.excluded-domains', ''],
 ];
 
@@ -199,8 +200,11 @@ export function syncTrrPrefs(browserProxy, contexts, prefs = Services.prefs) {
     if (!state) {
       // The list first: lookups go native before the rest is taken away. The provider stays.
       for (const [name] of ALL_PREFS) {
-        if (prefs.prefHasUserValue(name))
-          prefs.clearUserPref(name);
+        if (!prefs.prefHasUserValue(name))
+          continue;
+        if (name === EXCLUDE_ETC_HOSTS_PREF && prefs.getBoolPref(name) !== false)
+          continue;
+        prefs.clearUserPref(name);
       }
       return;
     }

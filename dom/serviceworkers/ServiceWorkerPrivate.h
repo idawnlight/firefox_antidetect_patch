@@ -145,6 +145,8 @@ class ServiceWorkerPrivate final : public RemoteWorkerObserver {
   void UpdateState(ServiceWorkerState aState);
 
   void UpdateIsOnContentBlockingAllowList(bool aOnContentBlockingAllowList);
+  void UpdateLanguageOverride(const nsACString& aLanguageOverride, const nsTArray<nsString>& aResolvedLanguages);  // STEALTH-HOOK(fingerprint/locale-time/workers)
+  void UpdateTimezoneOverride(const nsAString& aTimezoneOverride);  // STEALTH-HOOK(fingerprint/locale-time/workers)
 
   nsresult GetDebugger(nsIWorkerDebugger** aResult);
 

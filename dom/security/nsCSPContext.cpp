@@ -19,6 +19,7 @@
 #include "mozilla/dom/Element.h"
 #include "mozilla/dom/LinkStyle.h"
 #include "mozilla/dom/ReportingUtils.h"
+#include "mozilla/dom/StealthBypassCSP.h"  // STEALTH-HOOK(automation/bypass-csp)
 #include "mozilla/dom/WindowGlobalParent.h"
 #include "mozilla/glean/DomSecurityMetrics.h"
 #include "mozilla/ipc/PBackgroundSharedTypes.h"
@@ -523,6 +524,7 @@ nsCSPContext::GetAllowsEval(bool* outShouldReportViolation,
   EnsureIPCPoliciesRead();
   *outShouldReportViolation = false;
   *outAllowsEval = true;
+  if (mozilla::dom::StealthCSPAllowsEval(mLoadingContext)) return NS_OK;  // STEALTH-HOOK(automation/bypass-csp)
 
   if (CSP_IsBrowserXHTML(mSelfURI)) {
     // Allow eval in browser.xhtml, just like

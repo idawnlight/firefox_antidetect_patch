@@ -23,6 +23,7 @@
 #include "nsNetCID.h"
 #include "nsProxyInfo.h"
 #include "prnetdb.h"
+#include "StealthProxyNet.h"  // STEALTH-HOOK(network/coalesce)
 
 static nsresult SHA256(const char* aPlainText, nsAutoCString& aResult) {
   nsresult rv;
@@ -423,9 +424,11 @@ nsHttpConnectionInfo::CloneAndAdoptHTTPSSVCRecord(
     clone->SetHasIPHintAddress(hasIPHint);
   }
 
-  nsAutoCString echConfig;
-  (void)aRecord->GetEchConfig(echConfig);
-  clone->SetEchConfig(echConfig);
+  if (!clone->UsingProxy()) {  // STEALTH-HOOK(network/ech)
+    nsAutoCString echConfig;
+    (void)aRecord->GetEchConfig(echConfig);
+    clone->SetEchConfig(echConfig);
+  }
 
   return clone.forget();
 }
@@ -628,6 +631,7 @@ CoalescingKey nsHttpConnectionInfo::BuildOriginFrameHashKey(
   ci->GetOriginAttributes().CreateSuffix(suffix);
   newKey.Append(suffix);
   newKey.AppendLiteral("]viaORIGIN.FRAME");
+  StealthAppendProxyCoalescingScope(ci, newKey);  // STEALTH-HOOK(network/coalesce)
   return CoalescingKey{HashString(newKey), std::move(newKey)};
 }
 

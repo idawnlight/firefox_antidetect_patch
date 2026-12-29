@@ -179,17 +179,16 @@ EventCount CountEventsFrom(const MemStream& aStream, size_t aFrom) {
 
 }  // namespace
 
-// The canvas noise is a WebGL/WebGPU readback only: every other context type
-// reads as drawn, as on retail (test_canvas_reads_as_drawn.py is the page-level
-// proof for 2D and offscreen 2D). A 2D type that answered true would put the
-// noise on every 2D canvas.
-TEST(StealthCanvasUtils, ProjectsOnlyWebGLAndWebGPU)
+// Readback-time pixel projection is disabled for WebGPU (no noise), WebGL1/2
+// (draw-time vertex shader noise in StealthWebGLDrawNoise.h keeps every
+// readback path byte-identical), and 2D/bitmaprenderer (read as drawn).
+TEST(StealthCanvasUtils, ProjectsNoWebGLOrWebGPUReadback)
 {
   using mozilla::CanvasUtils::StealthProjectsContextType;
   using mozilla::dom::CanvasContextType;
-  EXPECT_TRUE(StealthProjectsContextType(CanvasContextType::WebGL1));
-  EXPECT_TRUE(StealthProjectsContextType(CanvasContextType::WebGL2));
-  EXPECT_TRUE(StealthProjectsContextType(CanvasContextType::WebGPU));
+  EXPECT_FALSE(StealthProjectsContextType(CanvasContextType::WebGL1));
+  EXPECT_FALSE(StealthProjectsContextType(CanvasContextType::WebGL2));
+  EXPECT_FALSE(StealthProjectsContextType(CanvasContextType::WebGPU));
   EXPECT_FALSE(StealthProjectsContextType(CanvasContextType::Canvas2D));
   EXPECT_FALSE(
       StealthProjectsContextType(CanvasContextType::OffscreenCanvas2D));

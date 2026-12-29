@@ -168,6 +168,7 @@ UNIFIED_SOURCES += [
     "WebGLVertexArrayFake.cpp",
     "WebGLVertexArrayGL.cpp",
 ]
+UNIFIED_SOURCES += ["StealthWebGLDrawNoise.cpp"]  # STEALTH-HOOK(fingerprint/webgl/draw-noise)
 UNIFIED_SOURCES += ["StealthWebGLParams.cpp"]  # STEALTH-HOOK(fingerprint/webgl/parameters)
 UNIFIED_SOURCES += ["StealthWebGLShaderLanguage.cpp"]  # STEALTH-HOOK(fingerprint/webgl/shader-language)
 

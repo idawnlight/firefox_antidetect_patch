@@ -6,11 +6,20 @@
 #ifndef mozilla_dom_serviceworkers_StealthServiceWorkerDeclaration_h
 #define mozilla_dom_serviceworkers_StealthServiceWorkerDeclaration_h
 
+#include <cstdint>
+#include <functional>
+
+#include "mozilla/AlreadyAddRefed.h"
 #include "mozilla/dom/RemoteWorkerTypes.h"
+#include "nsStringFwd.h"
 
 class nsIPrincipal;
 
 namespace mozilla::dom {
+
+class ServiceWorkerOp;
+class ServiceWorkerOpArgs;
+class ServiceWorkerOpResult;
 
 /**
  * STEALTHFOX: the language and the zone of the context a service worker
@@ -44,6 +53,18 @@ namespace mozilla::dom {
  */
 void StealthWorkerDeclaration(nsIPrincipal* aPrincipal,
                               RemoteWorkerData& aData);
+
+already_AddRefed<ServiceWorkerOp> StealthCreateServiceWorkerOp(
+    ServiceWorkerOpArgs&& aArgs,
+    std::function<void(const ServiceWorkerOpResult&)>&& aCallback);
+
+void StealthBroadcastServiceWorkerLanguageOverride(
+    uint32_t aUserContextId, uint32_t aPrivateBrowsingId,
+    const nsACString& aLanguageOverride);
+
+void StealthBroadcastServiceWorkerTimezoneOverride(
+    uint32_t aUserContextId, uint32_t aPrivateBrowsingId,
+    const nsAString& aTimezoneOverride);
 
 }  // namespace mozilla::dom
 

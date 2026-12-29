@@ -257,7 +257,7 @@ test('ORDER: a command that waits is not overtaken by the ones that arrive after
   const key1 = log[1], key2 = log[3], key3 = log[4], stroke2 = log[5];
   assert.deepEqual([200 - key1.latency, 200 - key2.latency, 200 - key3.latency], [100, 110, 120]);
   assert.ok(200 - stroke2.latency >= 120, 'a new stroke never goes back in time');
-  assert.equal(log[2].latency, 0, 'the text keeps the stamp of its construction: it declares no latency');
+  assert.equal(200 - log[2].latency, 100, 'untagged insertText waited behind key1 and is born at key1\'s settled birth, never jumping ahead of the stroke');
 });
 
 test('ORDER: the mouse and the wheel of the parent, one gate, one order (the shape of the handlers)', async () => {
@@ -361,7 +361,7 @@ test('every input command enters the gate of its page before its first await, an
       : /try \{\s*if \(ticket\.mustWait\(\)\)\s*await ticket\.due\(\);\s*\} finally \{\s*ticket\.release\(\);\s*\}/;
     assert.match(body, gate, header);
     assert.ok(body.indexOf('ticket.release()') < body.indexOf('activateAndRun'), header + ': released before the hand-over');
-    assert.match(body, /ticket\.tagged \? ticket\.latency\(\) : \(latency \|\| 0\)/, header + ' declares at the hand-over');
+    assert.match(body, /ticket\.latency\(\)/, header + ' declares ticket.latency() at the hand-over');
   }
   // a key and a text commanded to the parent take their place after the mouse and the wheel that wait
   assert.match(bodyOf(handler, "async ['Page.dispatchKeyEvent']("), /await this\._passInputGate\(\);/);
@@ -370,10 +370,11 @@ test('every input command enters the gate of its page before its first await, an
 
 test('the commands carry stroke and at, optional, to the code that delivers them', () => {
   const protocol = read('protocol/Protocol.js');
-  for (const command of ["'dispatchKeyEvent'", "'dispatchMouseEvent'", "'dispatchWheelEvent'"]) {
+  for (const command of ["'dispatchKeyEvent'", "'dispatchMouseEvent'", "'dispatchWheelEvent'", "'insertText'"]) {
     const at = protocol.indexOf(command + ': {');
     assert.ok(at >= 0, command);
     const text = protocol.slice(at, at + 2600);
+    assert.match(text, /latency: t\.Optional\(t\.Number\)/, command);
     assert.match(text, /stroke: t\.Optional\(t\.String\)/, command);
     assert.match(text, /at: t\.Optional\(t\.Number\)/, command);
   }
@@ -382,4 +383,36 @@ test('the commands carry stroke and at, optional, to the code that delivers them
   assert.match(bodyOf(handler, "async ['Page.dispatchWheelEvent']("), /latency, stroke, at\}\) \{[\s\S]*enter\(\{stroke, at, latency\}\)/);
   assert.match(bodyOf(handler, "async ['Page.dispatchMouseEvent']("), /enter\(options\)/);
   assert.match(read('moz.build'), /"StrokeBirth\.js",/);
+});
+
+test('untagged tickets record birth on enter() so ticket.latency() compensates for dispatch stalls', async () => {
+  const w = world();
+  w.t = 1000;
+  const ticket = w.gate.enter({latency: 25});
+  assert.equal(ticket.tagged, false);
+  assert.equal(ticket.mustWait(), false);
+  // Simulate a 40 ms stall before hand-over (e.g. IPC round trip / activation).
+  await w.advance(1040);
+  assert.equal(ticket.latency(), 65);
+  ticket.release();
+  // No declared latency still compensates for a stall from arrival time.
+  const plain = w.gate.enter();
+  await w.advance(1055);
+  assert.equal(plain.latency(), 15);
+  plain.release();
+});
+
+test('Page.insertText honours tagged stroke/at/latency and untagged latency via setNextKeyLatency', async () => {
+  const w = world();
+  const {object, log} = agent(w);
+  await w.advance(500);
+  await key(object, {latency: 30, stroke: 'ins', at: 0});      // born at 470
+  await w.advance(700);                                         // 200ms late
+  await object._insertText({text: 'é', latency: 30, stroke: 'ins', at: 120});
+  assert.equal(log[1].what, 'text:é');
+  assert.equal(700 - log[1].latency, 590, 'tagged insertText born at anchor + 120');
+  await w.advance(900);
+  await object._insertText({text: 'ü', latency: 35});
+  assert.equal(log[2].what, 'text:ü');
+  assert.equal(log[2].latency, 35, 'untagged insertText declares its latency');
 });

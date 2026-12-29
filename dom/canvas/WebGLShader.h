@@ -43,6 +43,7 @@ class WebGLShader final : public WebGLContextBoundObject {
   const auto& CompileResults() const { return mCompileResults; }
   const auto& CompileLog() const { return mCompilationLog; }
   const std::string& ObjectCodeForPage() const;  // STEALTH-HOOK(fingerprint/webgl/shader-language)
+  bool StealthAllowsDrawNoise() const;  // STEALTH-HOOK(fingerprint/webgl/draw-noise)
   bool IsCompiled() const { return mCompilationSuccessful; }
 
  private:

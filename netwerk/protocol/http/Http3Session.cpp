@@ -227,7 +227,7 @@ nsresult Http3Session::Init(nsHttpConnectionInfo* aConnInfo,
 
   // See https://github.com/mozilla/neqo/issues/2442.
   // We need to set ECH first before set resumption token.
-  auto config = mConnInfo->GetEchConfig();
+  auto config = mConnInfo->UsingProxy() ? nsCString() : mConnInfo->GetEchConfig();  // STEALTH-HOOK(network/ech)
   if (config.IsEmpty()) {
     if (StaticPrefs::security_tls_ech_grease_http3() && config.IsEmpty()) {
       if ((RandomUint64().valueOr(0) % 100) >=
@@ -237,7 +237,7 @@ nsresult Http3Session::Init(nsHttpConnectionInfo* aConnInfo,
         mEchExtensionStatus = EchExtensionStatus::kGREASE;
       }
     }
-  } else if (nsHttpHandler::EchConfigEnabled(true) && !config.IsEmpty()) {
+  } else if (nsHttpHandler::EchConfigEnabled(true) && !mConnInfo->UsingProxy() && !config.IsEmpty()) {  // STEALTH-HOOK(network/ech)
     mSocketControl->SetEchConfig(config);
     mEchExtensionStatus = EchExtensionStatus::kReal;
     HttpConnectionActivity activity(

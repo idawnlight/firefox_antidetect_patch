@@ -11,6 +11,8 @@
 #include "StealthHybridXray.h"
 #include "mozilla/BasePrincipal.h"
 #include "mozilla/Maybe.h"
+#include "mozilla/dom/BrowsingContext.h"
+#include "mozilla/intl/StealthSessionPrefs.h"
 #include "nsContentUtils.h"
 #include "nsGlobalWindowInner.h"
 #include "nsIPrincipal.h"
@@ -21,6 +23,7 @@
 #include "js/PropertyDescriptor.h"
 #include "js/Principals.h"
 #include "js/Realm.h"
+#include "js/RealmOptions.h"
 #include "js/Wrapper.h"
 #include "js/RootingAPI.h"
 #include "js/TypeDecls.h"
@@ -170,6 +173,54 @@ inline void StealthSetHybridXrays(xpc::CompartmentPrivate* aPriv,
       allowList, BasePrincipal::Cast(aPrincipal)->OriginAttributesRef());
   StealthSetRealmStackPrincipals(JS::GetObjectRealmOrNull(aSandbox),
                                  static_cast<JSPrincipals*>(stackPrincipal.get()));
+}
+
+// Applies the content window's declared timezone and primary Intl locale (or
+// the session's juggler.{timezone,locale}.override prefs when the top
+// BrowsingContext field is empty) to non-system sandboxes at birth. Covers
+// both page-principal ('caller') and ExpandedPrincipal ('isolated'/'utility',
+// where aObj is null and only aWindowOfProto carries the content window).
+inline void StealthApplySandboxRealmOverrides(
+    bool aIsSystemPrincipal, nsIGlobalObject* aObj,
+    nsGlobalWindowInner* aWindowOfProto, JS::RealmOptions& aRealmOptions) {
+  if (aIsSystemPrincipal) {
+    return;
+  }
+  nsGlobalWindowInner* window = nullptr;
+  if (aObj) {
+    if (JSObject* raw = aObj->GetGlobalJSObject()) {
+      window = xpc::WindowOrNull(js::UncheckedUnwrap(raw, false));
+    }
+  }
+  if (!window) {
+    window = aWindowOfProto;
+  }
+  if (!window) {
+    return;
+  }
+  dom::BrowsingContext* bc = window->GetBrowsingContext();
+  if (!bc || !bc->IsContent()) {
+    return;
+  }
+  dom::BrowsingContext* top = bc->Top();
+  if (!aRealmOptions.behaviors().localeOverride()) {
+    nsCString language(top->GetLanguageOverride());
+    intl::OrSessionLanguage(language);
+    if (!language.IsEmpty()) {
+      nsCString tag = intl::StealthPrimaryLanguageTag(language);
+      if (!tag.IsEmpty()) {
+        aRealmOptions.behaviors().setLocaleOverride(tag.get());
+      }
+    }
+  }
+  if (!aRealmOptions.behaviors().timeZoneOverride()) {
+    nsString zone(top->GetTimezoneOverride());
+    intl::OrSessionTimezone(zone);
+    if (!zone.IsEmpty()) {
+      aRealmOptions.behaviors().setTimeZoneOverride(
+          NS_ConvertUTF16toUTF8(zone).get());
+    }
+  }
 }
 
 }  // namespace mozilla

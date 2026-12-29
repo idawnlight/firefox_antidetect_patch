@@ -127,7 +127,11 @@
 #define CONFIG_H263I_DECODER 0
 #define CONFIG_H263P_DECODER 0
 #define CONFIG_H263_V4L2M2M_DECODER 0
+#if defined(__linux__) && defined(__x86_64__) && !defined(MOZ_WIDGET_ANDROID)  /* STEALTH-HOOK(media/bundled-h264-aac) */
+#define CONFIG_H264_DECODER 1
+#else
 #define CONFIG_H264_DECODER 0
+#endif
 #define CONFIG_H264_CRYSTALHD_DECODER 0
 #define CONFIG_H264_V4L2M2M_DECODER 0
 #define CONFIG_H264_MMAL_DECODER 0
@@ -334,7 +338,11 @@
 #define CONFIG_ZEROCODEC_DECODER 0
 #define CONFIG_ZLIB_DECODER 0
 #define CONFIG_ZMBV_DECODER 0
+#if defined(__linux__) && defined(__x86_64__) && !defined(MOZ_WIDGET_ANDROID)  /* STEALTH-HOOK(media/bundled-h264-aac) */
+#define CONFIG_AAC_DECODER 1
+#else
 #define CONFIG_AAC_DECODER 0
+#endif
 #define CONFIG_AAC_FIXED_DECODER 0
 #define CONFIG_AAC_LATM_DECODER 0
 #define CONFIG_AC3_DECODER 0

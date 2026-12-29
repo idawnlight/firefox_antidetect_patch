@@ -10,6 +10,7 @@ import { ObjectUtils } from "resource://gre/modules/ObjectUtils.sys.mjs";
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { UpdateUtils } from "resource://gre/modules/UpdateUtils.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+import { stealthTelemetryOSData } from "resource://gre/modules/StealthWindowsVersion.sys.mjs";  // STEALTH-HOOK(fingerprint/os/windows-version)
 
 const Utils = TelemetryUtils;
 
@@ -1601,6 +1602,7 @@ EnvironmentCache.prototype = {
     if (this._osData) {
       return this._osData;
     }
+    if (stealthTelemetryOSData(this, Glean, getSystemLocale)) return this._osData;  // STEALTH-HOOK(fingerprint/os/windows-version)
     this._osData = {
       name: forceToStringOrNull(getSysinfoProperty("name", null)),
       version: forceToStringOrNull(getSysinfoProperty("version", null)),

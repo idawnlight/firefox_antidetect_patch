@@ -18,7 +18,6 @@
 #include "mozilla/gfx/Point.h"
 #include "mozilla/gfx/Rect.h"
 #include "mozilla/gfx/StealthCanvasProjection.h"
-#include "nsICanvasRenderingContextInternal.h"
 #include "nsIPrincipal.h"
 
 namespace mozilla::CanvasUtils {
@@ -68,21 +67,6 @@ already_AddRefed<gfx::SourceSurface> StealthProjectSnapshot(
     result = projected;
   }
   return result.forget();
-}
-
-// toDataURL/toBlob of a WebGPU canvas (CanvasContext::GetImageBuffer and
-// GetInputStream): the canvas noise, as every reader of a canvas reads it. The
-// alpha type is premultiplied (passed as true) and the principal is the
-// context's. A null snapshot comes back null without asking for the noise, as
-// the two readers return before projecting.
-already_AddRefed<gfx::SourceSurface> StealthProjectWebGPUSnapshot(
-    nsICanvasRenderingContextInternal* aContext,
-    already_AddRefed<gfx::SourceSurface> aSnapshot) {
-  RefPtr<gfx::SourceSurface> snapshot = aSnapshot;
-  if (!snapshot) {
-    return nullptr;
-  }
-  return StealthProjectSnapshot(snapshot, true, aContext->PrincipalOrNull());
 }
 
 }  // namespace mozilla::CanvasUtils

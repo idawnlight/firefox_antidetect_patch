@@ -119,4 +119,40 @@ OffscreenCanvasDisplayHelper::GetSurfaceSnapshot() {
   return CanvasUtils::StealthProjectSnapshot(drawn, true, principal);
 }
 
+void OffscreenCanvasDisplayHelper::StealthSyncDisplayData(
+    const OffscreenCanvasDisplayData& aData) {
+  MutexAutoLock lock(mMutex);
+  mData = aData;
+}
+
+OffscreenCanvasDisplayData OffscreenCanvasDisplayHelper::StealthGetDisplayData()
+    const {
+  MutexAutoLock lock(mMutex);
+  return mData;
+}
+
+Maybe<gl::OriginPos>
+OffscreenCanvasDisplayHelper::StealthOriginPosForContextType(
+    CanvasContextType aType) {
+  if (aType == CanvasContextType::WebGL1 ||
+      aType == CanvasContextType::WebGL2) {
+    return Some(gl::OriginPos::BottomLeft);
+  }
+  return Nothing();
+}
+
+void OffscreenCanvasDisplayHelper::StealthPrepareCompositorSurface(
+    RefPtr<gfx::SourceSurface>& aSurface, layers::TextureFlags& aFlags,
+    bool aHasAlpha, bool aIsAlphaPremult, gl::OriginPos aOriginPos) const {
+  if (!aSurface || aOriginPos != gl::OriginPos::BottomLeft) {
+    return;
+  }
+  if (RefPtr<gfx::SourceSurface> flipped = TransformSurface(
+          aSurface, aHasAlpha, aIsAlphaPremult, aOriginPos)) {
+    aSurface = std::move(flipped);
+    aFlags &= ~(layers::TextureFlags::ORIGIN_BOTTOM_LEFT |
+                layers::TextureFlags::NON_PREMULTIPLIED);
+  }
+}
+
 }  // namespace mozilla::dom

@@ -61,6 +61,7 @@ SOURCES += [
 if not CONFIG['MOZ_FFVPX_AUDIOONLY']:
     SOURCES += [
         'adler32.c',
+        'ambient_viewing_environment.c',
         'base64.c',
         'film_grain_params.c',
         'hdr_dynamic_metadata.c',
@@ -68,7 +69,9 @@ if not CONFIG['MOZ_FFVPX_AUDIOONLY']:
         'integer.c',
         'intmath.c',
         'lls.c',
+        'md5.c',
         'pixelutils.c',
+        'stereo3d.c',
         'threadmessage.c',
         'timecode.c',
         'video_enc_params.c'

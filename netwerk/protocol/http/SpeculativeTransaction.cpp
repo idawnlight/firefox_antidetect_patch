@@ -10,6 +10,7 @@
 #include "nsHttpConnectionMgr.h"
 #include "nsHttpHandler.h"
 #include "nsICachingChannel.h"
+#include "StealthProxyNet.h"  // STEALTH-HOOK(network/preconnect)
 
 namespace mozilla {
 namespace net {
@@ -74,14 +75,27 @@ nsresult SpeculativeTransaction::ReadSegments(nsAHttpSegmentReader* aReader,
                                               uint32_t aCount,
                                               uint32_t* aCountRead) {
   MOZ_ASSERT(OnSocketThread(), "not on socket thread");
+  if (mConnection && mConnection->IsProxyConnectInProgress()) { *aCountRead = 0; return NS_BASE_STREAM_WOULD_BLOCK; }  // STEALTH-HOOK(network/preconnect)
   mTriedToWrite = true;
   return NullHttpTransaction::ReadSegments(aReader, aCount, aCountRead);
+}
+
+nsresult SpeculativeTransaction::WriteSegments(nsAHttpSegmentWriter* aWriter,
+                                               uint32_t aCount,
+                                               uint32_t* aCountWritten) {  // STEALTH-HOOK(network/preconnect)
+  MOZ_ASSERT(OnSocketThread(), "not on socket thread");
+  if (mConnection && mConnection->IsProxyConnectInProgress()) {
+    return StealthDriveSpeculativeConnectResponse(
+        this, mConnection, aWriter, aCount, aCountWritten, mConnectResponseBuf);
+  }
+  return NullHttpTransaction::WriteSegments(aWriter, aCount, aCountWritten);
 }
 
 void SpeculativeTransaction::Close(nsresult aReason) {
   MOZ_ASSERT(OnSocketThread(), "not on socket thread");
   LOG(("SpeculativeTransaction::Close %p aReason=%" PRIx32, this,
        static_cast<uint32_t>(aReason)));
+  mConnectResponseBuf.Truncate();  // STEALTH-HOOK(network/preconnect)
   NullHttpTransaction::Close(aReason);
   if (mResolver) {
     mResolver->Close();

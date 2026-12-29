@@ -36,3 +36,5 @@ if CONFIG["ENABLE_WEBDRIVER"]:
     MOZ_SRC_FILES += [
         "src/debugger/DebugSession.sys.mjs",
     ]
+
+EXPORTS.js += ["public/StealthMath.h"]  # STEALTH-HOOK(fingerprint/js-math)

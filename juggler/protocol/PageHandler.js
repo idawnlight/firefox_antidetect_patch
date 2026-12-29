@@ -217,6 +217,9 @@ export class PageHandler {
     this._workers = new Map();
 
     this._pageTarget = target;
+    this._disposed = false;
+    this._resolveDisposed = null;
+    this._disposedPromise = new Promise(resolve => { this._resolveDisposed = resolve; });
     // The order and the births of the input of this page that this process delivers ([B299] [B301]): the mouse and
     // the wheel; the keys have theirs in the content process, which delivers them. Made at the first command.
     this._inputGateOfPage = null;
@@ -307,6 +310,9 @@ export class PageHandler {
       helper.on(this._pageTarget, PageTarget.Events.DialogOpened, this._onDialogOpened.bind(this)),
       helper.on(this._pageTarget, PageTarget.Events.ContentDetached,
                 this._onContentDetached.bind(this)),
+      ...(target._tab?.addEventListener ? [
+        helper.addEventListener(target._tab, 'TabClose', () => this._resolveDisposed?.('closed')),
+      ] : []),
       contentChannel.register('frames', {
         frameNavigationStarted: p => this._unlessDropped(p.frameId, () => this._frameNavigations.onContentNavigationStarted(p.frameId, p.navigationId), 'frameNavigationStarted', p),
         frameDocumentInserted: p => this._unlessDropped(p.frameId, () => this._frameNavigations.onDocumentInserted(p.frameId, p.url, p.name, p.navigationId), 'frameDocumentInserted', p),
@@ -388,6 +394,7 @@ export class PageHandler {
 
   async dispose() {
     this._disposed = true;
+    this._resolveDisposed?.('closed');
     // The ready a closed page owed is never told: nobody waits for it.
     this._framesOwingReady?.clear();
     this._frameLifecycle.dispose();
@@ -1261,7 +1268,59 @@ export class PageHandler {
   }
 
   async ['Page.bringToFront'](options) {
-    await this._pageTarget.activateAndRun(() => {});
+    await this._pageTarget.activateAndRun(async () => {
+      const browser = this._pageTarget.linkedBrowser();
+      if (!browser)
+        return;
+      let layersReady = null;
+      let cleanupLayers = null;
+      if (!browser.hasLayers) {
+        layersReady = new Promise(resolve => {
+          let timer;
+          const onReady = () => {
+            cleanupLayers();
+            resolve();
+          };
+          cleanupLayers = () => {
+            clearTimeout(timer);
+            browser.removeEventListener('MozLayerTreeReady', onReady);
+          };
+          browser.addEventListener('MozLayerTreeReady', onReady);
+          timer = setTimeout(() => {
+            cleanupLayers();
+            resolve();
+          }, 2000);
+        });
+      }
+      if (typeof browser.preserveLayers === 'function')
+        browser.preserveLayers(false);
+      browser.docShellIsActive = true;
+      browser.renderLayers = true;
+      if (layersReady) {
+        if (browser.hasLayers) {
+          cleanupLayers();
+        } else {
+          const racers = [layersReady];
+          if (this._disposedPromise)
+            racers.push(this._disposedPromise);
+          try {
+            await Promise.race(racers);
+          } finally {
+            cleanupLayers();
+          }
+        }
+      }
+    });
+    if (this._disposed)
+      return;
+    const repaint = this._contentPage.send('forceRepaint', {});
+    repaint.catch(() => {});
+    try {
+      await this._awaitBounded(repaint, 'bringToFront repaint');
+    } catch (e) {
+      if (!this._disposed)
+        throw e;
+    }
   }
 
   async ['Page.setCacheDisabled']({cacheDisabled}) {
@@ -1269,6 +1328,12 @@ export class PageHandler {
   }
   async ['Page.adoptNode'](options) {
     return await this._contentPage.send('adoptNode', options);
+  }
+  async ['Page.addScriptTag'](options) {
+    return await this._contentPage.send('addScriptTag', options);
+  }
+  async ['Page.addStyleTag'](options) {
+    return await this._contentPage.send('addStyleTag', options);
   }
 
   async ['Page.screenshot']({ mimeType, clip, omitDeviceScaleFactor, quality = 80}) {
@@ -1349,9 +1414,10 @@ export class PageHandler {
   // is measured where it lives (up to the fragment root of its process: one layout call, as the page has
   // always been measured), then carried up one process boundary at a time by the box of the <iframe> that
   // holds its root, measured in the embedder's process.
-  async ['Page.getContentQuads']({frameId, objectId}) {
+  async ['Page.getContentQuads']({frameId, objectId, box}) {
     const mux = this._contentChannel;
-    let {quads, rootFrameId, viewport} = await this._contentPage.send('getFrameQuads', {frameId, objectId});
+    const params = box !== undefined ? {frameId, objectId, box} : {frameId, objectId};
+    let {quads, rootFrameId, viewport} = await this._contentPage.send('getFrameQuads', params);
     while (this._rootIdOf(rootFrameId) !== mux.mainRootId()) {
       const transform = await this._contentPage.send('frameBoxTransform', {childFrameId: rootFrameId});
       if (transform.empty)
@@ -2133,7 +2199,7 @@ export class PageHandler {
       // The root that owns the landing is the one whose ack is waited for (not read: the verdict is taken after).
       const owner = landingToken ? this._contentChannel.armedEntry(landingToken) : undefined;
       const outcome = await this._awaitBounded(this._whenInputHit(eventId, owner), 'mouse event ' + eventId);
-      return outcome === 'dialog' ? null : this._landingVerdict(eventId, type, landingToken);
+      return (outcome === 'dialog' || outcome === 'closed') ? null : this._landingVerdict(eventId, type, landingToken);
     } finally {
       // A wait that ended on a dialog or on its bound read no verdict: the landing is not left in the mux.
       if (landingToken)
@@ -2148,6 +2214,8 @@ export class PageHandler {
    * the promise resolves to.
    */
   async _awaitBounded(promise, what) {
+    if (this._disposed || this._pageTarget?._disposed)
+      return 'closed';
     if (this._pageTarget.dialogs().length)
       return 'dialog';
     const offs = [];
@@ -2156,12 +2224,15 @@ export class PageHandler {
     });
     let timer;
     const expired = new Promise(resolve => { timer = setTimeout(() => resolve('expired'), 5000); });
+    const racers = [
+      promise.then(() => 'done'),
+      dialogOpened.then(() => 'dialog'),
+      expired,
+    ];
+    if (this._disposedPromise)
+      racers.push(this._disposedPromise.then(() => 'closed'));
     try {
-      const outcome = await Promise.race([
-        promise.then(() => 'done'),
-        dialogOpened.then(() => 'dialog'),
-        expired,
-      ]);
+      const outcome = await Promise.race(racers);
       if (outcome === 'expired')
         throw new Error('the page did not handle ' + what + ' within 5 s');
       return outcome;
@@ -2219,9 +2290,21 @@ export class PageHandler {
    * window's app units per device pixel (60 / devicePixelRatio, a whole number), rounded half up.
    */
   _browserOrigin() {
+    const browser = this._pageTarget._linkedBrowser;
+    const win = this._pageTarget._window;
+    const utils = win.windowUtils;
+    if (utils && typeof utils.jugglerGetBrowserOriginInCSSPixels === 'function') {
+      const left = {};
+      const top = {};
+      try {
+        if (utils.jugglerGetBrowserOriginInCSSPixels(browser, left, top))
+          return { left: left.value, top: top.value };
+      } catch (e) {
+      }
+    }
     const AU_PER_CSS_PX = 60;
-    const rect = this._pageTarget._linkedBrowser.getBoundingClientRect();
-    const appUnitsPerDevicePixel = Math.round(AU_PER_CSS_PX / this._pageTarget._window.devicePixelRatio);
+    const rect = browser.getBoundingClientRect();
+    const appUnitsPerDevicePixel = Math.round(AU_PER_CSS_PX / win.devicePixelRatio);
     const wholeDevicePixels = css => Math.round(Math.round(css * AU_PER_CSS_PX) / appUnitsPerDevicePixel);
     return {
       left: wholeDevicePixels(rect.left) * appUnitsPerDevicePixel / AU_PER_CSS_PX,
@@ -2299,7 +2382,7 @@ export class PageHandler {
     // False only for the move sent off the web content (below): the renderer of
     // the page never handles it, so there is no ack to wait for.
     let landsInPage = true;
-    const sendEvents = async (types) => {
+    const sendEvents = async (types, latencyOverride = undefined) => {
       // ⛔ NO APZ FLUSH HERE, AND NO SCROLL OF THE <browser> BEFORE IT. Upstream
       // Juggler scrolled the <browser> into the chrome window
       // (scrollRectIntoViewIfNeeded) and then waited for `apz-repaints-flushed`
@@ -2324,13 +2407,13 @@ export class PageHandler {
           clickCount,
           modifiers,
           false /* aIgnoreRootScrollFrame */,
-          (buttons ? 0.5 : 0.0) /* pressure: real mouse = 0.5 while a button is down */,
+          0.0 /* pressure: real mouse leaves MouseEvent.mozPressure = 0 (PointerEventHandler computes 0.5 while a button is down) */,
           1 /* inputSource: real mouse = MOZ_SOURCE_MOUSE (synthetic was 0 = automation tell) */,
           true /* isDOMEventSynthesized */,
           false /* isWidgetEventSynthesized */,
           buttons,
           win.windowUtils.DEFAULT_MOUSE_POINTER_ID /* pointerIdentifier */,
-          ticket.tagged ? ticket.latency() : (latency || 0) /* [B299] born this many ms before the dispatch */
+          latencyOverride !== undefined ? latencyOverride : ticket.latency() /* [B299] born this many ms before the dispatch */
         );
         // Id 0: the door consumed the press (an open popup took it); the events that follow it in this call are not sent.
         if (!lastEventId)
@@ -2367,13 +2450,13 @@ export class PageHandler {
           clickCount,
           modifiers,
           false /* aIgnoreRootScrollFrame */,
-          (buttons ? 0.5 : 0.0) /* pressure: real mouse = 0.5 while a button is down */,
+          0.0 /* pressure: real mouse leaves MouseEvent.mozPressure = 0 */,
           1 /* inputSource: real mouse = MOZ_SOURCE_MOUSE (synthetic was 0 = automation tell) */,
           true /* isDOMEventSynthesized */,
           false /* isWidgetEventSynthesized */,
           buttons,
           win.windowUtils.DEFAULT_MOUSE_POINTER_ID /* pointerIdentifier */,
-          latency || 0 /* [B299] born this many ms before the dispatch */
+          ticket.latency() /* [B299] born this many ms before the dispatch */
         );
         return;
       }
@@ -2423,6 +2506,8 @@ export class PageHandler {
           return;
         }
 
+        let humanized = false;
+        const stepLatency = typeof latency === 'number' && Number.isFinite(latency) && latency > 0 ? latency : 0;
         /* STEALTHFOX_HUMANIZE_HOOK: expand mousemove into a Bezier trajectory. */
         if (_stealthfoxHumanize.enabled()) {
           const path = _stealthfoxHumanize.trajectory(
@@ -2433,11 +2518,12 @@ export class PageHandler {
             const [px, py] = path[i];
             if (!page.contains(px, py)) continue;
             const point = page.inWindow(px, py);
+            humanized = true;
             try {
               lastEventId = this._sendMouseEvent(win, 'mousemove',
                   point.x, point.y, button, clickCount, modifiers,
-                  false, (buttons ? 0.5 : 0.0) /* pressure */, 1 /* inputSource: real mouse */, true, false, buttons,
-                  win.windowUtils.DEFAULT_MOUSE_POINTER_ID, latency || 0);
+                  false, 0.0 /* pressure */, 1 /* inputSource: real mouse */, true, false, buttons,
+                  win.windowUtils.DEFAULT_MOUSE_POINTER_ID, stepLatency);
             } catch (e) { /* ignore per-step errors */ }
             // Jittered inter-sample delay: a real human's pointer dt is non-uniform;
             // a fixed stepMs was a behavioral tell. Gaussian around stepMs.
@@ -2455,7 +2541,7 @@ export class PageHandler {
           this._humanizeFromX = x;
           this._humanizeFromY = y;
         }
-        await sendEvents(['mousemove']);
+        await sendEvents(['mousemove'], humanized ? stepLatency : undefined);
 
         // And catch up again, in case this move is the one that gave birth to
         // the drag. `sendEvents` does NOT wait for the renderer here - see
@@ -2588,7 +2674,7 @@ export class PageHandler {
         lineOrPageDeltaY,
         win.windowUtils.WHEEL_EVENT_ASYNC_ENABLED /* the APZ hit test: an iframe of another process gets the wheel */,
         delivered /* called once the process the event went to has dispatched it */,
-        ticket.tagged ? ticket.latency() : (latency || 0) /* [B301] born this many ms before the dispatch */);
+        ticket.latency() /* [B301] born this many ms before the dispatch */);
     }, { muteNotificationsPopup: true });
     if (consumed)
       return;

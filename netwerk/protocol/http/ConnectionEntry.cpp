@@ -18,6 +18,7 @@
 #include "nsHttpConnectionMgr.h"
 #include "nsHttpHandler.h"
 #include "nsQueryObject.h"
+#include "StealthProxyNet.h"  // STEALTH-HOOK(network/coalesce)
 
 namespace mozilla {
 namespace net {
@@ -1048,7 +1049,7 @@ bool ConnectionEntry::MaybeProcessCoalescingKeys(nsIDNSAddrRecord* dnsRecord,
 bool ConnectionEntry::MaybeProcessCoalescingKeys(
     const nsTArray<NetAddr>& aAddresses, bool aIsHttp3) {
   if (!mConnInfo || !mConnInfo->EndToEndSSL() || (!aIsHttp3 && !AllowHttp2()) ||
-      mConnInfo->UsingProxy() || !mCoalescingKeys.IsEmpty()) {
+      (mConnInfo->UsingProxy() && !StealthCanUseSocketDNSForCoalescing(mConnInfo)) || !mCoalescingKeys.IsEmpty()) {  // STEALTH-HOOK(network/coalesce)
     return false;
   }
 
@@ -1087,6 +1088,7 @@ bool ConnectionEntry::MaybeProcessCoalescingKeys(
     newKey.AppendLiteral("/[");
     newKey.Append(suffix);
     newKey.AppendLiteral("]viaDNS");
+    StealthAppendProxyCoalescingScope(mConnInfo, newKey);  // STEALTH-HOOK(network/coalesce)
     HashNumber hash = HashString(newKey);
     LOG(
         ("ConnectionEntry::MaybeProcessCoalescingKeys "

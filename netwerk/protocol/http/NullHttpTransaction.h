@@ -42,6 +42,7 @@ class NullHttpTransaction : public nsAHttpTransaction {
   // Overload of nsAHttpTransaction methods
   bool IsNullTransaction() final { return true; }
   NullHttpTransaction* QueryNullTransaction() final { return this; }
+  virtual bool CanDriveProxyConnect() const { return false; }  // STEALTH-HOOK(network/preconnect)
   bool ResponseTimeoutEnabled() const final { return true; }
   PRIntervalTime ResponseTimeout() final { return PR_SecondsToInterval(15); }
 

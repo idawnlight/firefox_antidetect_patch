@@ -29,6 +29,7 @@
 #include "nsURLHelper.h"
 
 #include "StealthHttp3Socks.h"  // STEALTH-HOOK(network/proxy-udp)
+#include "StealthProxyNet.h"  // STEALTH-HOOK(network/proxy)
 
 // Log on level :5, instead of default :4.
 #undef LOG
@@ -692,9 +693,10 @@ nsresult DnsAndConnectSocket::SetupConn(bool isPrimary, nsresult status) {
     // Http3 cannot be dispatched using OnMsgReclaimConnection (see below),
     // therefore we need to use a Nulltransaction.
     // Ensure that the fallback transacion is always dispatched.
+    bool canDriveConnect = mTransaction && mTransaction->IsNullTransaction() && !mDispatchedMTransaction && mTransaction->QueryNullTransaction()->CanDriveProxyConnect();  // STEALTH-HOOK(network/preconnect)
     if (!connTCP || ent->mConnInfo->GetFallbackConnection() ||
-        (ent->mConnInfo->FirstHopSSL() && ent->UrgentStartQueueIsEmpty() &&
-         ent->PendingQueueIsEmpty() && !ent->mConnInfo->UsingConnect())) {
+        ((ent->mConnInfo->FirstHopSSL() || (ent->mConnInfo->UsingConnect() && canDriveConnect)) && ent->UrgentStartQueueIsEmpty() &&
+         ent->PendingQueueIsEmpty() && (!ent->mConnInfo->UsingConnect() || canDriveConnect))) {  // STEALTH-HOOK(network/preconnect)
       LOG(
           ("DnsAndConnectSocket::SetupConn null transaction will "
            "be used to finish SSL handshake on conn %p\n",
@@ -727,7 +729,7 @@ nsresult DnsAndConnectSocket::SetupConn(bool isPrimary, nsresult status) {
       // idle queue.
       // If the connection is in the idle queue but it is using ssl, make
       // a nulltransaction for it to finish ssl handshake!
-      if (ent->mConnInfo->FirstHopSSL() && !ent->mConnInfo->UsingConnect()) {
+      if ((ent->mConnInfo->FirstHopSSL() || (ent->mConnInfo->UsingConnect() && canDriveConnect)) && (!ent->mConnInfo->UsingConnect() || canDriveConnect)) {  // STEALTH-HOOK(network/preconnect)
         RefPtr<nsHttpConnection> connTCP = do_QueryObject(conn);
         // If RemoveIdleConnection succeeds that means that conn is in the
         // idle queue.
@@ -1197,7 +1199,7 @@ nsresult DnsAndConnectSocket::TransportSetup::SetupConn(
 }
 
 nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(
-    DnsAndConnectSocket* dnsAndSock) {
+    DnsAndConnectSocket* dnsAndSock, nsProxyInfo* aOverrideProxyInfo) {  // STEALTH-HOOK(network/doh-fallback)
   MOZ_ASSERT(OnSocketThread(), "not on socket thread");
   MOZ_DIAGNOSTIC_ASSERT(!mSocketTransport);
   MOZ_DIAGNOSTIC_ASSERT(!mStreamOut);
@@ -1233,11 +1235,12 @@ nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(
        this, ci->HashKey().get(), ci->Origin(), ci->OriginPort(),
        ci->RoutedHost(), ci->RoutedPort()));
 
+  nsProxyInfo* proxyInfo = aOverrideProxyInfo ? aOverrideProxyInfo : ci->ProxyInfo();  // STEALTH-HOOK(network/doh-fallback)
   nsCOMPtr<nsIRoutedSocketTransportService> routedSTS(do_QueryInterface(sts));
   if (routedSTS) {
     rv = routedSTS->CreateRoutedTransport(
         socketTypes, ci->GetOrigin(), ci->OriginPort(), ci->GetRoutedHost(),
-        ci->RoutedPort(), ci->ProxyInfo(), mDNSRecord,
+        ci->RoutedPort(), proxyInfo, mDNSRecord,
         getter_AddRefs(socketTransport));
   } else {
     if (!ci->GetRoutedHost().IsEmpty()) {
@@ -1252,7 +1255,7 @@ nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(
     }
 
     rv = sts->CreateTransport(socketTypes, ci->GetOrigin(), ci->OriginPort(),
-                              ci->ProxyInfo(), mDNSRecord,
+                              proxyInfo, mDNSRecord,
                               getter_AddRefs(socketTransport));
   }
   NS_ENSURE_SUCCESS(rv, rv);
@@ -1346,7 +1349,7 @@ nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(
   rv = socketTransport->SetSecurityCallbacks(dnsAndSock);
   NS_ENSURE_SUCCESS(rv, rv);
 
-  if (nsHttpHandler::EchConfigEnabled() && !ci->GetEchConfig().IsEmpty()) {
+  if (nsHttpHandler::EchConfigEnabled() && !ci->UsingProxy() && !ci->GetEchConfig().IsEmpty()) {  // STEALTH-HOOK(network/ech)
     MOZ_ASSERT(!dnsAndSock->mIsHttp3);
     LOG(("Setting ECH"));
     rv = socketTransport->SetEchConfig(ci->GetEchConfig());
@@ -1458,6 +1461,39 @@ nsresult DnsAndConnectSocket::TransportSetup::OnLookupComplete(
   }
 
   // DNS lookup status failed
+
+  nsIRequest::TRRMode effectivemode = nsIRequest::TRR_DEFAULT_MODE;  // STEALTH-HOOK(network/doh-fallback)
+  nsITRRSkipReason::value skipReason = nsITRRSkipReason::TRR_UNSET;
+  if (nsCOMPtr<nsIDNSAddrRecord> addrRecord = do_QueryInterface(rec)) {
+    (void)addrRecord->GetEffectiveTRRMode(&effectivemode);
+    (void)addrRecord->GetTrrSkipReason(&skipReason);
+  }
+  if (StealthShouldFallbackToProxyDNS(
+          dnsAndSock->mConnInfo, dnsAndSock->mProxyTransparentResolvesHost,
+          dnsAndSock->mIsHttp3, mFallbackToProxyDNS, mHost, effectivemode,
+          skipReason)) {
+    mFallbackToProxyDNS = true;
+    mSkipDnsResolution = true;
+    mDNSRecord = nullptr;
+    if (!mIsBackup) {
+      dnsAndSock->mObservedTimings.domainLookupEnd = TimeStamp::Now();
+      if (dnsAndSock->mTransaction) {
+        dnsAndSock->mTransaction->OnTransportStatus(
+            nullptr, NS_NET_STATUS_RESOLVED_HOST, 0);
+      }
+    }
+    RefPtr<nsProxyInfo> fallbackProxy =
+        dnsAndSock->mConnInfo->ProxyInfo()->CloneWithExtraFlags(
+            nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST);
+    nsresult rv = SetupStreams(dnsAndSock, fallbackProxy);
+    if (NS_SUCCEEDED(rv)) {
+      mState = TransportSetup::TransportSetupState::CONNECTING;
+    } else {
+      CloseAll();
+      mState = TransportSetup::TransportSetupState::DONE;
+    }
+    return rv;
+  }
 
   if (ShouldRetryDNS()) {
     mState = TransportSetup::TransportSetupState::RETRY_RESOLVING;

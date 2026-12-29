@@ -26,6 +26,7 @@ const {AppConstants} = ChromeUtils.importESModule("resource://gre/modules/AppCon
 const Cr = Components.results;
 
 const helper = new Helper();
+const ALLOW_HIJACKING_LOCALHOST_PREF = 'network.proxy.allow_hijacking_localhost';
 
 // A root is told apart by its page and by its browsing context.
 function rootKey(browserId, rootId) {
@@ -277,6 +278,7 @@ export class TargetRegistry {
 
     this._proxiesWithClashingAuthCacheKeys = new Set();
     this._browserProxy = null;
+    this._sessionGeolocation = undefined;
     // Whether the first command has decided the road of the session (a proxy,
     // or none): until then the channel filter holds every channel unanswered.
     this._browserProxyDecided = false;
@@ -509,6 +511,7 @@ export class TargetRegistry {
       this._browserProxy = previous;
       throw e;
     }
+    this._syncLocalhostProxyPref();
     this._decideBrowserProxy();
   }
 
@@ -525,6 +528,7 @@ export class TargetRegistry {
       this._browserProxy = previous;
       throw e;
     }
+    this._syncLocalhostProxyPref();
     this._decideBrowserProxy();
   }
 
@@ -550,6 +554,37 @@ export class TargetRegistry {
   _syncTrrPrefs() {
     const {browserProxy, contexts} = this._proxiesPresent();
     syncTrrPrefs(browserProxy, contexts);
+  }
+
+  _syncLocalhostProxyPref() {
+    const prefs = Services && Services.prefs;
+    if (!prefs || typeof prefs.setBoolPref !== 'function' ||
+        typeof prefs.prefHasUserValue !== 'function')
+      return;
+    const {browserProxy, contexts} = this._proxiesPresent();
+    const hasProxy = Boolean(browserProxy || contexts.some(context => context && context.proxy));
+    const hasUserValue = prefs.prefHasUserValue(ALLOW_HIJACKING_LOCALHOST_PREF);
+    const current = hasUserValue ? prefs.getBoolPref(ALLOW_HIJACKING_LOCALHOST_PREF) : false;
+    if (hasProxy) {
+      if (!current) {
+        try {
+          prefs.setBoolPref(ALLOW_HIJACKING_LOCALHOST_PREF, true);
+          if (!this._localhostProxyPrefSaved)
+            this._localhostProxyPrefSaved = { hasUserValue, value: current };
+        } catch (e) {}
+      }
+    } else if (this._localhostProxyPrefSaved) {
+      const saved = this._localhostProxyPrefSaved;
+      this._localhostProxyPrefSaved = null;
+      try {
+        if (saved.hasUserValue) {
+          if (current !== saved.value)
+            prefs.setBoolPref(ALLOW_HIJACKING_LOCALHOST_PREF, saved.value);
+        } else if (hasUserValue) {
+          prefs.clearUserPref(ALLOW_HIJACKING_LOCALHOST_PREF);
+        }
+      } catch (e) {}
+    }
   }
 
   get browserProxyDecided() {
@@ -632,6 +667,9 @@ export class TargetRegistry {
     // refused page leaves no window behind.
     if (browserContext.invalidTimezoneId !== undefined)
       throw new Error('Failed to override timezone');
+    if (browserContext.userContextId && (browserContext._proxy || this._browserProxy) && Services.obs?.notifyObservers) {
+      Services.obs.notifyObservers(null, 'stealth-warm-doh-context', String(browserContext.userContextId));
+    }
     const features = "chrome,dialog=no,all";
     // See _callWithURIToLoad in browser.js for the structure of window.arguments
     // window.arguments[1]: unused (bug 871161)
@@ -788,6 +826,128 @@ export class TargetRegistry {
         return target;
     }
     return null;
+  }
+
+  async applyLivePersona(persona) {
+    const validated = validateLivePersona(persona);
+    const prefOps = validated.prefOps;
+
+    // Snapshot all touched prefs before mutating anything so any error rolls back atomically.
+    const prefSnapshot = prefOps.map(op => {
+      const hadUserValue = Services.prefs.prefHasUserValue(op.name);
+      let oldValue;
+      if (hadUserValue) {
+        oldValue = op.kind === 'int'
+          ? Services.prefs.getIntPref(op.name)
+          : Services.prefs.getStringPref(op.name);
+      }
+      return { name: op.name, kind: op.kind, hadUserValue, oldValue };
+    });
+
+    const contexts = Array.from(this._browserContextIdToBrowserContext.values());
+    const oldSessionGeolocation = this._sessionGeolocation;
+    const contextSnapshots = contexts.map(ctx => ({
+      ctx,
+      languageOverride: ctx.languageOverride,
+      timezoneOverride: ctx.timezoneOverride,
+      invalidTimezoneId: ctx.invalidTimezoneId,
+      geolocation: ctx.crossProcessCookie.settings.geolocation,
+    }));
+
+    let swm = null;
+    try {
+      swm = Cc['@mozilla.org/serviceworkers/manager;1'].getService(Ci.nsIServiceWorkerManager);
+    } catch (e) {}
+
+    try {
+      for (const op of prefOps) {
+        if (op.kind === 'int')
+          Services.prefs.setIntPref(op.name, op.value);
+        else
+          Services.prefs.setStringPref(op.name, op.value);
+      }
+
+      if (validated.hasTimezone) {
+        for (const ctx of contexts) {
+          if (!ctx.hasExplicitTimezoneOverride) {
+            ctx.applySessionTimezoneOverride(validated.timezoneId);
+            if (swm && typeof swm.stealthUpdateTimezoneOverrideForUserContext === 'function')
+              swm.stealthUpdateTimezoneOverrideForUserContext(ctx.userContextId, validated.timezoneId);
+          }
+        }
+      }
+
+      if (validated.hasLocale) {
+        for (const ctx of contexts) {
+          if (!ctx.hasExplicitLanguageOverride) {
+            ctx.applySessionLanguageOverride(validated.locale);
+            if (swm && typeof swm.stealthUpdateLanguageOverrideForUserContext === 'function')
+              swm.stealthUpdateLanguageOverrideForUserContext(ctx.userContextId, validated.locale);
+          }
+        }
+      }
+
+      if (validated.hasGeolocation) {
+        this._sessionGeolocation = validated.geolocation;
+        const geoPromises = [];
+        for (const ctx of contexts) {
+          if (!ctx.hasExplicitGeolocationOverride)
+            geoPromises.push(ctx.applySessionGeolocationOverride(validated.geolocation));
+        }
+        await Promise.all(geoPromises);
+      }
+    } catch (err) {
+      // Roll back every pref mutation in reverse order.
+      for (let i = prefSnapshot.length - 1; i >= 0; --i) {
+        const entry = prefSnapshot[i];
+        try {
+          if (entry.hadUserValue) {
+            if (entry.kind === 'int')
+              Services.prefs.setIntPref(entry.name, entry.oldValue);
+            else
+              Services.prefs.setStringPref(entry.name, entry.oldValue);
+          } else {
+            Services.prefs.clearUserPref(entry.name);
+          }
+        } catch (rollbackErr) {}
+      }
+      this._sessionGeolocation = oldSessionGeolocation;
+      for (const snap of contextSnapshots) {
+        try {
+          if (validated.hasTimezone && !snap.ctx.hasExplicitTimezoneOverride) {
+            snap.ctx.timezoneOverride = snap.timezoneOverride;
+            snap.ctx.invalidTimezoneId = snap.invalidTimezoneId;
+            const restoredTz = snap.timezoneOverride !== undefined
+              ? snap.timezoneOverride
+              : Services.prefs.getStringPref('juggler.timezone.override', '');
+            for (const page of snap.ctx.pages) {
+              try {
+                page._linkedBrowser.browsingContext.timezoneOverride = restoredTz;
+              } catch (e) {}
+            }
+            if (swm && typeof swm.stealthUpdateTimezoneOverrideForUserContext === 'function')
+              swm.stealthUpdateTimezoneOverrideForUserContext(snap.ctx.userContextId, restoredTz);
+          }
+          if (validated.hasLocale && !snap.ctx.hasExplicitLanguageOverride) {
+            snap.ctx.languageOverride = snap.languageOverride;
+            const restoredLang = snap.languageOverride !== undefined
+              ? snap.languageOverride
+              : Services.prefs.getStringPref('juggler.locale.override', '');
+            for (const page of snap.ctx.pages) {
+              try {
+                page._linkedBrowser.browsingContext.languageOverride = restoredLang;
+              } catch (e) {}
+            }
+            if (swm && typeof swm.stealthUpdateLanguageOverrideForUserContext === 'function')
+              swm.stealthUpdateLanguageOverrideForUserContext(snap.ctx.userContextId, restoredLang);
+          }
+          if (validated.hasGeolocation && !snap.ctx.hasExplicitGeolocationOverride) {
+            await snap.ctx.applySessionGeolocationOverride(snap.geolocation);
+          }
+        } catch (rollbackErr) {}
+      }
+      throw err;
+    }
   }
 }
 
@@ -1442,6 +1602,214 @@ function ianaZone(timezoneId) {
   return zone;
 }
 
+const LIVE_PERSONA_ALLOWED_KEYS = new Set([
+  'timezoneId',
+  'locale',
+  'uiLocale',
+  'geolocation',
+  'hardwareConcurrency',
+  'storageQuotaMb',
+  'prefersReducedMotion',
+  'prefersReducedTransparency',
+  'mediaEnumerationMs',
+  'voicesList',
+  'noiseSeed',
+  'webgl',
+]);
+
+const LIVE_PERSONA_WEBGL_PREFS = new Map([
+  ['vendor', 'zoom.stealth.webgl.vendor'],
+  ['renderer', 'zoom.stealth.webgl.renderer'],
+  ['extensions', 'zoom.stealth.webgl.extensions'],
+  ['webgl2Extensions', 'zoom.stealth.webgl2.extensions'],
+  ['intParams', 'zoom.stealth.webgl.int_params'],
+  ['floatParams', 'zoom.stealth.webgl.float_params'],
+  ['int2Params', 'zoom.stealth.webgl.int2_params'],
+  ['shaderPrecisions', 'zoom.stealth.webgl.shader_precisions'],
+]);
+
+function validateBcp47List(raw, fieldName) {
+  if (typeof raw !== 'string')
+    throw new Error(`Invalid live persona ${fieldName}: expected non-empty string`);
+  const parts = raw.split(',').map(p => p.trim());
+  if (!parts.length || parts.some(p => !p))
+    throw new Error(`Invalid live persona ${fieldName}: empty language tag`);
+  for (const part of parts) {
+    try {
+      const canonical = Intl.getCanonicalLocales(part);
+      if (!canonical.length)
+        throw new Error('empty');
+    } catch (e) {
+      throw new Error(`Invalid live persona ${fieldName}: invalid BCP-47 tag "${part}"`);
+    }
+  }
+  return raw.trim();
+}
+
+function validateBoolOrZeroOne(value, fieldName) {
+  if (typeof value === 'boolean')
+    return value ? 1 : 0;
+  if (value === 0 || value === 1)
+    return value;
+  throw new Error(`Invalid live persona ${fieldName}: expected boolean or 0|1`);
+}
+
+function validateVoicesList(raw) {
+  if (typeof raw !== 'string')
+    throw new Error('Invalid live persona voicesList: expected string');
+  const trimmed = raw.trim();
+  if (!trimmed)
+    return '';
+  for (const piece of trimmed.split(',')) {
+    const entry = piece.trim();
+    if (!entry)
+      throw new Error('Invalid live persona voicesList: empty voice entry');
+    const fields = entry.split('|');
+    if (fields.length !== 4 || !fields[0].trim() || !fields[1].trim() ||
+        (fields[2] !== '0' && fields[2] !== '1') ||
+        (fields[3] !== '0' && fields[3] !== '1')) {
+      throw new Error(`Invalid live persona voicesList entry "${entry}": expected NAME|LANG|0/1|0/1`);
+    }
+  }
+  return raw;
+}
+
+function validateLivePersona(persona) {
+  if (!persona || typeof persona !== 'object' || Array.isArray(persona))
+    throw new Error('Browser.applyLivePersona expects an object');
+  for (const key of Object.keys(persona)) {
+    if (!LIVE_PERSONA_ALLOWED_KEYS.has(key))
+      throw new Error(`Browser.applyLivePersona: unknown field "${key}"`);
+  }
+
+  const prefOps = [];
+  let hasTimezone = false;
+  let timezoneId;
+  let hasLocale = false;
+  let locale;
+  let hasGeolocation = false;
+  let geolocation;
+
+  if (persona.timezoneId !== undefined) {
+    if (typeof persona.timezoneId !== 'string' || !persona.timezoneId.trim())
+      throw new Error('Invalid live persona timezoneId: expected non-empty IANA timezone');
+    const zone = ianaZone(persona.timezoneId);
+    if (zone === undefined)
+      throw new Error(`Invalid live persona timezoneId: "${persona.timezoneId}"`);
+    hasTimezone = true;
+    timezoneId = zone;
+    prefOps.push({ name: 'juggler.timezone.override', kind: 'string', value: zone });
+  }
+
+  if (persona.locale !== undefined) {
+    locale = validateBcp47List(persona.locale, 'locale');
+    hasLocale = true;
+    prefOps.push({ name: 'juggler.locale.override', kind: 'string', value: locale });
+    prefOps.push({ name: 'intl.accept_languages', kind: 'string', value: locale });
+  }
+
+  if (persona.uiLocale !== undefined) {
+    const uiLocale = validateBcp47List(persona.uiLocale, 'uiLocale');
+    prefOps.push({ name: 'intl.locale.requested', kind: 'string', value: uiLocale });
+  }
+
+  if (persona.geolocation !== undefined) {
+    hasGeolocation = true;
+    if (persona.geolocation === null) {
+      geolocation = undefined;
+    } else {
+      const geo = persona.geolocation;
+      if (typeof geo !== 'object' || Array.isArray(geo))
+        throw new Error('Invalid live persona geolocation: expected object or null');
+      for (const k of Object.keys(geo)) {
+        if (k !== 'latitude' && k !== 'longitude' && k !== 'accuracy')
+          throw new Error(`Invalid live persona geolocation field "${k}"`);
+      }
+      if (typeof geo.latitude !== 'number' || !Number.isFinite(geo.latitude) || geo.latitude < -90 || geo.latitude > 90)
+        throw new Error('Invalid live persona geolocation.latitude');
+      if (typeof geo.longitude !== 'number' || !Number.isFinite(geo.longitude) || geo.longitude < -180 || geo.longitude > 180)
+        throw new Error('Invalid live persona geolocation.longitude');
+      if (geo.accuracy !== undefined && (typeof geo.accuracy !== 'number' || !Number.isFinite(geo.accuracy) || geo.accuracy < 0))
+        throw new Error('Invalid live persona geolocation.accuracy');
+      geolocation = {
+        latitude: geo.latitude,
+        longitude: geo.longitude,
+        accuracy: geo.accuracy === undefined ? 0 : geo.accuracy,
+      };
+    }
+  }
+
+  if (persona.hardwareConcurrency !== undefined) {
+    const n = persona.hardwareConcurrency;
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > 256)
+      throw new Error('Invalid live persona hardwareConcurrency: expected integer in [1, 256]');
+    prefOps.push({ name: 'zoom.stealth.hw_concurrency', kind: 'int', value: n });
+  }
+
+  if (persona.storageQuotaMb !== undefined) {
+    const n = persona.storageQuotaMb;
+    if (typeof n !== 'number' || !Number.isInteger(n) || (n !== -1 && (n < 1 || n > 0x7fffffff)))
+      throw new Error('Invalid live persona storageQuotaMb: expected -1 or positive int32');
+    prefOps.push({ name: 'zoom.stealth.storage.quota_mb', kind: 'int', value: n });
+  }
+
+  if (persona.prefersReducedMotion !== undefined) {
+    prefOps.push({
+      name: 'ui.prefersReducedMotion',
+      kind: 'int',
+      value: validateBoolOrZeroOne(persona.prefersReducedMotion, 'prefersReducedMotion'),
+    });
+  }
+
+  if (persona.prefersReducedTransparency !== undefined) {
+    prefOps.push({
+      name: 'ui.prefersReducedTransparency',
+      kind: 'int',
+      value: validateBoolOrZeroOne(persona.prefersReducedTransparency, 'prefersReducedTransparency'),
+    });
+  }
+
+  if (persona.mediaEnumerationMs !== undefined) {
+    const n = persona.mediaEnumerationMs;
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > 0x7fffffff)
+      throw new Error('Invalid live persona mediaEnumerationMs: expected non-negative int32');
+    prefOps.push({ name: 'zoom.stealth.media.enumeration_ms', kind: 'int', value: n });
+  }
+
+  if (persona.voicesList !== undefined) {
+    prefOps.push({
+      name: 'zoom.stealth.voices.list',
+      kind: 'string',
+      value: validateVoicesList(persona.voicesList),
+    });
+  }
+
+  if (persona.noiseSeed !== undefined) {
+    const n = persona.noiseSeed;
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < -1 || n > 0x7fffffff)
+      throw new Error('Invalid live persona noiseSeed: expected integer in [-1, 2147483647]');
+    prefOps.push({ name: 'zoom.stealth.fpp.hw_seed', kind: 'int', value: n });
+  }
+
+  if (persona.webgl !== undefined) {
+    const webgl = persona.webgl;
+    if (!webgl || typeof webgl !== 'object' || Array.isArray(webgl))
+      throw new Error('Invalid live persona webgl: expected object');
+    for (const [k, v] of Object.entries(webgl)) {
+      const prefName = LIVE_PERSONA_WEBGL_PREFS.get(k);
+      if (!prefName)
+        throw new Error(`Browser.applyLivePersona: unknown webgl field "${k}"`);
+      if (v === undefined)
+        continue;
+      if (typeof v !== 'string')
+        throw new Error(`Invalid live persona webgl.${k}: expected string`);
+      prefOps.push({ name: prefName, kind: 'string', value: v });
+    }
+  }
+
+  return { prefOps, hasTimezone, timezoneId, hasLocale, locale, hasGeolocation, geolocation };
+}
+
 class BrowserContext {
   constructor(registry, browserContextId, removeOnDetach) {
     this._registry = registry;
@@ -1480,15 +1848,22 @@ class BrowserContext {
     this.colorScheme = 'none';
     // undefined until Browser.setLocaleOverride: see PageTarget.updateLanguageOverride.
     this.languageOverride = undefined;
+    this.hasExplicitLanguageOverride = false;
     // undefined until Browser.setTimezoneOverride: see setTimezoneOverride.
     this.timezoneOverride = undefined;
+    this.hasExplicitTimezoneOverride = false;
     this.invalidTimezoneId = undefined;
+    this.hasExplicitGeolocationOverride = false;
     this.crossProcessCookie = {
       initScripts: [],
       bindings: [],
       settings: {},
     };
     this.pages = new Set();
+    if (this._registry && this._registry._sessionGeolocation !== undefined) {
+      this.crossProcessCookie.settings.geolocation = this._registry._sessionGeolocation;
+      this._updateCrossProcessCookie();
+    }
   }
 
   // Set here, deleted when the context is removed (destroy()): see the page's.
@@ -1564,6 +1939,7 @@ class BrowserContext {
     this._registry._updateProxiesWithSameAuthCacheAndDifferentCredentials();
     // The context leaves the registry but not the resolver's list: GoneContexts keeps its proxy, and _proxiesPresent lists it.
     this._registry._syncTrrPrefs();
+    this._registry._syncLocalhostProxyPref();
     await this.setServiceWorkersBlocked(false);
   }
 
@@ -1637,6 +2013,7 @@ class BrowserContext {
       this._proxy = previous;
       throw e;
     }
+    this._registry._syncLocalhostProxyPref();
     this._registry._updateProxiesWithSameAuthCacheAndDifferentCredentials();
   }
 
@@ -1677,9 +2054,18 @@ class BrowserContext {
   // top-level context with, not to an empty field: an empty LanguageOverride
   // would hand navigator.languages and Intl back to the build's app locale.
   setLanguageOverride(locale) {
+    this.hasExplicitLanguageOverride = locale !== undefined;
     this.languageOverride = locale === undefined
       ? Services.prefs.getStringPref('juggler.locale.override', '')
       : locale;
+    for (const page of this.pages)
+      page.updateLanguageOverride();
+  }
+
+  applySessionLanguageOverride(locale) {
+    if (this.hasExplicitLanguageOverride)
+      return;
+    this.languageOverride = locale;
     for (const page of this.pages)
       page.updateLanguageOverride();
   }
@@ -1695,6 +2081,7 @@ class BrowserContext {
   // timezone', the message Playwright reports as "Invalid timezone ID".
   setTimezoneOverride(timezoneId) {
     if (timezoneId === undefined) {
+      this.hasExplicitTimezoneOverride = false;
       this.timezoneOverride = Services.prefs.getStringPref('juggler.timezone.override', '');
       this.invalidTimezoneId = undefined;
     } else {
@@ -1703,9 +2090,19 @@ class BrowserContext {
         this.invalidTimezoneId = timezoneId;
         return;
       }
+      this.hasExplicitTimezoneOverride = true;
       this.timezoneOverride = zone;
       this.invalidTimezoneId = undefined;
     }
+    for (const page of this.pages)
+      page.updateTimezoneOverride();
+  }
+
+  applySessionTimezoneOverride(timezoneId) {
+    if (this.hasExplicitTimezoneOverride)
+      return;
+    this.timezoneOverride = timezoneId;
+    this.invalidTimezoneId = undefined;
     for (const page of this.pages)
       page.updateTimezoneOverride();
   }
@@ -1748,6 +2145,21 @@ class BrowserContext {
   }
 
   async applySetting(name, value) {
+    if (name === 'geolocation') {
+      this.hasExplicitGeolocationOverride = value !== undefined;
+      if (value === undefined && this._registry && this._registry._sessionGeolocation !== undefined)
+        value = this._registry._sessionGeolocation;
+    }
+    await this._applySettingValue(name, value);
+  }
+
+  async applySessionGeolocationOverride(geolocation) {
+    if (this.hasExplicitGeolocationOverride)
+      return;
+    await this._applySettingValue('geolocation', geolocation);
+  }
+
+  async _applySettingValue(name, value) {
     this.crossProcessCookie.settings[name] = value;
     this._updateCrossProcessCookie();
     await Promise.all(Array.from(this.pages).map(page => page.applyContextSetting(name, value)));
@@ -1942,7 +2354,8 @@ class Dialog {
 
 
 function dirPath(path) {
-  return path.substring(0, path.lastIndexOf('/') + 1);
+  const idx = path.lastIndexOf('/');
+  return idx <= 0 ? '/' : path.substring(0, idx);
 }
 
 async function waitForWindowReady(window) {

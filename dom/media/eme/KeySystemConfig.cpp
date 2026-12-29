@@ -8,6 +8,7 @@
 #include "GMPUtils.h"
 #include "KeySystemNames.h"
 #include "mozilla/StaticPrefs_media.h"
+#include "mozilla/StealthEMEKeySystems.h"  // STEALTH-HOOK(fingerprint/eme-playready)
 #include "mozilla/dom/ChromeUtilsBinding.h"
 #include "mozilla/dom/Promise.h"
 #include "nsPrintfCString.h"
@@ -68,6 +69,7 @@ bool KeySystemConfig::Supports(const nsAString& aKeySystem) {
     return true;
   }
 #endif
+  if (StealthIsDeclaredKeySystem(aKeySystem)) return true;  // STEALTH-HOOK(fingerprint/eme-playready)
 
   return false;
 }
@@ -207,6 +209,7 @@ KeySystemConfig::CreateKeySystemConfigs(
     if (!Supports(keySystem)) {
       continue;
     }
+    if (StealthAppendDeclaredKeySystemConfig(keySystem, outConfigs)) continue;  // STEALTH-HOOK(fingerprint/eme-playready)
 
     if (IsClearkeyKeySystem(keySystem)) {
       CreateClearKeyKeySystemConfigs(request, outConfigs);

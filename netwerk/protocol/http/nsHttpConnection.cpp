@@ -1208,6 +1208,8 @@ void nsHttpConnection::HandleTunnelResponse(
       MakeRefPtr<ProxyConnectResponseHead>(responseHead);
   if (responseHead.Status() == 200) {
     ChangeState(HttpConnectionState::REQUEST);
+    mKeepAlive = mKeepAliveMask = (mTransactionCaps & NS_HTTP_ALLOW_KEEPALIVE);  // STEALTH-HOOK(network/preconnect)
+    if (mKeepAlive) { mIdleTimeout = gHttpHandler->IdleTimeout() * mDefaultTimeoutFactor; }  // STEALTH-HOOK(network/preconnect)
   }
   mProxyConnectStream = nullptr;
   bool isHttps = mTransaction ? mTransaction->ConnectionInfo()->EndToEndSSL()
@@ -2133,9 +2135,10 @@ nsresult nsHttpConnection::MakeConnectString(nsAHttpTransaction* trans,
 
   DebugOnly<nsresult> rv{};
 
-  rv = nsHttpHandler::GenerateHostPort(
-      nsDependentCString(trans->ConnectionInfo()->Origin()),
-      trans->ConnectionInfo()->OriginPort(), result);
+  const nsHttpConnectionInfo* ci = trans->ConnectionInfo();  // STEALTH-HOOK(network/preconnect)
+  const nsCString& connectHost = !ci->GetRoutedHost().IsEmpty() ? ci->GetRoutedHost() : ci->GetOrigin();  // STEALTH-HOOK(network/preconnect)
+  int32_t connectPort = !ci->GetRoutedHost().IsEmpty() ? ci->RoutedPort() : ci->OriginPort();  // STEALTH-HOOK(network/preconnect)
+  rv = nsHttpHandler::GenerateHostPort(connectHost, connectPort, result);
   MOZ_ASSERT(NS_SUCCEEDED(rv));
 
   // CONNECT host:port HTTP/1.1
@@ -2163,6 +2166,9 @@ nsresult nsHttpConnection::MakeConnectString(nsAHttpTransaction* trans,
     // we don't know for sure if this authorization is intended for the
     // SSL proxy, so we add it just in case.
     rv = request->SetHeader(nsHttp::Proxy_Authorization, val);
+    MOZ_ASSERT(NS_SUCCEEDED(rv));
+  } else if (ci->ProxyInfo() && !ci->ProxyInfo()->ProxyAuthorizationHeader().IsEmpty()) {  // STEALTH-HOOK(network/preconnect)
+    rv = request->SetHeader(nsHttp::Proxy_Authorization, ci->ProxyInfo()->ProxyAuthorizationHeader());
     MOZ_ASSERT(NS_SUCCEEDED(rv));
   }
   if ((trans->Caps() & NS_HTTP_CONNECT_ONLY) &&

@@ -8,6 +8,7 @@
 #include "mozilla/Preferences.h"
 #include "mozilla/StaticPrefs_security.h"
 #include "mozilla/dom/PolicyContainer.h"
+#include "mozilla/dom/StealthBypassCSP.h"  // STEALTH-HOOK(automation/bypass-csp)
 #include "nsCOMPtr.h"
 #include "nsContentPolicyUtils.h"
 #include "nsContentUtils.h"
@@ -152,6 +153,7 @@ static bool SubjectToCSP(nsILoadInfo* aLoadInfo, nsIURI* aURI,
   if (!SubjectToCSP(aLoadInfo, aContentLocation, contentType)) {
     return NS_OK;
   }
+  if (mozilla::dom::StealthCSPAllowsLoad(aLoadInfo)) return NS_OK;  // STEALTH-HOOK(automation/bypass-csp)
 
   // 1) Apply speculate CSP for preloads
   bool isPreload = nsContentUtils::IsPreloadType(contentType);

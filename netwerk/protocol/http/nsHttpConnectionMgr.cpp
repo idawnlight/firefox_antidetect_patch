@@ -48,6 +48,7 @@
 #include "nsNetSegmentUtils.h"
 #include "nsNetUtil.h"
 #include "nsQueryObject.h"
+#include "StealthProxyNet.h"  // STEALTH-HOOK(network/coalesce)
 #include "nsSocketTransportService2.h"
 #include "nsStreamUtils.h"
 
@@ -775,7 +776,7 @@ nsresult nsHttpConnectionMgr::RemoveIdleConnection(nsHttpConnection* conn) {
 
 HttpConnectionBase* nsHttpConnectionMgr::FindCoalescableConnectionByHashKey(
     ConnectionEntry* ent, const CoalescingKey& key, bool justKidding,
-    bool aNoHttp2, bool aNoHttp3) {
+    bool aNoHttp2, bool aNoHttp3, bool aCheckProxyAddressIntersection) {  // STEALTH-HOOK(network/coalesce)
   MOZ_ASSERT(OnSocketThread(), "not on socket thread");
   MOZ_ASSERT(!aNoHttp2 || !aNoHttp3);
   MOZ_ASSERT(ent->mConnInfo);
@@ -825,6 +826,8 @@ HttpConnectionBase* nsHttpConnectionMgr::FindCoalescableConnectionByHashKey(
       j++;
       continue;
     }
+
+    if (aCheckProxyAddressIntersection && !StealthProxyCoalescingAddressesCompatible(ent, potentialMatch)) { j++; continue; }  // STEALTH-HOOK(network/coalesce)
 
     bool couldJoin;
     if (justKidding) {
@@ -916,6 +919,15 @@ HttpConnectionBase* nsHttpConnectionMgr::FindCoalescableConnection(
     }
   }
 
+  if (!aNoHttp2 && ci->UsingProxy() && ci->EndToEndSSL() && !ci->IsWildCard() && StaticPrefs::network_http_http2_enabled() && StaticPrefs::network_http_http2_coalesce_hostnames()) {  // STEALTH-HOOK(network/coalesce)
+    CoalescingKey proxyH2Key = StealthBuildProxyH2CoalescingKey(ci);
+    conn = FindCoalescableConnectionByHashKey(ent, proxyH2Key, justKidding, aNoHttp2, true, true);
+    if (conn) {
+      LOG(("FindCoalescableConnection(%s) match conn %p on proxy H2 key %" PRIu32, ci->HashKey().get(), conn, proxyH2Key.mHash));
+      return conn;
+    }
+  }
+
   LOG(("FindCoalescableConnection(%s) no matching conn\n",
        ci->HashKey().get()));
   return nullptr;
@@ -1004,6 +1016,12 @@ void nsHttpConnectionMgr::UpdateCoalescingForNewConn(
             do_GetWeakReference(
                 static_cast<nsISupportsWeakReference*>(newConn)),
             coalescingKey.mString});
+  }
+
+  if (newConn->UsingSpdy() && ent->mConnInfo->UsingProxy() && ent->mConnInfo->EndToEndSSL() && !ent->mConnInfo->IsWildCard() && ent->AllowHttp2()) {  // STEALTH-HOOK(network/coalesce)
+    CoalescingKey proxyH2Key = StealthBuildProxyH2CoalescingKey(ent->mConnInfo);
+    mCoalescingHash.LookupOrInsertWith(proxyH2Key.mHash, [] { return std::make_unique<nsTArray<CoalescedConnection>>(1); })
+        ->AppendElement(CoalescedConnection{do_GetWeakReference(static_cast<nsISupportsWeakReference*>(newConn)), proxyH2Key.mString});
   }
 
   // this is a new connection that can be coalesced onto. hooray!

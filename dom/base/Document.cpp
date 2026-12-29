@@ -4145,7 +4145,6 @@ nsresult Document::InitCSP(nsIChannel* aChannel) {
     }
   }
 
-  if (CSP_IsBypassedFor(*this)) return NS_OK;  // STEALTH-HOOK(automation/bypass-csp)
   nsAutoCString tCspHeaderValue, tCspROHeaderValue;
 
   nsCOMPtr<nsIHttpChannel> httpChannel;

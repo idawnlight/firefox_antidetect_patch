@@ -56,6 +56,10 @@ class OffscreenCanvasDisplayHelper final {
                      const Maybe<mozilla::ipc::ActorId>& aChildId);
 
   void FlushForDisplay();
+  void StealthSyncDisplayData(const OffscreenCanvasDisplayData& aData);  // STEALTH-HOOK(fingerprint/canvas/worker-webgl-yflip)
+  static Maybe<gl::OriginPos> StealthOriginPosForContextType(CanvasContextType aType);  // STEALTH-HOOK(fingerprint/canvas/worker-webgl-yflip)
+  void StealthPrepareCompositorSurface(RefPtr<gfx::SourceSurface>& aSurface, layers::TextureFlags& aFlags, bool aHasAlpha, bool aIsAlphaPremult, gl::OriginPos aOriginPos) const;  // STEALTH-HOOK(fingerprint/canvas/worker-webgl-yflip)
+  OffscreenCanvasDisplayData StealthGetDisplayData() const;  // STEALTH-HOOK(fingerprint/canvas/worker-webgl-yflip)
 
   // While presentation is disabled, the frames the canvas draws are kept in
   // the context's own buffers instead of being handed to the compositor. The

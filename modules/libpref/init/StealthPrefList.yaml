@@ -106,9 +106,19 @@
   value: true
   mirror: always
 
+- name: zoom.stealth.audio.headless_sink_fallback
+  type: RelaxedAtomicBool
+  value: false
+  mirror: always
+
 - name: zoom.stealth.audio.output_latency_ms
   type: int32_t
   value: -1
+  mirror: always
+
+- name: zoom.stealth.audio.output_latency_frames
+  type: RelaxedAtomicInt32
+  value: 0
   mirror: always
 
 - name: zoom.stealth.audio.max_channel_count
@@ -403,6 +413,14 @@
   value: ""
   mirror: always
 
+# Draw-time per-seed WebGL vertex shader clip-space perturbation
+# (fingerprint/webgl/draw-noise). Keeps all WebGL readback paths
+# (readPixels, PBO, toDataURL, toBlob, captureStream, drawImage) byte-identical.
+- name: zoom.stealth.webgl.draw_noise
+  type: RelaxedAtomicBool
+  value: true
+  mirror: always
+
 # CSS system-ui generic family (e.g. "Segoe UI"). When set, the system-ui
 # generic resolves to exactly this family on every host. Empty = vanilla.
 - name: zoom.stealth.font.system_ui
@@ -624,6 +642,34 @@
   value: true
   mirror: always
 
+# Lock SoftwareVsyncSource ticks onto a continuous epoch + k * rate grid across
+# idle DisableVsync/EnableVsync pauses and frame overruns (timing/vsync-grid).
+- name: zoom.stealth.vsync.grid_lock
+  type: RelaxedAtomicBool
+  value: true
+  mirror: always
+
+# Suppress host HAL motion/orientation/proximity/light sensor registration and
+# event dispatch while preserving device.sensors.* prefs and WebIDL constructors
+# (fingerprint/sensors).
+- name: zoom.stealth.sensors.suppress_host
+  type: RelaxedAtomicBool
+  value: false
+  mirror: always
+
+- name: zoom.stealth.eme.declared_key_systems
+  type: DataMutexString
+  value: ""
+  mirror: always
+
+# Seed-derived Windows NT version string ("10.0.<build>.<ubr>", e.g.
+# "10.0.22631.4169"). Read by xpcom/base/StealthSystemInfo.h, nsSystemInfo,
+# TelemetryEnvironment, and UsageReporting. Empty = stock host OS reporting.
+- name: zoom.stealth.os.windows_version
+  type: DataMutexString
+  value: ""
+  mirror: always
+
 # zoom.stealth.webrtc.public_ip and zoom.stealth.webrtc.disable_ipv6 were
 # REMOVED on 2026-08-25. They were not unused: they were the SECOND source. The
 # native bridge (nr_stealth_bridge.cpp) read the pref AND the environment
@@ -633,4 +679,3 @@
 # environment, always written by both launch paths of the core. They must not
 # be reintroduced: a value that the engine can read from two places can diverge
 # between the two.
-

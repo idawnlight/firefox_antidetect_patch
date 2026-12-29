@@ -6336,6 +6336,7 @@ void WorkerPrivate::UpdateContextOptionsInternal(
 void WorkerPrivate::UpdateLanguageOverrideInternal(
     const nsCString& aLanguageOverride,
     const nsTArray<nsString>& aResolvedLanguages) {
+  StealthWorkerLanguageChangeNotifier languageChangeNotifier(this, aLanguageOverride, aResolvedLanguages);  // STEALTH-HOOK(fingerprint/locale-time/workers)
   mLoadInfo.mLanguageOverrideLocale = aLanguageOverride;
   if (aLanguageOverride.IsEmpty()) {
     mLoadInfo.mLanguageOverride.Clear();

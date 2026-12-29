@@ -38,6 +38,7 @@ UNIFIED_SOURCES += [
 ]
 UNIFIED_SOURCES += ["TestStealthCanvasProjection.cpp"]  # STEALTH-HOOK(fingerprint/canvas/noise-projection)
 UNIFIED_SOURCES += ["TestStealthWebGPUDeclaration.cpp"]  # STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
+UNIFIED_SOURCES += ["TestStealthSoftwareVsync.cpp"]  # STEALTH-HOOK(timing/vsync-grid)
 
 SOURCES += [
     "SwizzleGeneric.cpp",

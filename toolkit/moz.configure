@@ -359,6 +359,7 @@ imply_option("--enable-replace-malloc", dmd, when=compile_environment)
 # ==============================================================
 @depends(target)
 def midir_linux_support(target):
+    return False  # STEALTH-HOOK(platform/linux-compat)
     return (
         target.kernel == "Linux" and target.os != "Android" and target.cpu != "riscv64"
     )

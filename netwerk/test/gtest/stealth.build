@@ -8,6 +8,7 @@
 
 SOURCES += [
     "TestStealthIPv6Literal.cpp",
+    "TestStealthProxyNet.cpp",
     "TestStealthSessionResolver.cpp",
     "TestStealthSocksCredentials.cpp",
     "TestStealthTRRContext.cpp",

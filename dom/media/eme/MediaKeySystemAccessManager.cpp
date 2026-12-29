@@ -12,6 +12,7 @@
 #include "mozilla/Preferences.h"
 #include "mozilla/Services.h"
 #include "mozilla/StaticPrefs_media.h"
+#include "mozilla/StealthEMEKeySystems.h"  // STEALTH-HOOK(fingerprint/eme-playready)
 #include "mozilla/dom/BrowserChild.h"
 #include "mozilla/dom/Document.h"
 #include "mozilla/dom/KeySystemNames.h"
@@ -412,6 +413,7 @@ void MediaKeySystemAccessManager::RequestMediaKeySystemAccess(
       !IsPlayReadyKeySystemAndSupported(aRequest->mKeySystem) &&
       !IsWidevineExperimentKeySystemAndSupported(aRequest->mKeySystem) &&
 #endif
+      !StealthIsDeclaredKeySystem(aRequest->mKeySystem) &&  // STEALTH-HOOK(fingerprint/eme-playready)
       !IsClearkeyKeySystem(aRequest->mKeySystem)) {
     // Not to inform user, because nothing to do if the keySystem is not
     // supported.

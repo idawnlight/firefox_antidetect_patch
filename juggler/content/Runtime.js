@@ -381,6 +381,7 @@ const disallowedMessageCategories = new Set([
   'XBL Prototype Handler',
   'XBL Content Sink',
   'xbl javascript',
+  'HTML_PARSER__DOCTYPE',
 ]);
 
 class Runtime {
@@ -400,6 +401,7 @@ class Runtime {
     } else {
       this._registerConsoleServiceListener(Services);
       this._registerConsoleAPIListener(Services);
+      this._registerRealmOverrideListener(Services);
     }
     // We can't use event listener here to be compatible with Worker Global Context.
     // Use plain callbacks instead.
@@ -496,6 +498,9 @@ class Runtime {
           [Ci.nsIConsoleMessage.error]: 'error',
         };
         if (!message.hasException) {
+          if (message.isPromiseRejection) {
+            return;
+          }
           emitEvent(this.events.onConsoleMessage, {
             args: [{
               value: message.message,
@@ -550,6 +555,20 @@ class Runtime {
       Cc["@mozilla.org/systemprincipal;1"].createInstance(Ci.nsIPrincipal)
     );
     this._eventListeners.push(() => ConsoleAPIStorage.removeLogEventListener(onMessage));
+  }
+
+  _registerRealmOverrideListener(Services) {
+    if (!Services || !Services.obs || typeof Services.obs.addObserver !== 'function')
+      return;
+    const topic = 'stealth-browsing-context-realm-override-changed';
+    const observer = (_subject, _topic, data) => {
+      for (const context of this._executionContexts.values())
+        context._syncSandboxRealmOverrides(data);
+    };
+    Services.obs.addObserver(observer, topic);
+    this._eventListeners.push(() => {
+      try { Services.obs.removeObserver(observer, topic); } catch (e) {}
+    });
   }
 
   _registerWorkerConsoleHandler() {
@@ -759,6 +778,20 @@ class ExecutionContext {
     // script, an observable difference from a never-automated page. It is only
     // needed at serialization time (always post-page); build it lazily on first use.
     this._jsonStringifyObject = null;
+    // [B322] Track synced JS::Realm timezone/locale overrides on this wrapper
+    // (never as properties on contextGlobal) so steady-state evaluations cost
+    // only a string comparison while live persona/context updates immediately
+    // sync 'caller' and 'isolated'/'utility' sandboxes without losing state.
+    this._isSandbox = !!(domWindow && contextGlobal && contextGlobal !== domWindow);
+    this._lastSyncedTimezone = undefined;
+    this._lastSyncedLocale = undefined;
+    if (this._isSandbox) {
+      const initial = this._declaredRealmOverrides();
+      if (initial) {
+        this._lastSyncedTimezone = initial.timezone;
+        this._lastSyncedLocale = initial.locale;
+      }
+    }
   }
 
   // The debuggee of the serialization, resolved at first use. In the workers there is
@@ -828,7 +861,100 @@ class ExecutionContext {
     }
   }
 
+  _bypassCSPWindowUtils() {
+    const win = this._domWindow;
+    if (!win)
+      return null;
+    try {
+      if (win.docShell && win.docShell.bypassCSPEnabled &&
+          win.windowUtils &&
+          typeof win.windowUtils.jugglerEnterBypassCSPScope === 'function' &&
+          typeof win.windowUtils.jugglerLeaveBypassCSPScope === 'function') {
+        return win.windowUtils;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  _declaredRealmOverrides() {
+    const win = this._domWindow;
+    if (!win)
+      return null;
+    let top;
+    try {
+      if (typeof Cu !== 'undefined') {
+        if (typeof Cu.isDeadWrapper === 'function' && Cu.isDeadWrapper(win))
+          return null;
+        if (typeof Cu.isRemoteProxy === 'function' && Cu.isRemoteProxy(win))
+          return null;
+      }
+      const bc = win.browsingContext;
+      top = bc && bc.top;
+    } catch (e) {
+      return null;
+    }
+    if (!top)
+      return null;
+    let timezone = '';
+    let language = '';
+    try {
+      timezone = top.timezoneOverride || '';
+      language = top.languageOverride || '';
+    } catch (e) {
+      return null;
+    }
+    if (!timezone) {
+      try {
+        if (typeof Services !== 'undefined' && Services.prefs &&
+            typeof Services.prefs.getStringPref === 'function')
+          timezone = Services.prefs.getStringPref('juggler.timezone.override', '');
+      } catch (e) {}
+    }
+    if (!language) {
+      try {
+        if (typeof Services !== 'undefined' && Services.prefs &&
+            typeof Services.prefs.getStringPref === 'function')
+          language = Services.prefs.getStringPref('juggler.locale.override', '');
+      } catch (e) {}
+    }
+    const comma = language.indexOf(',');
+    const locale = (comma >= 0 ? language.slice(0, comma) : language).trim();
+    return { topId: top.id, timezone, locale };
+  }
+
+  _syncSandboxRealmOverrides(targetTopId = undefined) {
+    if (!this._isSandbox)
+      return;
+    const current = this._declaredRealmOverrides();
+    if (!current)
+      return;
+    if (targetTopId !== undefined && targetTopId !== null && targetTopId !== '' &&
+        String(current.topId) !== String(targetTopId))
+      return;
+    if (current.timezone !== this._lastSyncedTimezone) {
+      if (typeof Cu !== 'undefined' && typeof Cu.setSandboxTimezoneOverride === 'function') {
+        try {
+          Cu.setSandboxTimezoneOverride(this._contextGlobal, current.timezone || null);
+          this._lastSyncedTimezone = current.timezone;
+        } catch (e) {}
+      } else {
+        this._lastSyncedTimezone = current.timezone;
+      }
+    }
+    if (current.locale !== this._lastSyncedLocale) {
+      if (typeof Cu !== 'undefined' && typeof Cu.setSandboxLocaleOverride === 'function') {
+        try {
+          Cu.setSandboxLocaleOverride(this._contextGlobal, current.locale || null);
+          this._lastSyncedLocale = current.locale;
+        } catch (e) {}
+      } else {
+        this._lastSyncedLocale = current.locale;
+      }
+    }
+  }
+
   async evaluateScript(script, exceptionDetails = {}) {
+    this._syncSandboxRealmOverrides();
 
     // Stealth: skip user gesture activation so content can't detect automation
     // via navigator.userActivation.isActive/hasBeenActive after evaluate.
@@ -840,8 +966,20 @@ class ExecutionContext {
     if (allowUserGesture && this._domWindow && this._domWindow.document)
       this._domWindow.document.notifyUserGestureActivation();
 
-    let {success, obj} = this._getResult(this._debuggee.executeInGlobal(script), exceptionDetails);
-    userInputHelper && userInputHelper.destruct();
+    const bypassUtils = this._bypassCSPWindowUtils();
+    let scopeToken = 0;
+    let result;
+    try {
+      if (bypassUtils)
+        scopeToken = bypassUtils.jugglerEnterBypassCSPScope();
+      result = this._getResult(this._debuggee.executeInGlobal(script), exceptionDetails);
+    } finally {
+      if (bypassUtils) {
+        try { bypassUtils.jugglerLeaveBypassCSPScope(scopeToken); } catch (e) {}
+      }
+      userInputHelper && userInputHelper.destruct();
+    }
+    let {success, obj} = result;
     if (!success)
       return null;
     if (obj && obj.isPromise) {
@@ -854,15 +992,25 @@ class ExecutionContext {
   }
 
   evaluateScriptSafely(script) {
+    this._syncSandboxRealmOverrides();
 
+    const bypassUtils = this._bypassCSPWindowUtils();
+    let scopeToken = 0;
     try {
+      if (bypassUtils)
+        scopeToken = bypassUtils.jugglerEnterBypassCSPScope();
       this._debuggee.executeInGlobal(script);
     } catch (e) {
       dump(`WARNING: ${e.message}\n${e.stack}\n`);
+    } finally {
+      if (bypassUtils) {
+        try { bypassUtils.jugglerLeaveBypassCSPScope(scopeToken); } catch (e) {}
+      }
     }
   }
 
   async evaluateFunction(functionText, args, exceptionDetails = {}) {
+    this._syncSandboxRealmOverrides();
 
     const funEvaluation = this._getResult(this._debuggee.executeInGlobal('(' + functionText + ')'), exceptionDetails);
     if (!funEvaluation.success)
@@ -889,8 +1037,20 @@ class ExecutionContext {
     const userInputHelper = (allowUserGesture2 && this._domWindow) ? this._domWindow.windowUtils.setHandlingUserInput(true) : null;
     if (allowUserGesture2 && this._domWindow && this._domWindow.document)
       this._domWindow.document.notifyUserGestureActivation();
-    let {success, obj} = this._getResult(funEvaluation.obj.apply(null, args), exceptionDetails);
-    userInputHelper && userInputHelper.destruct();
+    const bypassUtils = this._bypassCSPWindowUtils();
+    let scopeToken = 0;
+    let result;
+    try {
+      if (bypassUtils)
+        scopeToken = bypassUtils.jugglerEnterBypassCSPScope();
+      result = this._getResult(funEvaluation.obj.apply(null, args), exceptionDetails);
+    } finally {
+      if (bypassUtils) {
+        try { bypassUtils.jugglerLeaveBypassCSPScope(scopeToken); } catch (e) {}
+      }
+      userInputHelper && userInputHelper.destruct();
+    }
+    let {success, obj} = result;
     if (!success)
       return null;
     if (obj && obj.isPromise) {

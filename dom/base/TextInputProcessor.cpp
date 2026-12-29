@@ -803,7 +803,7 @@ nsresult TextInputProcessor::CommitCompositionInternal(
       return NS_OK;
     }
     nsEventStatus status = nsEventStatus_eIgnore;
-    rv = kungFuDeathGrip->CommitComposition(status, aCommitString);
+    rv = StealthCommitComposition(kungFuDeathGrip.get(), status, aCommitString);  // STEALTH-HOOK(fingerprint/input/event-birth)
     if (aSucceeded) {
       *aSucceeded = status != nsEventStatus_eConsumeNoDefault;
     }

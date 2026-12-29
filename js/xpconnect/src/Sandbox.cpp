@@ -1400,6 +1400,7 @@ nsresult xpc::CreateSandboxObject(JSContext* cx, MutableHandleValue vp,
       }
     }
   }
+  mozilla::StealthApplySandboxRealmOverrides(isSystemPrincipal, obj, windowOfProto, realmOptions);  // STEALTH-HOOK(fingerprint/locale-time/timezone)
 
   const JSClass* clasp = &SandboxClass;
 

@@ -14,6 +14,7 @@
 #include "mozilla/Preferences.h"
 #include "mozilla/Services.h"
 #include "mozilla/StaticPrefs_media.h"
+#include "mozilla/StealthEMEKeySystems.h"  // STEALTH-HOOK(fingerprint/eme-playready)
 #include "mozilla/dom/Document.h"
 #include "mozilla/dom/KeySystemNames.h"
 #include "mozilla/dom/MediaKeySession.h"
@@ -197,6 +198,7 @@ MediaKeySystemStatus MediaKeySystemAccess::GetKeySystemStatus(
     return EnsureCDMInstalled(keySystem, SecureLevel::Hardware, aOutMessage);
   }
 #endif
+  if (StealthIsDeclaredKeySystem(keySystem)) return MediaKeySystemStatus::Available;  // STEALTH-HOOK(fingerprint/eme-playready)
 
   return MediaKeySystemStatus::Cdm_not_supported;
 }
@@ -232,6 +234,7 @@ static KeySystemConfig::EMECodecString ToEMEAPICodecString(
     return KeySystemConfig::EME_CODEC_HEVC;
   }
 #endif
+  if (StealthHasDeclaredKeySystems() && IsH265CodecString(aCodec)) return KeySystemConfig::EME_CODEC_HEVC;  // STEALTH-HOOK(fingerprint/eme-playready)
   return ""_ns;
 }
 
@@ -414,6 +417,7 @@ GetSupportedKeySystemConfigs(const nsAString& aKeySystem,
     }
   }
 #endif
+  StealthAppendDeclaredKeySystemRequest(aKeySystem, aIsHardwareDecryption, aIsPrivateBrowsing, requests);  // STEALTH-HOOK(fingerprint/eme-playready)
   return KeySystemConfig::CreateKeySystemConfigs(requests);
 }
 
@@ -685,8 +689,7 @@ static Sequence<MediaKeySystemMediaCapability> GetSupportedCapabilities(
     // and subtype names are case-insensitive."'. We're using
     // nsContentTypeParser and that is case-insensitive and converts all its
     // parameter outputs to lower case.)
-    const bool supportedInMP4 =
-        MP4Decoder::IsSupportedType(containerType, aDiagnostics);
+    const bool supportedInMP4 = MP4Decoder::IsSupportedType(containerType, aDiagnostics) || StealthIsDeclaredMP4Container(aKeySystem.mKeySystem, containerType);  // STEALTH-HOOK(fingerprint/eme-playready)
     if (supportedInMP4 && !aKeySystem.mMP4.IsSupported()) {
       EME_LOG(
           "MediaKeySystemConfiguration (label='{}') "

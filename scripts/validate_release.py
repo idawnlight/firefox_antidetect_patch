@@ -420,7 +420,10 @@ def assert_windows_runtime_is_shipped(tree: Path) -> None:
 RETAIL_MAR_CHANNELS = b"ACCEPTED_MAR_CHANNEL_IDS=firefox-mozilla-release"
 #: The calls that keep an answer of the update server from being acted on, as
 #: UpdateService.sys.mjs carries them (toolkit/mozapps/update/StealthUpdate.sys.mjs).
-UPDATE_REFUSALS = (b"StealthUpdate.noneOffered(", b"StealthUpdate.refusesDownload(")
+UPDATE_REFUSALS = (
+    (b"StealthUpdate.noneOffered(", b"StealthNoneOffered("),
+    (b"StealthUpdate.refusesDownload(",),
+)
 
 
 def assert_updater_is_retails(tree: Path) -> None:
@@ -474,7 +477,11 @@ def assert_updater_is_retails(tree: Path) -> None:
     if not services:
         problems.append("no UpdateService.sys.mjs in the package")
     for where, body in services:
-        missing = [c.decode() for c in UPDATE_REFUSALS if c not in body]
+        missing = [
+            "/".join(c.decode() for c in group)
+            for group in UPDATE_REFUSALS
+            if not any(c in body for c in group)
+        ]
         if missing:
             problems.append(f"{where} lacks {', '.join(missing)}: an offered "
                             "update would be downloaded and applied")
@@ -683,6 +690,11 @@ def _selftest() -> int:
     #: (name, factory, must_raise)
     cases = [
         ("the retail's updater, refusals inside omni.ja", lambda: updtree(), False),
+        ("the retail's updater with StealthNoneOffered spelling inside omni.ja",
+         lambda: updtree(
+             service=b"x = StealthNoneOffered(u); if (StealthUpdate.refusesDownload()) {}"
+         ),
+         False),
         ("the linux layout: a bare updater, loose modules",
          lambda: updtree(binary="updater", where="loose"), False),
         # A real Windows package ships two archives; the module can be in either.

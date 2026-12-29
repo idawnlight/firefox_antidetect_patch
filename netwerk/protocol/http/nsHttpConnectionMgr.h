@@ -227,6 +227,7 @@ class nsHttpConnectionMgr final : public HttpConnectionMgrShell,
 
  protected:
   friend class ConnectionEntry;
+  friend struct StealthProxyNetAccess;  // STEALTH-HOOK(network/coalesce)
   void IncrementActiveConnCount();
   void DecrementActiveConnCount(HttpConnectionBase*);
 
@@ -335,7 +336,8 @@ class nsHttpConnectionMgr final : public HttpConnectionMgrShell,
                                                 bool aNoHttp3);
   HttpConnectionBase* FindCoalescableConnectionByHashKey(
       ConnectionEntry* ent, const CoalescingKey& key, bool justKidding,
-      bool aNoHttp2, bool aNoHttp3);
+      bool aNoHttp2, bool aNoHttp3,
+      bool aCheckProxyAddressIntersection = false);  // STEALTH-HOOK(network/coalesce)
   void UpdateCoalescingForNewConn(HttpConnectionBase* conn,
                                   ConnectionEntry* ent, bool aNoHttp3);
 

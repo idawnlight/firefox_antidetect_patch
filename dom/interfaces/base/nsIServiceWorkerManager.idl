@@ -319,6 +319,8 @@ interface nsIServiceWorkerManager : nsISupports
   void addListener(in nsIServiceWorkerManagerListener aListener);
 
   void removeListener(in nsIServiceWorkerManagerListener aListener);
+  void stealthUpdateLanguageOverrideForUserContext(in unsigned long aUserContextId, in ACString aLanguageOverride);  // STEALTH-HOOK(fingerprint/locale-time/workers)
+  void stealthUpdateTimezoneOverrideForUserContext(in unsigned long aUserContextId, in AString aTimezoneOverride);  // STEALTH-HOOK(fingerprint/locale-time/workers)
 };
 
 %{ C++

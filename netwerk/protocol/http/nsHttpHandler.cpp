@@ -14,6 +14,7 @@
 #include "SerializedLoadContext.h"
 #include "TRRServiceChannel.h"
 #include "Tickler.h"
+#include "StealthHttp3Socks.h"  // STEALTH-HOOK(network/preconnect)
 #include "mozilla/AntiTrackingRedirectHeuristic.h"
 #include "mozilla/AppShutdown.h"
 #include "mozilla/Base64.h"
@@ -2433,7 +2434,8 @@ nsHttpHandler::Observe(nsISupports* subject, const char* topic,
 nsresult nsHttpHandler::SpeculativeConnectInternal(
     nsIURI* aURI, nsIPrincipal* aPrincipal,
     Maybe<OriginAttributes>&& aOriginAttributes,
-    nsIInterfaceRequestor* aCallbacks, bool anonymous) {
+    nsIInterfaceRequestor* aCallbacks, bool anonymous,
+    nsIProxyInfo* aProxyInfo) {  // STEALTH-HOOK(network/preconnect)
   if (IsNeckoChild()) {
     nsCOMPtr<nsILoadContext> loadContext = do_GetInterface(aCallbacks);
 
@@ -2510,18 +2512,21 @@ nsresult nsHttpHandler::SpeculativeConnectInternal(
   nsAutoCString username;
   aURI->GetUsername(username);
 
+  nsCOMPtr<nsProxyInfo> proxyInfo = do_QueryInterface(aProxyInfo);  // STEALTH-HOOK(network/preconnect)
+  if (aProxyInfo && !proxyInfo) { return NS_ERROR_FAILURE; }  // STEALTH-HOOK(network/preconnect)
+  bool http3Allowed = !proxyInfo || proxyInfo->IsDirect() || StealthSocksProxyIsHttp3Capable(proxyInfo, proxyInfo->IsHttp3Proxy());  // STEALTH-HOOK(network/preconnect)
   RefPtr<AltSvcMapping> mapping;
-  if (username.IsEmpty()) {
+  if (username.IsEmpty() && AltSvcMapping::AcceptableProxy(proxyInfo)) {  // STEALTH-HOOK(network/preconnect)
     mapping = gHttpHandler->GetAltServiceMapping(
         scheme, host, port, originAttributes.IsPrivateBrowsing(),
-        originAttributes, true, true);
+        originAttributes, true, http3Allowed);
   }
 
   RefPtr<nsHttpConnectionInfo> ci;
   if (mapping) {
-    mapping->GetConnectionInfo(getter_AddRefs(ci), nullptr, originAttributes);
+    mapping->GetConnectionInfo(getter_AddRefs(ci), proxyInfo, originAttributes);
   } else {
-    ci = new nsHttpConnectionInfo(host, port, ""_ns, username, nullptr,
+    ci = new nsHttpConnectionInfo(host, port, ""_ns, username, proxyInfo,
                                   originAttributes, aURI->SchemeIs("https"));
   }
   ci = ci->Mutate()
@@ -2552,8 +2557,8 @@ nsresult nsHttpHandler::SpeculativeConnectInternal(
     }
   }
 
-  bool fetchHTTPSRR = EchConfigEnabled();
-  if (StaticPrefs::network_http_happy_eyeballs_enabled()) {
+  bool fetchHTTPSRR = EchConfigEnabled() && !ci->UsingProxy();  // STEALTH-HOOK(network/ech)
+  if (StaticPrefs::network_http_happy_eyeballs_enabled() && (!ci->UsingProxy() || StaticPrefs::network_http_happy_eyeballs_proxy_enabled())) {  // STEALTH-HOOK(network/preconnect)
     ci = ci->Mutate().SetHappyEyeballsEnabled(true).Finalize();
     // When HE is enabled, HTTPS RR lookups are handled by
     // HappyEyeballsConnectionAttempt.
@@ -2562,7 +2567,17 @@ nsresult nsHttpHandler::SpeculativeConnectInternal(
 
   LOG(("MaybeSpeculativeConnectWithHTTPSRR for ci=%s", ci->HashKey().get()));
   // When ech is enabled, always do speculative connect with HTTPS RR.
-  return MaybeSpeculativeConnectWithHTTPSRR(ci, aCallbacks, 0, fetchHTTPSRR);
+  return MaybeSpeculativeConnectWithHTTPSRR(ci, aCallbacks, http3Allowed ? 0 : NS_HTTP_DISALLOW_HTTP3, fetchHTTPSRR);  // STEALTH-HOOK(network/preconnect)
+}
+
+nsresult nsHttpHandler::SpeculativeConnectWithProxy(
+    nsIURI* aURI, nsIPrincipal* aPrincipal,
+    Maybe<OriginAttributes>&& aOriginAttributes,
+    nsIInterfaceRequestor* aCallbacks, bool aAnonymous,
+    nsIProxyInfo* aProxyInfo) {  // STEALTH-HOOK(network/preconnect)
+  return SpeculativeConnectInternal(aURI, aPrincipal,
+                                    std::move(aOriginAttributes), aCallbacks,
+                                    aAnonymous, aProxyInfo);
 }
 
 nsresult nsHttpHandler::SpeculativeConnect(nsHttpConnectionInfo* ci,

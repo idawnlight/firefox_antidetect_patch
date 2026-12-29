@@ -10,10 +10,13 @@
 #include "mozilla/Attributes.h"
 #include "nsString.h"
 #include "nsStringFwd.h"
+#include "nsTArray.h"
 #include "prtime.h"
 
 class nsAtom;
 class nsDocShell;
+class nsGlobalWindowInner;
+class nsPIDOMWindowInner;
 
 namespace JS {
 class RealmOptions;
@@ -23,6 +26,7 @@ namespace mozilla::dom {
 
 class BrowsingContext;
 class Document;
+class Navigator;
 
 /**
  * STEALTHFOX (firefox-50): the ONE reader of the time zone and the language a
@@ -250,6 +254,30 @@ void StealthDocumentContainerSet(Document* aDocument, nsDocShell* aContainer);
 // already styled, flushes its font cache and restyles it, as a change of
 // charset does (nsPresContext::DocumentCharSetChanged). Main thread only.
 void RefreshDocumentLanguage(Document* aDocument);
+
+// True when this window's top BrowsingContext carries an explicit/seeded
+// LanguageOverride, so intl.accept_languages pref changes must not fire a
+// duplicate languagechange event (BrowsingContext::DidSet handles it).
+bool StealthWindowFollowsLanguageOverride(const nsGlobalWindowInner* aWindow);
+
+// Snapshots the window's previously resolved navigator.languages BEFORE
+// ClearLanguageCache(), without consulting juggler.locale.override when
+// aOldOverride is empty (the pref may already hold the new persona's locale).
+void StealthSnapshotWindowLanguages(Navigator* aNavigator,
+                                    const nsCString& aOldOverride,
+                                    nsTArray<nsString>& aOutLanguages);
+
+// Dispatches a single trusted `languagechange` event on aWindow when the
+// effective resolved languages changed from aOldLanguages to aNewLanguage.
+void StealthDispatchWindowLanguageChange(
+    nsPIDOMWindowInner* aWindow, const nsTArray<nsString>& aOldLanguages,
+    const nsCString& aNewLanguage);
+
+// Asynchronously notifies chrome observers (e.g. Juggler Runtime in content
+// processes) when a content BrowsingContext's timezone or language override
+// changed so cached sandboxes can re-sync their JS::Realm overrides without
+// re-entrancy inside BrowsingContext::DidSet. Main thread only.
+void StealthNotifyRealmOverrideChanged(BrowsingContext* aContext);
 
 }  // namespace mozilla::dom
 

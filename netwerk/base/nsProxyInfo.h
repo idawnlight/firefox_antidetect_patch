@@ -62,6 +62,7 @@ class nsProxyInfo final : public nsIProxyInfo {
 
   already_AddRefed<nsProxyInfo> CloneProxyInfoWithNewResolveFlags(
       uint32_t aResolveFlags);
+  already_AddRefed<nsProxyInfo> CloneWithExtraFlags(uint32_t aExtraFlags);  // STEALTH-HOOK(network/doh-fallback)
 
   already_AddRefed<nsProxyInfo> CreateFallbackProxyInfo();
 

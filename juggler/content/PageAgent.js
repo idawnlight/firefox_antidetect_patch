@@ -34,6 +34,39 @@ const helper = new Helper();
 // typing or picking, and so take `setUserInput`.
 const kUserValueTypes = new Set(['number', 'date', 'time', 'datetime-local', 'month', 'week', 'color', 'range']);
 
+// HTML Living Standard JavaScript MIME type essence values.
+const kJavaScriptMimeTypes = new Set([
+  'application/ecmascript',
+  'application/javascript',
+  'application/x-ecmascript',
+  'application/x-javascript',
+  'text/ecmascript',
+  'text/javascript',
+  'text/javascript1.0',
+  'text/javascript1.1',
+  'text/javascript1.2',
+  'text/javascript1.3',
+  'text/javascript1.4',
+  'text/javascript1.5',
+  'text/jscript',
+  'text/livescript',
+  'text/x-ecmascript',
+  'text/x-javascript',
+]);
+
+function normalizeScriptType(type) {
+  if (type === undefined || type === null)
+    return '';
+  return String(type).trim().split(';')[0].trim().toLowerCase();
+}
+
+function isDataBlockScriptType(type) {
+  const normalized = normalizeScriptType(type);
+  if (!normalized || normalized === 'module' || normalized === 'importmap' || normalized === 'speculationrules')
+    return false;
+  return !kJavaScriptMimeTypes.has(normalized);
+}
+
 class WorkerData {
   constructor(pageAgent, browserChannel, worker) {
     this._workerRuntime = worker.channel().connect('runtime');
@@ -197,6 +230,8 @@ export class PageAgent {
         // Answered at once, with nothing: the answer leaves after what this end had queued (PageHandler._confirmCut, _holdLoadBehindBarrier).
         barrier: () => undefined,
         adoptNode: this._adoptNode.bind(this),
+        addScriptTag: this._addScriptTag.bind(this),
+        addStyleTag: this._addStyleTag.bind(this),
         describeNode: this._describeNode.bind(this),
         frameName: this._frameName.bind(this),
         frameBoxTransform: this._frameBoxTransform.bind(this),
@@ -212,6 +247,7 @@ export class PageAgent {
         setUserInput: this._setUserInput.bind(this),
         selectOptions: this._selectOptions.bind(this),
         effectiveZoom: this._effectiveZoom.bind(this),
+        forceRepaint: this._forceRepaint.bind(this),
         evaluate: this._runtime.evaluate.bind(this._runtime),
         callFunction: this._runtime.callFunction.bind(this._runtime),
         getObjectProperties: this._runtime.getObjectProperties.bind(this._runtime),
@@ -576,6 +612,145 @@ export class PageAgent {
     return { remoteObject: context.rawValueToRemoteObject(unsafeObject) };
   }
 
+  _wrapInjectedElement(frame, element, executionContextId) {
+    const context = executionContextId
+      ? this._runtime.findExecutionContext(executionContextId)
+      : (typeof frame.mainExecutionContext === 'function' ? frame.mainExecutionContext() : null);
+    if (!context)
+      return {};
+    const remoteObject = context.rawValueToRemoteObject(element);
+    return {
+      objectId: remoteObject ? remoteObject.objectId : undefined,
+      remoteObject,
+    };
+  }
+
+  _withBypassCSPScope(win, fn) {
+    const bypass = !!(win && win.docShell && win.docShell.bypassCSPEnabled);
+    const utils = bypass && win.windowUtils &&
+        typeof win.windowUtils.jugglerEnterBypassCSPScope === 'function' &&
+        typeof win.windowUtils.jugglerLeaveBypassCSPScope === 'function'
+      ? win.windowUtils
+      : null;
+    let scopeToken = 0;
+    try {
+      if (utils)
+        scopeToken = utils.jugglerEnterBypassCSPScope();
+      return fn(bypass);
+    } finally {
+      if (utils) {
+        try { utils.jugglerLeaveBypassCSPScope(scopeToken); } catch (e) {}
+      }
+    }
+  }
+
+  async _addScriptTag({frameId, url, content, type, executionContextId}) {
+    if (url === undefined && content === undefined)
+      throw new Error('addScriptTag requires either url or content');
+    const normalizedType = normalizeScriptType(type);
+    if (normalizedType === 'importmap')
+      throw new Error('addScriptTag refuses type="importmap"');
+
+    const frame = this._frameTree.frame(frameId);
+    if (!frame)
+      throw new Error('Failed to find frame with id = ' + frameId);
+    const win = frame.domWindow();
+    const doc = win && win.document;
+    const container = doc && (doc.head || doc.documentElement);
+    if (!container)
+      throw new Error('Frame has no document container');
+
+    const el = doc.createElement('script');
+    if (type !== undefined && type !== null && String(type) !== '')
+      el.type = String(type);
+
+    if (isDataBlockScriptType(type)) {
+      if (content !== undefined)
+        el.textContent = content;
+      else if (url !== undefined)
+        el.src = url;
+      container.appendChild(el);
+      return this._wrapInjectedElement(frame, el, executionContextId);
+    }
+
+    const bypass = !!(win.docShell && win.docShell.bypassCSPEnabled);
+    if (bypass && normalizedType !== 'importmap' &&
+        win.windowUtils && typeof win.windowUtils.jugglerMarkBypassCSPElement === 'function') {
+      win.windowUtils.jugglerMarkBypassCSPElement(el);
+    }
+
+    if (url !== undefined) {
+      el.src = url;
+      const loaded = new Promise((resolve, reject) => {
+        const cleanup = () => {
+          el.removeEventListener('load', onLoad);
+          el.removeEventListener('error', onError);
+        };
+        const onLoad = () => { cleanup(); resolve(); };
+        const onError = () => { cleanup(); reject(new Error('Failed to load script: ' + url)); };
+        el.addEventListener('load', onLoad, { once: true });
+        el.addEventListener('error', onError, { once: true });
+      });
+      this._withBypassCSPScope(win, () => {
+        container.appendChild(el);
+      });
+      await loaded;
+    } else {
+      el.textContent = content;
+      this._withBypassCSPScope(win, () => {
+        container.appendChild(el);
+      });
+    }
+    return this._wrapInjectedElement(frame, el, executionContextId);
+  }
+
+  async _addStyleTag({frameId, url, content, executionContextId}) {
+    if (url === undefined && content === undefined)
+      throw new Error('addStyleTag requires either url or content');
+    const frame = this._frameTree.frame(frameId);
+    if (!frame)
+      throw new Error('Failed to find frame with id = ' + frameId);
+    const win = frame.domWindow();
+    const doc = win && win.document;
+    const container = doc && (doc.head || doc.documentElement);
+    if (!container)
+      throw new Error('Frame has no document container');
+
+    const bypass = !!(win.docShell && win.docShell.bypassCSPEnabled);
+    let el;
+    if (url !== undefined) {
+      el = doc.createElement('link');
+      el.rel = 'stylesheet';
+      el.href = url;
+      if (bypass && win.windowUtils && typeof win.windowUtils.jugglerMarkBypassCSPElement === 'function')
+        win.windowUtils.jugglerMarkBypassCSPElement(el);
+      const loaded = new Promise((resolve, reject) => {
+        const cleanup = () => {
+          el.removeEventListener('load', onLoad);
+          el.removeEventListener('error', onError);
+        };
+        const onLoad = () => { cleanup(); resolve(); };
+        const onError = () => { cleanup(); reject(new Error('Failed to load stylesheet: ' + url)); };
+        el.addEventListener('load', onLoad, { once: true });
+        el.addEventListener('error', onError, { once: true });
+      });
+      this._withBypassCSPScope(win, () => {
+        container.appendChild(el);
+      });
+      await loaded;
+    } else {
+      el = doc.createElement('style');
+      el.type = 'text/css';
+      el.textContent = content;
+      if (bypass && win.windowUtils && typeof win.windowUtils.jugglerMarkBypassCSPElement === 'function')
+        win.windowUtils.jugglerMarkBypassCSPElement(el);
+      this._withBypassCSPScope(win, () => {
+        container.appendChild(el);
+      });
+    }
+    return this._wrapInjectedElement(frame, el, executionContextId);
+  }
+
   /**
    * The element behind `objectId`, as the Xray this chrome code must hold.
    *
@@ -801,12 +976,27 @@ export class PageAgent {
     return { zoom: viewer.deviceFullZoomForTest };
   }
 
+  async _forceRepaint() {
+    const win = this._frameTree.mainFrame()?.domWindow();
+    if (!win || win.closed)
+      return;
+    await new Promise(resolve => {
+      win.requestAnimationFrame(() => {
+        if (win.closed) {
+          resolve();
+          return;
+        }
+        win.requestAnimationFrame(() => resolve());
+      });
+    });
+  }
+
   // The quads of a node in the document of the fragment root of THIS process, with the root's frame id and
   // the size of its viewport: what the parent needs to carry them across a process boundary
   // (PageHandler['Page.getContentQuads']). For the main root the fragment root is the top document: the
   // numbers are those of the page. Everything between the node and the root, however many frames of this
   // process, is one layout call, transforms included.
-  _getFrameQuads({objectId, frameId}) {
+  _getFrameQuads({objectId, frameId, box}) {
     const frame = this._frameTree.frame(frameId);
     if (!frame)
       throw new Error('Failed to find frame with id = ' + frameId);
@@ -815,7 +1005,7 @@ export class PageAgent {
       throw new Error('RemoteObject is not a node');
     const rootFrame = this._frameTree.mainFrame();
     const win = rootFrame.domWindow();
-    const quads = unsafeObject.getBoxQuads({relativeTo: win.document}).map(quad => {
+    const quads = unsafeObject.getBoxQuads({box: box || 'border', relativeTo: win.document}).map(quad => {
       return {
         p1: {x: quad.p1.x, y: quad.p1.y},
         p2: {x: quad.p2.x, y: quad.p2.y},
@@ -924,13 +1114,43 @@ export class PageAgent {
     const win = element.ownerDocument.defaultView;
     // ONLY IF NEEDED, as upstream (WhenToScroll::IfNotFullyVisible): what is in
     // full view is left where it is, or every click would move the page.
-    if (insideViewports(wanted, win))
+    if (insideViewports(wanted, win, element))
       return;
     element.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'});
     if (!rect)
       return;
     // The element is centred; a rect of an element larger than the viewport
     // may still be out of it, and its frame's viewport then centres the rect.
+    const doc = element.ownerDocument;
+    const rootEl = doc && doc.documentElement;
+    const scrollingEl = doc && doc.scrollingElement;
+    for (let anc = parentAcrossShadow(element); anc; anc = parentAcrossShadow(anc)) {
+      if (anc === rootEl || anc === scrollingEl)
+        continue;
+      const style = win.getComputedStyle(anc);
+      if (!style || style.display === 'contents')
+        continue;
+      const clipX = CLIP_OVERFLOW.has(style.overflowX);
+      const clipY = CLIP_OVERFLOW.has(style.overflowY);
+      if (!clipX && !clipY)
+        continue;
+      const cur = nodeBox(unsafeObject);
+      if (!cur)
+        break;
+      const t = {
+        left: cur.left + rect.x, top: cur.top + rect.y,
+        right: cur.left + rect.x + rect.width, bottom: cur.top + rect.y + rect.height,
+      };
+      const b = anc.getBoundingClientRect();
+      const clipLeft = b.left + (anc.clientLeft || 0);
+      const clipTop = b.top + (anc.clientTop || 0);
+      const dx = clipX && (t.left < clipLeft - 0.5 || t.right > clipLeft + anc.clientWidth + 0.5)
+        ? (t.left + t.right) / 2 - (clipLeft + anc.clientWidth / 2) : 0;
+      const dy = clipY && (t.top < clipTop - 0.5 || t.bottom > clipTop + anc.clientHeight + 0.5)
+        ? (t.top + t.bottom) / 2 - (clipTop + anc.clientHeight / 2) : 0;
+      if ((dx || dy) && typeof anc.scrollBy === 'function')
+        anc.scrollBy({left: dx, top: dy, behavior: 'instant'});
+    }
     const after = nodeBox(unsafeObject);
     const target = {
       left: after.left + rect.x, top: after.top + rect.y,
@@ -988,8 +1208,7 @@ export class PageAgent {
     try {
       if (ticket.mustWait())
         await ticket.due();
-      if (ticket.tagged)
-        born = ticket.latency();
+      born = ticket.latency();
     } finally {
       ticket.release();
     }
@@ -1183,17 +1402,25 @@ export class PageAgent {
   }
 
 
-  async _insertText({text}) {
-    // No stroke and no plan, but the text comes in its place among the keys: never before a key that waits.
-    const ticket = this._inputGate().enter();
+  async _insertText({text, latency, stroke, at}) {
+    const frame = this._frameTree.mainFrame();
+    const tip = frame.textInputProcessor();
+    const pageId = frame.domWindow().browsingContext.top.id;
+    const ticket = this._inputGate().enter({stroke, at, latency});
+    let born = 0;
     try {
       if (ticket.mustWait())
         await ticket.due();
+      born = ticket.latency();
     } finally {
       ticket.release();
     }
-    const frame = this._frameTree.mainFrame();
-    frame.textInputProcessor().commitCompositionWith(text);
+    try {
+      tip.setNextKeyLatency(born, pageId);
+      tip.commitCompositionWith(text);
+    } finally {
+      tip.setNextKeyLatency(0);
+    }
   }
 }
 
@@ -1228,13 +1455,59 @@ function insideViewport(r, win) {
   return r.left >= 0 && r.top >= 0 && r.right <= vw && r.bottom <= vh;
 }
 
+const CLIP_OVERFLOW = new Set(['auto', 'scroll', 'hidden', 'clip']);
+
+function parentAcrossShadow(el) {
+  if (el.assignedSlot)
+    return el.assignedSlot;
+  if (el.parentElement)
+    return el.parentElement;
+  const root = typeof el.getRootNode === 'function' ? el.getRootNode() : null;
+  return root && root !== el.ownerDocument && root.host ? root.host : null;
+}
+
+function insideClipAncestors(r, element, win) {
+  if (!element)
+    return true;
+  const doc = element.ownerDocument;
+  const rootEl = doc && doc.documentElement;
+  const scrollingEl = doc && doc.scrollingElement;
+  const EPS = 0.5;
+  for (let anc = parentAcrossShadow(element); anc; anc = parentAcrossShadow(anc)) {
+    if (anc === rootEl || anc === scrollingEl)
+      continue;
+    const style = win.getComputedStyle(anc);
+    if (!style || style.display === 'contents')
+      continue;
+    const clipX = CLIP_OVERFLOW.has(style.overflowX);
+    const clipY = CLIP_OVERFLOW.has(style.overflowY);
+    if (!clipX && !clipY)
+      continue;
+    const b = anc.getBoundingClientRect();
+    if (clipX) {
+      const clipLeft = b.left + (anc.clientLeft || 0);
+      const clipRight = clipLeft + anc.clientWidth;
+      if (r.left < clipLeft - EPS || r.right > clipRight + EPS)
+        return false;
+    }
+    if (clipY) {
+      const clipTop = b.top + (anc.clientTop || 0);
+      const clipBottom = clipTop + anc.clientHeight;
+      if (r.top < clipTop - EPS || r.bottom > clipBottom + EPS)
+        return false;
+    }
+  }
+  return true;
+}
+
 // In full view in its frame, and that frame's box in its parent's, up to the
 // top. A parent this process cannot read (another process) cannot be judged,
 // so the answer is no and the caller scrolls: scrollIntoView moves every
 // ancestor frame too.
-function insideViewports(r, win) {
+function insideViewports(r, win, element) {
   let w = win;
-  while (insideViewport(r, w)) {
+  let el = element || null;
+  while (insideViewport(r, w) && insideClipAncestors(r, el, w)) {
     if (w === w.top)
       return true;
     const owner = w.frameElement;
@@ -1244,6 +1517,7 @@ function insideViewports(r, win) {
     const dx = f.left + owner.clientLeft;
     const dy = f.top + owner.clientTop;
     r = { left: r.left + dx, top: r.top + dy, right: r.right + dx, bottom: r.bottom + dy };
+    el = owner;
     w = w.parent;
   }
   return false;

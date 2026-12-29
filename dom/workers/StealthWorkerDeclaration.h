@@ -7,14 +7,19 @@
 #define mozilla_dom_StealthWorkerDeclaration_h
 
 #include "MainThreadUtils.h"
+#include "RuntimeService.h"
 #include "js/RealmOptions.h"  // JS::SetRealmLocaleOverride
 #include "js/TypeDecls.h"
 #include "mozilla/Assertions.h"
 #include "mozilla/Attributes.h"
+#include "mozilla/dom/Event.h"
 #include "mozilla/dom/Navigator.h"
 #include "mozilla/dom/WorkerLoadInfo.h"
+#include "mozilla/dom/WorkerNavigator.h"
 #include "mozilla/dom/WorkerPrivate.h"
+#include "mozilla/dom/WorkerScope.h"
 #include "mozilla/intl/StealthSessionPrefs.h"
+#include "nsContentUtils.h"
 #include "nsString.h"
 #include "nsTArray.h"
 
@@ -105,6 +110,67 @@ inline StealthLocaleTag StealthWorkerRealmLocale(const char* aLanguageOverride) 
 inline bool StealthWorkerFollowsOwnerLanguage(const WorkerPrivate* aWorker) {
   return !aWorker->GetLanguageOverride().IsEmpty();
 }
+
+// Worker thread RAII guard around WorkerPrivate::UpdateLanguageOverrideInternal:
+// snapshots previous resolved languages before mutation, refreshes the worker
+// thread's text fallback language, and dispatches a single trusted
+// `languagechange` event on the worker global scope when resolved languages
+// actually changed.
+class MOZ_RAII StealthWorkerLanguageChangeNotifier final {
+ public:
+  StealthWorkerLanguageChangeNotifier(
+      WorkerPrivate* aWorker, const nsCString& aLanguageOverride,
+      const nsTArray<nsString>& aResolvedLanguages)
+      : mWorker(aWorker),
+        mLanguageOverride(aLanguageOverride),
+        mNewLanguages(aResolvedLanguages.Clone()) {
+    if (!mWorker) {
+      return;
+    }
+    if (!mWorker->GetLanguageOverride().IsEmpty()) {
+      mPreviousLanguages = mWorker->GetLanguageOverride().Clone();
+    } else if (WorkerGlobalScope* scope = mWorker->GlobalScope()) {
+      if (RefPtr<WorkerNavigator> nav = scope->GetExistingNavigator()) {
+        nav->GetLanguages(mPreviousLanguages);
+      }
+    }
+    if (mPreviousLanguages.IsEmpty()) {
+      if (workerinternals::RuntimeService* rts =
+              workerinternals::RuntimeService::GetService()) {
+        mPreviousLanguages = rts->GetNavigatorProperties().mLanguages.Clone();
+      }
+    }
+  }
+
+  ~StealthWorkerLanguageChangeNotifier() {
+    if (!mWorker) {
+      return;
+    }
+    intl::SetWorkerLocaleLanguage(mLanguageOverride);
+    if (mPreviousLanguages == mNewLanguages) {
+      return;
+    }
+    WorkerGlobalScope* globalScope = mWorker->GlobalScope();
+    if (!globalScope) {
+      return;
+    }
+    RefPtr<Event> event = NS_NewDOMEvent(globalScope, nullptr, nullptr);
+    event->InitEvent(u"languagechange"_ns, false, false);
+    event->SetTrusted(true);
+    globalScope->DispatchEvent(*event);
+  }
+
+  StealthWorkerLanguageChangeNotifier(
+      const StealthWorkerLanguageChangeNotifier&) = delete;
+  StealthWorkerLanguageChangeNotifier& operator=(
+      const StealthWorkerLanguageChangeNotifier&) = delete;
+
+ private:
+  WorkerPrivate* mWorker;
+  nsCString mLanguageOverride;
+  nsTArray<nsString> mPreviousLanguages;
+  nsTArray<nsString> mNewLanguages;
+};
 
 }  // namespace mozilla::dom
 

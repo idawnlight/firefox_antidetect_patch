@@ -106,6 +106,7 @@ class TRRService : public TRRServiceBase,
   virtual ~TRRService();
 
   friend class TRR;
+  friend struct StealthTRRServiceTestAccess;  // STEALTH-HOOK(network/doh)
   static void AddObserver(nsIObserver* aObserver,
                           nsIObserverService* aObserverService = nullptr);
   static bool CheckCaptivePortalIsPassed();
@@ -137,6 +138,7 @@ class TRRService : public TRRServiceBase,
   bool MaybeSetPrivateURI(const nsACString& aURI) override;
   void ClearEntireCache();
   void MaybeSpeculativeConnectToTRR();
+  void MaybeWarmStealthDoHContext(const nsACString& aContextToken);  // STEALTH-HOOK(network/doh)
   void SetDefaultTRRConnectionInfo(nsHttpConnectionInfo* aConnInfo) override;
 
   virtual void ReadEtcHostsFile() override;
@@ -165,6 +167,7 @@ class TRRService : public TRRServiceBase,
   nsTHashSet<nsCString> mExcludedDomains MOZ_GUARDED_BY(mLock);
   nsTHashSet<nsCString> mDNSSuffixDomains MOZ_GUARDED_BY(mLock);
   nsTHashSet<nsCString> mEtcHostsDomains MOZ_GUARDED_BY(mLock);
+  nsTHashSet<nsCString> mStealthWarmedContexts;  // STEALTH-HOOK(network/doh)
 
   // The result of the TRR heuristic detection
   TRRSkippedReason mHeuristicDetectionValue = nsITRRSkipReason::TRR_UNSET;

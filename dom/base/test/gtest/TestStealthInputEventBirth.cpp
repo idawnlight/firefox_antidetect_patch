@@ -510,3 +510,78 @@ TEST(StealthKeyBirthScope, SetNextKeyLatencyOfARealProcessorDeclaresTheNextKeyAn
   }
   EXPECT_TRUE(plain.mTimeStamp == stamp);
 }
+
+namespace {
+struct FakeTextEventDispatcher {
+  nsresult CommitComposition(nsEventStatus& aStatus,
+                             const nsAString* aCommitString,
+                             const WidgetEventTime* aEventTime) {
+    mCalled = true;
+    mHadEventTime = (aEventTime != nullptr);
+    if (aEventTime) {
+      mTimeStamp = aEventTime->mTimeStamp;
+    }
+    if (aCommitString) {
+      mCommitString = *aCommitString;
+    }
+    aStatus = nsEventStatus_eIgnore;
+    return NS_OK;
+  }
+  bool mCalled = false;
+  bool mHadEventTime = false;
+  TimeStamp mTimeStamp;
+  nsString mCommitString;
+};
+}  // namespace
+
+TEST(StealthKeyBirthScope, CommitCompositionForwardsActiveBirthOrNull)
+{
+  // Outside a scope: no event time forwarded (stock Mozilla behavior).
+  {
+    FakeTextEventDispatcher dispatcher;
+    nsEventStatus status = nsEventStatus_eIgnore;
+    nsAutoString text(u"hello"_ns);
+    ASSERT_EQ(StealthCommitComposition(&dispatcher, status, &text), NS_OK);
+    EXPECT_TRUE(dispatcher.mCalled);
+    EXPECT_FALSE(dispatcher.mHadEventTime);
+    EXPECT_TRUE(dispatcher.mCommitString.EqualsLiteral("hello"));
+  }
+
+  // Inside a scope with no latency: still nullptr.
+  {
+    StealthKeyBirth none;
+    StealthKeyBirthScope scope(none);
+    WidgetEventTime storage;
+    EXPECT_EQ(StealthKeyBirthScope::EventTime(storage), nullptr);
+  }
+
+  // Inside a scope with declared latency: CommitComposition receives the exact
+  // birth timestamp matching Stamp() for key events in the same scope.
+  {
+    StealthKeyBirth declared{55, 351};
+    StealthKeyBirthScope scope(declared);
+    WidgetKeyboardEvent key(true, eKeyDown, nullptr);
+    StealthKeyBirthScope::Stamp(key);
+    FakeTextEventDispatcher dispatcher;
+    nsEventStatus status = nsEventStatus_eIgnore;
+    nsAutoString text(u"\u00e9"_ns);
+    ASSERT_EQ(StealthCommitComposition(&dispatcher, status, &text), NS_OK);
+    EXPECT_TRUE(dispatcher.mCalled);
+    ASSERT_TRUE(dispatcher.mHadEventTime);
+    EXPECT_TRUE(dispatcher.mTimeStamp == key.mTimeStamp);
+    EXPECT_TRUE(dispatcher.mCommitString == text);
+
+    // Nested empty scope restores outer EventTime on exit.
+    {
+      StealthKeyBirth inner;
+      StealthKeyBirthScope nested(inner);
+      WidgetEventTime innerStorage;
+      EXPECT_EQ(StealthKeyBirthScope::EventTime(innerStorage), nullptr);
+    }
+    WidgetEventTime outerStorage;
+    const WidgetEventTime* restored =
+        StealthKeyBirthScope::EventTime(outerStorage);
+    ASSERT_NE(restored, nullptr);
+    EXPECT_TRUE(restored->mTimeStamp == key.mTimeStamp);
+  }
+}

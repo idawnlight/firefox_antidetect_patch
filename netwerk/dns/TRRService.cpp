@@ -15,6 +15,9 @@
 #include "mozilla/glean/NetwerkDnsMetrics.h"
 #include "mozilla/glean/NetwerkMetrics.h"
 #include "mozilla/net/NeckoParent.h"
+#include "StealthSessionResolver.h"  // STEALTH-HOOK(network/doh)
+#include "mozilla/net/ProxyConfigLookup.h"  // STEALTH-HOOK(network/doh)
+#include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/doh)
 #include "nsCharSeparatedTokenizer.h"
 #include "nsComponentManagerUtils.h"
 #include "nsDirectoryServiceUtils.h"
@@ -147,6 +150,7 @@ void TRRService::AddObserver(nsIObserver* aObserver,
     observerService->AddObserver(aObserver, "application-foreground", true);
     observerService->AddObserver(aObserver, "geckoview-initial-foreground",
                                  true);
+    observerService->AddObserver(aObserver, "stealth-warm-doh-context", true);  // STEALTH-HOOK(network/doh)
   }
 }
 
@@ -436,6 +440,8 @@ nsresult TRRService::ReadPrefs(const char* name) {
     GetURI(uri);
     AsyncCreateTRRConnectionInfo(uri);
   }
+  if (!name || !strcmp(name, TRR_PREF("uri"))) { mStealthWarmedContexts.Clear(); }  // STEALTH-HOOK(network/doh)
+  if (name && !strcmp(name, TRR_PREF("stealth.contexts"))) { auto declared = StaticPrefs::network_trr_stealth_contexts(); if (declared->IsEmpty()) { mStealthWarmedContexts.Clear(); } }  // STEALTH-HOOK(network/doh)
 
   // if name is null, then we're just now initializing. In that case we don't
   // need to clear the cache.
@@ -683,6 +689,8 @@ TRRService::Observe(nsISupports* aSubject, const char* aTopic,
   } else if (!strcmp(aTopic, "application-foreground") ||
              !strcmp(aTopic, "geckoview-initial-foreground")) {
     MaybeSpeculativeConnectToTRR();
+  } else if (!strcmp(aTopic, "stealth-warm-doh-context")) {  // STEALTH-HOOK(network/doh)
+    MaybeWarmStealthDoHContext(NS_ConvertUTF16toUTF8(aData));
   } else if (!strcmp(aTopic, "xpcom-shutdown-threads")) {
     mShutdown = true;
     // If a confirmation is still in progress we record the event.
@@ -774,6 +782,100 @@ void TRRService::MaybeSpeculativeConnectToTRR() {
     callbacks = new TRRPreconnectAllow1918();
   }
   (void)gHttpHandler->SpeculativeConnect(ci, callbacks, 0, nullptr);
+}
+
+void TRRService::MaybeWarmStealthDoHContext(const nsACString& aContextToken) {  // STEALTH-HOOK(network/doh)
+  MOZ_ASSERT(NS_IsMainThread(), "wrong thread");
+  if (mShutdown || StaticPrefs::network_trr_use_ohttp() || !gHttpHandler) {
+    return;
+  }
+
+  if (aContextToken.IsEmpty() || aContextToken.Length() > 10 ||
+      (aContextToken.Length() > 1 && aContextToken[0] == '0')) {
+    return;
+  }
+  uint64_t id = 0;
+  for (uint32_t i = 0; i < aContextToken.Length(); ++i) {
+    if (aContextToken[i] < '0' || aContextToken[i] > '9') {
+      return;
+    }
+    id = id * 10 + (aContextToken[i] - '0');
+  }
+  if (id == 0 || id > UINT32_MAX) {
+    return;
+  }
+
+  nsAutoCString contexts;
+  {
+    auto declared = StaticPrefs::network_trr_stealth_contexts();
+    contexts = *declared;
+  }
+  if (!StealthContextHasProxy(static_cast<uint32_t>(id), contexts)) {
+    return;
+  }
+
+  nsCString token(aContextToken);
+  if (mStealthWarmedContexts.Contains(token)) {
+    return;
+  }
+
+  nsAutoCString uri;
+  GetURI(uri);
+  if (uri.IsEmpty()) {
+    return;
+  }
+  nsCOMPtr<nsIURI> dnsURI;
+  if (NS_FAILED(NS_NewURI(getter_AddRefs(dnsURI), uri)) || !dnsURI ||
+      !dnsURI->SchemeIs("https")) {
+    return;
+  }
+
+  mStealthWarmedContexts.Insert(token);
+
+  OriginAttributes oa;
+  oa.mUserContextId = static_cast<uint32_t>(id);
+  Maybe<OriginAttributes> ctx = Some(oa);
+  StealthSetTRRLookupContext(ctx);
+  (void)ProxyConfigLookup::Create(
+      [self = RefPtr{this}, dnsURI, ctx](nsIProxyInfo* aProxyInfo,
+                                         nsresult aStatus) {
+        if (self->mShutdown || NS_FAILED(aStatus) ||
+            StealthTRRProxyAnswerRefused(aProxyInfo) || !gHttpHandler) {
+          return;
+        }
+        RefPtr<nsHttpConnectionInfo> base =
+            self->CreateConnInfoHelper(dnsURI, aProxyInfo);
+        if (!base || !base->UsingProxy()) {
+          return;
+        }
+        RefPtr<nsHttpConnectionInfo> ci;
+        if (base->GetRoutedHost().IsEmpty()) {
+          ci = new nsHttpConnectionInfo(
+              base->GetOrigin(), base->OriginPort(), base->GetNPNToken(),
+              nsDependentCString(base->Username()), base->ProxyInfo(), *ctx,
+              base->EndToEndSSL(), base->IsHttp3());
+        } else {
+          ci = new nsHttpConnectionInfo(
+              base->GetOrigin(), base->OriginPort(), base->GetNPNToken(),
+              nsDependentCString(base->Username()), base->ProxyInfo(), *ctx,
+              base->GetRoutedHost(), base->RoutedPort(), base->IsHttp3());
+        }
+        ci = ci->Mutate()
+                 .SetAnonymous(base->GetAnonymous())
+                 .SetIsTrrServiceChannel(true)
+                 .SetTRRMode(base->GetTRRMode())
+                 .SetHappyEyeballsEnabled(base->GetHappyEyeballsEnabled())
+                 .Finalize();
+        nsCOMPtr<nsIInterfaceRequestor> callbacks;
+        if (StaticPrefs::network_trr_preconnect_allow_rfc1918()) {
+          callbacks = new TRRPreconnectAllow1918();
+        }
+        uint32_t caps = NS_HTTP_LOAD_ANONYMOUS | NS_HTTP_LARGE_KEEPALIVE |
+                        NS_HTTP_DISALLOW_HTTPS_RR |
+                        NS_HTTP_TRR_FLAGS_FROM_MODE(ci->GetTRRMode());
+        (void)gHttpHandler->SpeculativeConnect(ci, callbacks, caps, nullptr);
+      },
+      dnsURI, 0, /* aIsTRRServiceChannel */ true, nullptr);
 }
 
 void TRRService::SetDefaultTRRConnectionInfo(nsHttpConnectionInfo* aConnInfo) {
@@ -1151,7 +1253,7 @@ bool TRRService::IsExcludedFromTRR_unlocked(const nsACString& aHost,
            nsPromiseFlatCString(aHost).get()));
       return true;
     }
-    if (mEtcHostsDomains.Contains(subdomain)) {
+    if (!trrOnly && mEtcHostsDomains.Contains(subdomain)) {  // STEALTH-HOOK(network/doh)
       LOG(("Subdomain [%s] of host [%s] Is Excluded From TRR by /etc/hosts\n",
            nsPromiseFlatCString(subdomain).get(),
            nsPromiseFlatCString(aHost).get()));

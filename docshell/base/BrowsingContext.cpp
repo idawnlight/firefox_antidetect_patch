@@ -105,6 +105,7 @@
 #include "GVAutoplayRequestStatusIPC.h"
 
 #include "mozilla/dom/StealthSessionDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/timezone)
+#include "mozilla/dom/StealthServiceWorkerDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/workers)
 
 extern mozilla::LazyLogModule gAutoplayPermissionLog;
 extern mozilla::LazyLogModule gNavigationAPILog;
@@ -3641,7 +3642,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_AnimationsPlayBackRateMultiplier>,
 }
 
 void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverrideInternal>,
-                             nsCString&& /*aOldValue*/) {
+                             nsCString&& aOldValue) {  // STEALTH-HOOK(fingerprint/locale-time/session-declaration)
   MOZ_ASSERT(IsTop());
 
   const nsCString& languageOverride = StealthLanguageOrSession(GetLanguageOverride());  // STEALTH-HOOK(fingerprint/locale-time/timezone)
@@ -3665,9 +3666,12 @@ void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverrideInternal>,
               realm, PromiseFlatCString(languageOverride).get());
         }
 
+        nsTArray<nsString> oldLanguages;  // STEALTH-HOOK(fingerprint/locale-time/session-declaration)
         if (Navigator* navigator = window->Navigator()) {
+          StealthSnapshotWindowLanguages(navigator, aOldValue, oldLanguages);  // STEALTH-HOOK(fingerprint/locale-time/session-declaration)
           navigator->ClearLanguageCache();
         }
+        StealthDispatchWindowLanguageChange(window, oldLanguages, languageOverride);  // STEALTH-HOOK(fingerprint/locale-time/session-declaration)
 
         if (rts) {
           rts->UpdateWorkersLanguageOverride(*window, languageOverride);
@@ -3678,6 +3682,8 @@ void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverrideInternal>,
       }
     }
   });
+  StealthBroadcastServiceWorkerLanguageOverride(OriginAttributesRef().mUserContextId, OriginAttributesRef().mPrivateBrowsingId, languageOverride);  // STEALTH-HOOK(fingerprint/locale-time/workers)
+  StealthNotifyRealmOverrideChanged(this);  // STEALTH-HOOK(fingerprint/locale-time/timezone)
 }
 
 // The empty string resets the override; anything else must be a structurally
@@ -4013,6 +4019,8 @@ void BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>,
       }
     }
   });
+  StealthBroadcastServiceWorkerTimezoneOverride(OriginAttributesRef().mUserContextId, OriginAttributesRef().mPrivateBrowsingId, timezoneOverride);  // STEALTH-HOOK(fingerprint/locale-time/workers)
+  StealthNotifyRealmOverrideChanged(this);  // STEALTH-HOOK(fingerprint/locale-time/timezone)
 }
 
 auto BrowsingContext::CanSet(FieldIndex<IDX_DefaultLoadFlags>,

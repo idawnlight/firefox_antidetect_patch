@@ -192,17 +192,17 @@ export class BrowserHandler {
     this._targetRegistry.browserContextForId(browserContextId).httpCredentials = nullToUndefined(credentials);
   }
 
-  async ['Browser.setBrowserProxy']({type, host, port, bypass, username, password, udp}) {
-    this._targetRegistry.setBrowserProxy({ type, host, port, bypass, username, password, udp });
+  async ['Browser.setBrowserProxy']({type, host, port, bypass, username, password, udp, connectByName, port80Connect}) {
+    this._targetRegistry.setBrowserProxy({ type, host, port, bypass, username, password, udp, connectByName, port80Connect });
   }
 
   async ['Browser.setNoBrowserProxy']() {
     this._targetRegistry.setNoBrowserProxy();
   }
 
-  async ['Browser.setContextProxy']({browserContextId, type, host, port, bypass, username, password, udp}) {
+  async ['Browser.setContextProxy']({browserContextId, type, host, port, bypass, username, password, udp, connectByName, port80Connect}) {
     const browserContext = this._targetRegistry.browserContextForId(browserContextId);
-    browserContext.setProxy({ type, host, port, bypass, username, password, udp });
+    browserContext.setProxy({ type, host, port, bypass, username, password, udp, connectByName, port80Connect });
   }
 
   ['Browser.setRequestInterception']({browserContextId, enabled}) {
@@ -291,6 +291,10 @@ export class BrowserHandler {
 
   async ['Browser.setTimezoneOverride']({browserContextId, timezoneId}) {
     this._targetRegistry.browserContextForId(browserContextId).setTimezoneOverride(nullToUndefined(timezoneId));
+  }
+
+  async ['Browser.applyLivePersona'](persona) {
+    await this._targetRegistry.applyLivePersona(persona);
   }
 
   async ['Browser.setTouchOverride']({browserContextId, hasTouch}) {

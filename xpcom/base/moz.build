@@ -153,6 +153,7 @@ EXPORTS.mozilla += [
     "StaticMutex.h",
     "StaticPtr.h",
 ]
+EXPORTS.mozilla += ["StealthSystemInfo.h"]  # STEALTH-HOOK(fingerprint/os/windows-version)
 
 SOURCES += [
     # nsDebugImpl isn't unified because we disable PGO so that NS_ABORT_OOM isn't

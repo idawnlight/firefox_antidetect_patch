@@ -270,7 +270,9 @@ test("a profile with the previous session's TRR prefs and a first setBrowserProx
     'network.trr.exclude-etc-hosts': false,
     'network.trr.excluded-domains': 'new.example',
   });
-  assert.deepEqual(prefs.log, [['set', 'network.trr.excluded-domains', 'new.example']],
+  assert.deepEqual(
+      prefs.log.filter(([, name]) => name.startsWith('network.trr.')),
+      [['set', 'network.trr.excluded-domains', 'new.example']],
       'only the pref whose value differs is written');
   assert.equal(prefs.user.get('network.trr.uri'), URI);
   assert.equal(prefs.user.get('network.trr.bootstrapAddr'), BOOTSTRAP);
@@ -389,12 +391,14 @@ test('the sync is idempotent: it writes only the prefs whose value changes', () 
 test('the list is the last pref written when DoH turns on and the first cleared when it turns off', () => {
   const { registry, prefs } = session();
   registry.setBrowserProxy(proxy('gw.example'));
-  assert.equal(prefs.log.at(-1)[1], 'network.trr.stealth.contexts');
-  assert.equal(prefs.log.length, 3);
+  const onLog = prefs.log.filter(([, name]) => name.startsWith('network.trr.'));
+  assert.equal(onLog.at(-1)[1], 'network.trr.stealth.contexts');
+  assert.equal(onLog.length, 3);
   prefs.log.length = 0;
   registry.setNoBrowserProxy();
-  assert.equal(prefs.log[0][1], 'network.trr.stealth.contexts');
-  assert.deepEqual(prefs.log.map(e => e[0]), ['clear', 'clear', 'clear']);
+  const offLog = prefs.log.filter(([, name]) => name.startsWith('network.trr.'));
+  assert.equal(offLog[0][1], 'network.trr.stealth.contexts');
+  assert.deepEqual(offLog.map(e => e[0]), ['clear', 'clear', 'clear']);
 });
 
 // network.trr.mode is nobody's but the user's: the DoH service stays in mode 0

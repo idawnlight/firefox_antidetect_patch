@@ -246,6 +246,7 @@ class NetworkRequest {
     this._sentOnRequest = false;
     this._sentOnResponse = false;
     this._fulfilled = false;
+    this._fulfilledHeaders = null;
     // The end of a request is told once (`_end`), and only for a request whose start the client was told (`_startUnsaid`
     // goes down when it is).
     this._startUnsaid = true;
@@ -305,6 +306,7 @@ class NetworkRequest {
   // Public interception API.
   fulfill(status, statusText, headers, base64body) {
     this._fulfilled = true;
+    this._fulfilledHeaders = headers.map(h => ({name: h.name, value: h.value}));
     this._interceptedChannel.synthesizeStatus(status, statusText);
     for (const header of headers) {
       this._interceptedChannel.synthesizeHeader(header.name, header.value);
@@ -701,7 +703,7 @@ class NetworkRequest {
     const causeType = loadInfo?.externalContentPolicyType || Ci.nsIContentPolicy.TYPE_OTHER;
     const internalCauseType = loadInfo?.internalContentPolicyType || Ci.nsIContentPolicy.TYPE_OTHER;
     pageNetwork.emit(PageNetwork.Events.Request, {
-      url: this.httpChannel.URI.spec,
+      url: this.httpChannel.URI.specIgnoringRef ?? this.httpChannel.URI.spec,
       frameId: this._frameId,
       isIntercepted,
       requestId: this.requestId,
@@ -754,7 +756,7 @@ class NetworkRequest {
       responseStart: this.httpChannel.responseStartTime,
     };
 
-    const { status, statusText, headers } = responseHead(this.httpChannel, opt_statusCode, opt_statusText);
+    const { status, statusText, headers } = responseHead(this.httpChannel, opt_statusCode, opt_statusText, this._fulfilledHeaders);
     if (redirectStatus.includes(status) && this._overriddenHeadersForRedirect)
       this._overriddenHeadersForRedirect = filterHeadersForRedirect(this._overriddenHeadersForRedirect, this.httpChannel.requestMethod, status);
     let remoteIPAddress = undefined;
@@ -1243,16 +1245,36 @@ function appendExtraHTTPHeaders(httpChannel, headers) {
     httpChannel.setRequestHeader(header.name, header.value, false /* merge */);
 }
 
-function responseHead(httpChannel, opt_statusCode, opt_statusText) {
+function responseHead(httpChannel, opt_statusCode, opt_statusText, opt_fulfilledHeaders) {
   const headers = [];
   let status = opt_statusCode || 0;
   let statusText = opt_statusText || '';
   try {
     status = httpChannel.responseStatus;
     statusText = httpChannel.responseStatusText;
-    httpChannel.visitResponseHeaders({
-      visitHeader: (name, value) => headers.push({name, value}),
-    });
+    if (opt_fulfilledHeaders) {
+      for (const header of opt_fulfilledHeaders)
+        headers.push({name: header.name, value: header.value});
+    } else {
+      let visitedOriginal = false;
+      if (typeof httpChannel.visitOriginalResponseHeaders === 'function') {
+        try {
+          httpChannel.visitOriginalResponseHeaders({
+            visitHeader: (name, value) => headers.push({name, value}),
+          });
+          visitedOriginal = headers.length > 0;
+        } catch (e) {
+          // Original response headers may be unavailable (NS_ERROR_NOT_AVAILABLE);
+          // fall back to visitResponseHeaders below.
+          headers.length = 0;
+        }
+      }
+      if (!visitedOriginal) {
+        httpChannel.visitResponseHeaders({
+          visitHeader: (name, value) => headers.push({name, value}),
+        });
+      }
+    }
   } catch (e) {
     // Response headers, status and/or statusText are not available
     // when redirect did not actually hit the network.

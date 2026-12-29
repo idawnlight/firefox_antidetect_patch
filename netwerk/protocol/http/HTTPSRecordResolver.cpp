@@ -15,6 +15,7 @@
 #include "nsIDNSService.h"
 #include "nsNetCID.h"
 #include "nsServiceManagerUtils.h"
+#include "StealthProxyNet.h"  // STEALTH-HOOK(network/timing)
 
 namespace mozilla {
 namespace net {
@@ -55,8 +56,6 @@ nsresult HTTPSRecordResolver::FetchHTTPSRRInternal(
     nsIEventTarget* aTarget, nsICancelable** aDNSRequest) {
   NS_ENSURE_ARG_POINTER(aTarget);
 
-  MutexAutoLock lock(mMutex);
-
   // Only fetch HTTPS RR for https.
   if (!mConnInfo->FirstHopSSL()) {
     return NS_ERROR_FAILURE;
@@ -67,9 +66,18 @@ nsresult HTTPSRecordResolver::FetchHTTPSRRInternal(
     return NS_ERROR_NOT_AVAILABLE;
   }
 
+  RefPtr<nsAHttpTransaction> transaction;
+  {
+    MutexAutoLock lock(mMutex);
+    transaction = mTransaction;
+  }
+  if (!transaction) {
+    return NS_ERROR_FAILURE;
+  }
+
   nsIDNSService::DNSFlags flags =
       nsIDNSService::GetFlagsFromTRRMode(mConnInfo->GetTRRMode());
-  if (mTransaction->Caps() & NS_HTTP_REFRESH_DNS) {
+  if (transaction->Caps() & NS_HTTP_REFRESH_DNS) {
     flags |= nsIDNSService::RESOLVE_BYPASS_CACHE;
   }
 
@@ -79,26 +87,42 @@ nsresult HTTPSRecordResolver::FetchHTTPSRRInternal(
                            getter_AddRefs(info));
   }
 
-  nsresult rv = dns->AsyncResolveNative(
-      mConnInfo->GetOrigin(), nsIDNSService::RESOLVE_TYPE_HTTPSSVC, flags, info,
-      this, aTarget, mConnInfo->GetOriginAttributes(),
-      getter_AddRefs(mHTTPSRecordRequest));
+  // Stamp domainLookupStart and enqueue RESOLVING_HOST outside mMutex and
+  // strictly ahead of AsyncResolveNative so OnLookupComplete cannot race it
+  // and HTTPSRecordResolver::mMutex never nests with nsHttpTransaction::mLock.
+  StealthNotifyProxyOriginResolving(mConnInfo, transaction, aTarget);  // STEALTH-HOOK(network/timing)
 
-  if (NS_FAILED(rv)) {
-    return rv;
+  bool httpsStarted = false;
+  nsresult rv = NS_OK;
+  {
+    MutexAutoLock lock(mMutex);
+    if (!mTransaction || mDone) {
+      rv = NS_ERROR_ABORT;
+    } else {
+      rv = dns->AsyncResolveNative(
+          mConnInfo->GetOrigin(), nsIDNSService::RESOLVE_TYPE_HTTPSSVC, flags,
+          info, this, aTarget, mConnInfo->GetOriginAttributes(),
+          getter_AddRefs(mHTTPSRecordRequest));
+
+      if (NS_SUCCEEDED(rv)) {
+        httpsStarted = true;
+        nsCOMPtr<nsICancelable> request = mHTTPSRecordRequest;
+        request.forget(aDNSRequest);
+
+        if (StaticPrefs::network_dns_https_rr_check_record_with_cname()) {
+          rv = dns->AsyncResolveNative(
+              mConnInfo->GetOrigin(), nsIDNSService::RESOLVE_TYPE_DEFAULT,
+              flags | nsIDNSService::RESOLVE_CANONICAL_NAME, nullptr, this,
+              aTarget, mConnInfo->GetOriginAttributes(),
+              getter_AddRefs(mCnameRequest));
+        }
+      }
+    }
   }
 
-  nsCOMPtr<nsICancelable> request = mHTTPSRecordRequest;
-  request.forget(aDNSRequest);
-
-  if (!StaticPrefs::network_dns_https_rr_check_record_with_cname()) {
-    return rv;
+  if (!httpsStarted) {
+    StealthNotifyProxyOriginResolved(mConnInfo, transaction);  // STEALTH-HOOK(network/timing)
   }
-
-  rv = dns->AsyncResolveNative(
-      mConnInfo->GetOrigin(), nsIDNSService::RESOLVE_TYPE_DEFAULT,
-      flags | nsIDNSService::RESOLVE_CANONICAL_NAME, nullptr, this, aTarget,
-      mConnInfo->GetOriginAttributes(), getter_AddRefs(mCnameRequest));
   return rv;
 }
 
@@ -175,6 +199,9 @@ nsresult HTTPSRecordResolver::InvokeCallback() {
     addrRecord = mAddrRecord;
   }
 
+  StealthNotifyProxyOriginResolved(mConnInfo, transaction);  // STEALTH-HOOK(network/timing)
+  StealthFeedProxyOriginAddresses(mConnInfo, addrRecord);  // STEALTH-HOOK(network/coalesce)
+
   if (!httpsRecord) {
     return transaction->OnHTTPSRRAvailable(nullptr, nullptr, ""_ns);
   }
@@ -194,10 +221,14 @@ nsresult HTTPSRecordResolver::InvokeCallback() {
     // requires connecting to the TargetName. Route the connection to it so
     // Happy Eyeballs issues A/AAAA/HTTPS queries for the target.
     svcbRecord = GetAliasModeRecord(httpsRecord);
-    return transaction->OnHTTPSRRAvailable(httpsRecord, svcbRecord, cname);
+    nsresult rv = transaction->OnHTTPSRRAvailable(httpsRecord, svcbRecord, cname);
+    if (transaction->ConnectionInfo() != mConnInfo) { StealthFeedProxyOriginAddresses(transaction->ConnectionInfo(), addrRecord); }  // STEALTH-HOOK(network/coalesce)
+    return rv;
   }
 
-  return transaction->OnHTTPSRRAvailable(httpsRecord, svcbRecord, cname);
+  nsresult rv = transaction->OnHTTPSRRAvailable(httpsRecord, svcbRecord, cname);
+  if (transaction->ConnectionInfo() != mConnInfo) { StealthFeedProxyOriginAddresses(transaction->ConnectionInfo(), addrRecord); }  // STEALTH-HOOK(network/coalesce)
+  return rv;
 }
 
 void HTTPSRecordResolver::PrefetchAddrRecord(const nsACString& aTargetName,

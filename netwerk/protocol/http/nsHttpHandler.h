@@ -311,6 +311,7 @@ class nsHttpHandler final : public nsIHttpProtocolHandler,
                                             nsIInterfaceRequestor* callbacks,
                                             uint32_t caps,
                                             SpeculativeTransaction* aTrans);
+  [[nodiscard]] nsresult SpeculativeConnectWithProxy(nsIURI* aURI, nsIPrincipal* aPrincipal, Maybe<OriginAttributes>&& aOriginAttributes, nsIInterfaceRequestor* aCallbacks, bool aAnonymous, nsIProxyInfo* aProxyInfo);  // STEALTH-HOOK(network/preconnect)
 
   // Alternate Services Maps are updated on the main thread, but they can also
   // be read on the TRR thread.
@@ -790,7 +791,8 @@ class nsHttpHandler final : public nsIHttpProtocolHandler,
   [[nodiscard]] nsresult SpeculativeConnectInternal(
       nsIURI* aURI, nsIPrincipal* aPrincipal,
       Maybe<OriginAttributes>&& aOriginAttributes,
-      nsIInterfaceRequestor* aCallbacks, bool anonymous);
+      nsIInterfaceRequestor* aCallbacks, bool anonymous,
+      nsIProxyInfo* aProxyInfo = nullptr);  // STEALTH-HOOK(network/preconnect)
   void ExcludeHttp2OrHttp3Internal(nsHttpConnectionInfo* ci);
 
   // State for generating channelIds

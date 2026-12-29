@@ -146,6 +146,7 @@ class DnsAndConnectSocket final : public ConnectionAttempt,
     bool mRetryWithDifferentIPFamily = false;
     bool mResetFamilyPreference = false;
     bool mSkipDnsResolution = false;
+    bool mFallbackToProxyDNS = false;  // STEALTH-HOOK(network/doh-fallback)
 
     nsCOMPtr<nsISocketTransport> mSocketTransport;
     nsCOMPtr<nsIAsyncOutputStream> mStreamOut;
@@ -166,7 +167,7 @@ class DnsAndConnectSocket final : public ConnectionAttempt,
                        nsAHttpTransaction* transaction, ConnectionEntry* ent,
                        nsresult status, uint32_t cap,
                        HttpConnectionBase** connection);
-    [[nodiscard]] nsresult SetupStreams(DnsAndConnectSocket* dnsAndSock);
+    [[nodiscard]] nsresult SetupStreams(DnsAndConnectSocket* dnsAndSock, nsProxyInfo* aOverrideProxyInfo = nullptr);  // STEALTH-HOOK(network/doh-fallback)
     nsresult ResolveHost(DnsAndConnectSocket* dnsAndSock);
     bool ShouldRetryDNS();
     nsresult OnLookupComplete(DnsAndConnectSocket* dnsAndSock,

@@ -10,7 +10,9 @@
 #include "mozilla/BasePrincipal.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Preferences.h"
+#include "mozilla/ScopeExit.h"
 #include "mozilla/dom/Document.h"
+#include "mozilla/dom/Navigator.h"
 #include "mozilla/dom/StealthSessionDeclaration.h"
 #include "nsCOMPtr.h"
 #include "nsIURI.h"
@@ -232,6 +234,30 @@ TEST(StealthTimezone, NothingDeclaredAndAnEmptyFieldIsEmpty)
 {
   EXPECT_TRUE(StealthTimezoneOrSession(u""_ns).IsEmpty());
   EXPECT_TRUE(StealthLanguageOrSession(""_ns).IsEmpty());
+}
+
+TEST(StealthTimezone, SnapshotWindowLanguagesIgnoresMutatedSessionPrefWhenOldOverrideEmpty)
+{
+  auto restore = mozilla::MakeScopeExit([] {
+    Preferences::ClearUser("intl.accept_languages");
+  });
+  Preferences::SetCString("intl.accept_languages", "en-US, en");
+  // Simulate applyLivePersona already mutating juggler.locale.override before
+  // BrowsingContext::DidSet runs on a context whose previous override was "".
+  DeclaredLanguageList mutatedSession("fr-FR, fr");
+
+  RefPtr<Navigator> nav = new Navigator(nullptr);
+  nsTArray<nsString> snapEmpty;
+  StealthSnapshotWindowLanguages(nav, ""_ns, snapEmpty);
+  ASSERT_EQ(snapEmpty.Length(), 2u);
+  EXPECT_EQ(snapEmpty[0], u"en-US"_ns);
+  EXPECT_EQ(snapEmpty[1], u"en"_ns);
+
+  nsTArray<nsString> snapExplicit;
+  StealthSnapshotWindowLanguages(nav, "de-DE, de"_ns, snapExplicit);
+  ASSERT_EQ(snapExplicit.Length(), 2u);
+  EXPECT_EQ(snapExplicit[0], u"de-DE"_ns);
+  EXPECT_EQ(snapExplicit[1], u"de"_ns);
 }
 
 }  // namespace mozilla::dom

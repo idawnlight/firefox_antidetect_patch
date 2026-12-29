@@ -238,13 +238,16 @@ def qualified_names(files):
 
 
 def main(argv):
-    files = argv or [p for p in git("ls-files", "-z", "--", "*.h", "*.c", "*.cpp", "*.mm").split("\0") if OURS.search(p)]
+    files = argv or [
+        p for p in git("ls-files", "-z", "-c", "-o", "--exclude-standard", "--", "*.h", "*.c", "*.cpp", "*.mm").split("\0")
+        if OURS.search(p) and os.path.exists(os.path.join(TREE, p))
+    ]
     if not argv and len(files) < 50:
         print(f"only {len(files)} Stealth* sources found: the scan is not reading the tree")
         return 1
     names = qualified_names(files)
     pattern = r"\b(" + "|".join(sorted(names)) + r")\b"
-    hits = [p for p in git("grep", "-lzE", pattern, "--", "*.h").split("\0") if p] if names else []
+    hits = [p for p in git("grep", "-lzE", pattern, "--", "*.h").split("\0") if p and os.path.exists(os.path.join(TREE, p))] if names else []
     headers = {h: open(os.path.join(TREE, h), encoding="utf-8", errors="replace").read() for h in hits}
     bad = problems(names, headers)
     def read(p):

@@ -489,6 +489,7 @@ TRR::OnStartRequest(nsIRequest* aRequest) {
       case NS_ERROR_NET_TIMEOUT_EXTERNAL:
         RecordReason(TRRSkippedReason::TRR_NET_TIMEOUT);
         break;
+      case NS_ERROR_CONNECTION_REFUSED:  // STEALTH-HOOK(network/doh-fallback)
       case NS_ERROR_PROXY_CONNECTION_REFUSED:
         RecordReason(TRRSkippedReason::TRR_NET_REFUSED);
         break;

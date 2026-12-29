@@ -12,6 +12,8 @@
 // dom/base/nsDOMWindowUtils.cpp and by nothing else; a second includer would
 // define the members twice and fail to link.
 
+#include <cmath>
+
 #include "StealthChromeOffset.h"
 #include "StealthDeclarationGate.h"
 #include "StealthDragGesture.h"
@@ -24,8 +26,10 @@
 #include "mozilla/RefPtr.h"
 #include "mozilla/Result.h"
 #include "mozilla/dom/BindingDeclarations.h"
+#include "mozilla/dom/BrowserParent.h"
 #include "mozilla/dom/Element.h"
 #include "mozilla/dom/FunctionBinding.h"
+#include "mozilla/dom/StealthBypassCSP.h"
 #include "mozilla/dom/MouseEventBinding.h"
 #include "mozilla/dom/WindowBinding.h"
 #include "mozilla/widget/InitData.h"
@@ -42,8 +46,10 @@
 #include "nsIRollupListener.h"
 #include "nsIWidget.h"
 #include "nsIWidgetListener.h"
+#include "nsLayoutUtils.h"
 #include "nsMenuPopupFrame.h"
 #include "nsPoint.h"
+#include "nsPresContext.h"
 #include "nsServiceManagerUtils.h"
 #include "nsString.h"
 #include "nsXULAppAPI.h"
@@ -296,12 +302,82 @@ nsDOMWindowUtils::JugglerRollupForWheel(float aX, float aY, bool* aConsumed) {
   return NS_OK;
 }
 
+// Playwright: exact algebraic inverse of nsContentUtils::ToWidgetPoint +
+// BrowserParent::TransformParentToChild for the child origin (0, 0) of a
+// remote <browser> element, returned in chrome CSS pixels.
+NS_IMETHODIMP
+nsDOMWindowUtils::JugglerGetBrowserOriginInCSSPixels(
+    mozilla::dom::Element* aBrowser, double* aLeft, double* aTop,
+    bool* aHasOrigin) {
+  *aLeft = 0.0;
+  *aTop = 0.0;
+  *aHasOrigin = false;
+  if (!aBrowser || !XRE_IsParentProcess()) {
+    return NS_OK;
+  }
+  RefPtr<mozilla::PresShell> presShell = GetPresShell();
+  if (!presShell) {
+    return NS_OK;
+  }
+  nsPresContext* presContext = presShell->GetPresContext();
+  if (!presContext) {
+    return NS_OK;
+  }
+  nsPoint offset;
+  nsCOMPtr<nsIWidget> widget = GetWidget(&offset);
+  if (!widget) {
+    return NS_OK;
+  }
+  mozilla::dom::BrowserParent* bp =
+      mozilla::dom::BrowserParent::GetFrom(aBrowser);
+  if (!bp || bp->IsDestroyed()) {
+    return NS_OK;
+  }
+  const mozilla::LayoutDevicePoint originInBpWidget =
+      bp->TransformChildToParent(mozilla::LayoutDevicePoint(0, 0));
+  mozilla::LayoutDeviceIntPoint widgetToBp;
+  if (nsCOMPtr<nsIWidget> bpWidget = bp->GetWidget();
+      bpWidget && bpWidget != widget) {
+    widgetToBp = nsLayoutUtils::WidgetToWidgetOffset(widget, bpWidget);
+  }
+  const mozilla::dom::StealthBrowserOriginCSS origin =
+      mozilla::dom::StealthBrowserOriginInCSSPixels(
+          originInBpWidget, widgetToBp, offset,
+          presContext->AppUnitsPerDevPixel());
+  if (!std::isfinite(origin.mLeft) || !std::isfinite(origin.mTop)) {
+    return NS_OK;
+  }
+  *aLeft = origin.mLeft;
+  *aTop = origin.mTop;
+  *aHasOrigin = true;
+  return NS_OK;
+}
+
 // Playwright: whether the declared engine is on (the same answer as every
 // declaration of the engine reads); the select dropdown's parent actor asks it
 // to give the popup on Linux and macOS the attributes it has on Windows.
 NS_IMETHODIMP
 nsDOMWindowUtils::GetStealthEngineActive(bool* aActive) {
   *aActive = mozilla::gfx::StealthEngineActive();
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+nsDOMWindowUtils::JugglerMarkBypassCSPElement(nsINode* aNode) {
+  mozilla::dom::StealthMarkBypassCSPElement(aNode);
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+nsDOMWindowUtils::JugglerEnterBypassCSPScope(uint64_t* aToken) {
+  NS_ENSURE_ARG_POINTER(aToken);
+  *aToken = mozilla::dom::AutoStealthBypassCSPScope::Enter(GetDocument());
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+nsDOMWindowUtils::JugglerLeaveBypassCSPScope(uint64_t aToken) {
+  mozilla::dom::AutoStealthBypassCSPScope::Leave(aToken);
   return NS_OK;
 }
 

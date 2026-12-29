@@ -278,7 +278,9 @@ test('the list is written in the turn that stores the proxy: no lookup can fall 
   assert.equal(atWrite, true);
   assertMatches(registry, prefs, 'after');
   // The names that a proxied context must not send over DoH are written before the list.
-  assert.deepEqual(prefs.log.map(e => e[1]), [ETC_HOSTS, NAMES, LIST]);
+  assert.deepEqual(
+      prefs.log.filter(([, name]) => name.startsWith('network.trr.')).map(e => e[1]),
+      [ETC_HOSTS, NAMES, LIST]);
 });
 
 // A write that throws refuses the command and the registry goes back; the three

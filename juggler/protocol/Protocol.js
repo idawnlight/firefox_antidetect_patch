@@ -56,6 +56,24 @@ browserTypes.DownloadOptions = {
   downloadsDir: t.Optional(t.String),
 };
 
+const tBoolOrZeroOne = function(x, details = {}, path = ['<root>']) {
+  if (typeof x === 'boolean' || x === 0 || x === 1)
+    return true;
+  details.error = `Expected "${path.join('.')}" to be |boolean| or 0|1; found |${typeof x}| \`${JSON.stringify(x)}\` instead.`;
+  return false;
+};
+
+browserTypes.LivePersonaWebGL = {
+  vendor: t.Optional(t.String),
+  renderer: t.Optional(t.String),
+  extensions: t.Optional(t.String),
+  webgl2Extensions: t.Optional(t.String),
+  intParams: t.Optional(t.String),
+  floatParams: t.Optional(t.String),
+  int2Params: t.Optional(t.String),
+  shaderPrecisions: t.Optional(t.String),
+};
+
 const pageTypes = {};
 pageTypes.DOMPoint = {
   x: t.Number,
@@ -291,6 +309,8 @@ const Browser = {
         password: t.Optional(t.String),
         // Of a SOCKS5 proxy: whether its UDP was measured coherent with its TCP exit. Absent is 'no'.
         udp: t.Optional(t.Enum(['coherent', 'no', 'unmeasured'])),
+        connectByName: t.Optional(t.Boolean),
+        port80Connect: t.Optional(t.Boolean),
       },
     },
     'setNoBrowserProxy': {},
@@ -304,6 +324,8 @@ const Browser = {
         username: t.Optional(t.String),
         password: t.Optional(t.String),
         udp: t.Optional(t.Enum(['coherent', 'no', 'unmeasured'])),
+        connectByName: t.Optional(t.Boolean),
+        port80Connect: t.Optional(t.Boolean),
       },
     },
     'setHTTPCredentials': {
@@ -475,6 +497,22 @@ const Browser = {
       params: {
         uuid: t.Optional(t.String),
       }
+    },
+    'applyLivePersona': {
+      params: {
+        timezoneId: t.Optional(t.String),
+        locale: t.Optional(t.String),
+        uiLocale: t.Optional(t.String),
+        geolocation: t.Optional(t.Nullable(browserTypes.Geolocation)),
+        hardwareConcurrency: t.Optional(t.Number),
+        storageQuotaMb: t.Optional(t.Number),
+        prefersReducedMotion: t.Optional(tBoolOrZeroOne),
+        prefersReducedTransparency: t.Optional(tBoolOrZeroOne),
+        mediaEnumerationMs: t.Optional(t.Number),
+        voicesList: t.Optional(t.String),
+        noiseSeed: t.Optional(t.Number),
+        webgl: t.Optional(browserTypes.LivePersonaWebGL),
+      },
     }
   },
 };
@@ -928,6 +966,31 @@ const Page = {
         remoteObject: t.Nullable(runtimeTypes.RemoteObject),
       },
     },
+    'addScriptTag': {
+      params: {
+        frameId: t.String,
+        url: t.Optional(t.String),
+        content: t.Optional(t.String),
+        type: t.Optional(t.String),
+        executionContextId: t.Optional(t.String),
+      },
+      returns: {
+        objectId: t.Optional(t.String),
+        remoteObject: t.Optional(runtimeTypes.RemoteObject),
+      },
+    },
+    'addStyleTag': {
+      params: {
+        frameId: t.String,
+        url: t.Optional(t.String),
+        content: t.Optional(t.String),
+        executionContextId: t.Optional(t.String),
+      },
+      returns: {
+        objectId: t.Optional(t.String),
+        remoteObject: t.Optional(runtimeTypes.RemoteObject),
+      },
+    },
     'screenshot': {
       params: {
         mimeType: t.Enum(['image/png', 'image/jpeg']),
@@ -943,6 +1006,7 @@ const Page = {
       params: {
         frameId: t.String,
         objectId: t.String,
+        box: t.Optional(t.String),
       },
       returns: {
         quads: t.Array(pageTypes.DOMQuad),
@@ -1049,6 +1113,9 @@ const Page = {
     'insertText': {
       params: {
         text: t.String,
+        latency: t.Optional(t.Number),
+        stroke: t.Optional(t.String),
+        at: t.Optional(t.Number),
       }
     },
     'handleDialog': {

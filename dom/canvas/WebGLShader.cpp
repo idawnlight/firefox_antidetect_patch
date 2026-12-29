@@ -15,6 +15,7 @@
 #include "nsPrintfCString.h"
 #include "nsString.h"
 #include "prenv.h"
+#include "StealthWebGLDrawNoise.h"  // STEALTH-HOOK(fingerprint/webgl/draw-noise)
 
 namespace mozilla {
 
@@ -111,7 +112,7 @@ void WebGLShader::CompileShader() {
 
   const std::array<const char*, 1> parts = {
       mCompileResults->mObjectCode.c_str()};
-  gl->fShaderSource(mGLName, parts.size(), parts.data(), nullptr);
+  StealthWebGLShaderSource(gl, *this, parts);  // STEALTH-HOOK(fingerprint/webgl/draw-noise)
 
   gl->fCompileShader(mGLName);
 

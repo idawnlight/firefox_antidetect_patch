@@ -80,6 +80,7 @@
 #include "WebGLShader.h"
 #include "WebGLShaderValidator.h"
 #include "WebGLSync.h"
+#include "StealthWebGLDrawNoise.h"  // STEALTH-HOOK(fingerprint/webgl/draw-noise)
 #include "WebGLTransformFeedback.h"
 #include "WebGLValidateStrings.h"
 #include "WebGLVertexArray.h"
@@ -144,6 +145,7 @@ WebGLContext::WebGLContext(HostWebGLContext* host,
       mContextLossHandler(this),
       mRequestedSize(desc.size) {
   mColorWriteMasks.fill(0xf);
+  mStealthAllowDrawNoise = StealthWebGLContextAllowsDrawNoise(host, desc);  // STEALTH-HOOK(fingerprint/webgl/draw-noise)
   if (host) {
     host->mContext = this;
   }

@@ -58,6 +58,8 @@ export const ROUTES = {
   // by frame
   describeNode: byFrame,
   elementAtom: byFrame,
+  addScriptTag: byFrame,
+  addStyleTag: byFrame,
   getFrameQuads: retryingOnRootGone(byFrame),
   frameViewport: retryingOnRootGone(byFrame),
   scrollIntoViewIfNeeded: byFrame,
@@ -79,6 +81,7 @@ export const ROUTES = {
   insertText: toMain,
   dispatchTapEvent: toMain,
   effectiveZoom: toMain,
+  forceRepaint: toMain,
   awaitViewportDimensions: toMain,
   // every root with an actor
   setInitScripts: toAll,

@@ -159,6 +159,7 @@
 #include "mozilla/dom/ReportingHeader.h"
 
 #include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/doh)
+#include "StealthProxyNet.h"  // STEALTH-HOOK(network/https-rr)
 
 namespace mozilla {
 
@@ -1126,7 +1127,7 @@ nsresult nsHttpChannel::MaybeUseHTTPSRRForUpgrade(bool aShouldUpgrade,
     }
 
     auto dnsStrategy = ComputeProxyDNSStrategy();
-    if (dnsStrategy != nsIHttpChannelInternal::PROXY_DNS_STRATEGY_ORIGIN) {
+    if (dnsStrategy != nsIHttpChannelInternal::PROXY_DNS_STRATEGY_ORIGIN && !StealthAllowProxyHTTPSRRUpgrade(mProxyInfo, mLoadInfo)) {  // STEALTH-HOOK(network/https-rr)
       return true;
     }
 
@@ -1725,10 +1726,7 @@ void nsHttpChannel::SpeculativeConnect() {
     return;
   }
 
-  if (mConnectionInfo &&
-      (mConnectionInfo->UsingConnect() || mConnectionInfo->UsingHttpProxy())) {
-    return;
-  }
+  // SpeculativeTransaction drives CONNECT tunnels behind HTTP/HTTPS proxies.  // STEALTH-HOOK(network/preconnect)
 
   nsCOMPtr<nsIInterfaceRequestor> callbacks;
   NS_NewNotificationCallbacksAggregation(mCallbacks, mLoadGroup,
@@ -1744,7 +1742,7 @@ void nsHttpChannel::SpeculativeConnect() {
                NS_HTTP_DISABLE_IPV4 | NS_HTTP_DISABLE_IPV6 |
                NS_HTTP_DISALLOW_HTTP3 | NS_HTTP_REFRESH_DNS |
                NS_HTTP_DISALLOW_HTTPS_RR),
-      nsHttpHandler::EchConfigEnabled() && httpsRRAllowed);
+      nsHttpHandler::EchConfigEnabled() && (!mConnectionInfo || !mConnectionInfo->UsingProxy()) && httpsRRAllowed);  // STEALTH-HOOK(network/ech)
 }
 
 void nsHttpChannel::DoNotifyListenerCleanup() {
@@ -8367,8 +8365,9 @@ nsresult nsHttpChannel::BeginConnect() {
       !(mLoadInfo->TriggeringPrincipal()->IsSystemPrincipal() &&
         mLoadInfo->GetExternalContentPolicyType() !=
             ExtContentPolicy::TYPE_DOCUMENT) &&
-      dnsStrategy == nsIHttpChannelInternal::PROXY_DNS_STRATEGY_ORIGIN &&
-      !mConnectionInfo->UsingConnect() &&
+      ((dnsStrategy == nsIHttpChannelInternal::PROXY_DNS_STRATEGY_ORIGIN &&
+        !mConnectionInfo->UsingConnect()) ||
+       StealthAllowConnectHTTPSRR(mConnectionInfo, mLoadInfo)) &&  // STEALTH-HOOK(network/https-rr)
       canUseHTTPSRRonNetwork(trrEnabled, mLoadInfo) &&
       StaticPrefs::network_dns_use_https_rr_as_altsvc();
   if (!httpsRRAllowed) {
